@@ -1968,21 +1968,6 @@ msgstr "作業台"
 msgid "工作室"
 msgstr "工作工房"
 
-msgid "建筑"
-msgstr "施設"
-
-msgid "产品"
-msgstr "製品"
-
-msgid "数量"
-msgstr "数量"
-
-msgid "完成数"
-msgstr "完成数"
-
-msgid "选择建筑"
-msgstr "施設を選択"
-
 msgid "选择产品"
 msgstr "製品を選択"
 
@@ -1991,9 +1976,6 @@ msgstr "利用不可 · {product}"
 
 msgid "待生产"
 msgstr "製作待ち"
-
-msgid "制作中"
-msgstr "製作中"
 
 msgid "请为队列第 {number} 项选择建筑。"
 msgstr "キューの {number} 番目の施設を選択してください。"
@@ -2009,12 +1991,6 @@ msgstr "施設のキューを読み取れません"
 
 msgid "未找到产品"
 msgstr "製品が見つかりません"
-
-msgid "无法核对制作数量"
-msgstr "製作数を確認できません"
-
-msgid "顺序"
-msgstr "優先順"
 
 msgid "产品队列"
 msgstr "製品キュー"
@@ -2049,9 +2025,6 @@ msgstr "紡ぎ車"
 msgid "纺织铺"
 msgstr "織物工房"
 
-msgid "元素石炉"
-msgstr "元素石炉"
-
 msgid "炼金台"
 msgstr "錬金台"
 
@@ -2075,15 +2048,6 @@ msgstr "恩賛の星律コンパス"
 
 msgid "丰壤星律罗盘"
 msgstr "豊壌の星律コンパス"
-
-msgid "夏露露村祭祀武器"
-msgstr "シャルル村の祭祀武器"
-
-msgid "夏露露村仪式篝火"
-msgstr "シャルル村の儀式の焚き火"
-
-msgid "世界树圣楔"
-msgstr "世界樹の聖楔"
 
 msgid "木炭"
 msgstr "木炭"
@@ -2117,27 +2081,6 @@ msgstr "月麻布"
 
 msgid "云棉布"
 msgstr "雲綿布"
-
-msgid "硬木"
-msgstr "硬木"
-
-msgid "闪锡矿"
-msgstr "閃錫鉱"
-
-msgid "镜铁矿"
-msgstr "鏡鉄鉱"
-
-msgid "空铁矿"
-msgstr "空鉄鉱"
-
-msgid "细碎的星结之辉"
-msgstr "細かな星絆の輝き"
-
-msgid "坚岩"
-msgstr "堅岩"
-
-msgid "完整的兽皮"
-msgstr "完全な獣皮"
 
 msgid "祖灵水滴"
 msgstr "祖霊の雫"
@@ -2339,9 +2282,6 @@ msgstr "じゅうじゅう塩焼き肉"
 
 msgid "隔夜金麦"
 msgstr "一晩寝かせた金麦"
-
-msgid "红茄烘蛋"
-msgstr "赤トマトの卵焼き"
 
 msgid "蜂蜜松饼"
 msgstr "はちみつパンケーキ"

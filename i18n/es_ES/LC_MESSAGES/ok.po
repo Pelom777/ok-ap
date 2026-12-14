@@ -1874,21 +1874,6 @@ msgstr "Banco de trabajo"
 msgid "工作室"
 msgstr "Taller"
 
-msgid "建筑"
-msgstr "Edificio"
-
-msgid "产品"
-msgstr "Producto"
-
-msgid "数量"
-msgstr "Cantidad"
-
-msgid "完成数"
-msgstr "Completados"
-
-msgid "选择建筑"
-msgstr "Seleccionar edificio"
-
 msgid "选择产品"
 msgstr "Seleccionar producto"
 
@@ -1897,9 +1882,6 @@ msgstr "No disponible · {product}"
 
 msgid "待生产"
 msgstr "Pendiente de producción"
-
-msgid "制作中"
-msgstr "En producción"
 
 msgid "请为队列第 {number} 项选择建筑。"
 msgstr "Selecciona un edificio para el elemento {number} de la cola."
@@ -1915,12 +1897,6 @@ msgstr "No se pudo leer la cola del edificio"
 
 msgid "未找到产品"
 msgstr "Producto no encontrado"
-
-msgid "无法核对制作数量"
-msgstr "No se pudo comprobar la cantidad de producción"
-
-msgid "顺序"
-msgstr "Prioridad"
 
 msgid "产品队列"
 msgstr "Cola de productos"
@@ -1955,9 +1931,6 @@ msgstr "Rueca"
 msgid "纺织铺"
 msgstr "Taller textil"
 
-msgid "元素石炉"
-msgstr "Horno elemental"
-
 msgid "炼金台"
 msgstr "Mesa de alquimia"
 
@@ -1981,15 +1954,6 @@ msgstr "Brújula estelar de Enzan"
 
 msgid "丰壤星律罗盘"
 msgstr "Brújula estelar de Fengrang"
-
-msgid "夏露露村祭祀武器"
-msgstr "Arma ritual de la aldea Shalulu"
-
-msgid "夏露露村仪式篝火"
-msgstr "Hoguera ritual de la aldea Shalulu"
-
-msgid "世界树圣楔"
-msgstr "Cuña sagrada del Árbol del Mundo"
 
 msgid "木炭"
 msgstr "Carbón vegetal"
@@ -2023,27 +1987,6 @@ msgstr "Tela de cáñamo lunar"
 
 msgid "云棉布"
 msgstr "Tela de algodón de nube"
-
-msgid "硬木"
-msgstr "Madera dura"
-
-msgid "闪锡矿"
-msgstr "Mineral de estaño brillante"
-
-msgid "镜铁矿"
-msgstr "Mineral de hierro espejo"
-
-msgid "空铁矿"
-msgstr "Mineral de hierro del vacío"
-
-msgid "细碎的星结之辉"
-msgstr "Fragmento de brillo estelar"
-
-msgid "坚岩"
-msgstr "Roca dura"
-
-msgid "完整的兽皮"
-msgstr "Piel de bestia intacta"
 
 msgid "祖灵水滴"
 msgstr "Gota del espíritu ancestral"
@@ -2245,9 +2188,6 @@ msgstr "Carne chisporroteante a la sal"
 
 msgid "隔夜金麦"
 msgstr "Trigo dorado reposado"
-
-msgid "红茄烘蛋"
-msgstr "Huevos al horno con tomate"
 
 msgid "蜂蜜松饼"
 msgstr "Tortitas de miel"

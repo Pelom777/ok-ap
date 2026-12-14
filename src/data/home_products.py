@@ -15,7 +15,6 @@ TANNING_TABLE = "tanning_table"
 TANNERY = "tannery"
 SPINNING_WHEEL = "spinning_wheel"
 WEAVERY = "weavery"
-ELEMENTAL_KILN = "elemental_kiln"
 ALCHEMY = "alchemy"
 RESONANCE = "resonance"
 MILL = "mill"
@@ -30,7 +29,6 @@ BUILDINGS = {
     TANNERY: ("制革铺", FeatureList.home_building_tannery),
     SPINNING_WHEEL: ("纺车", FeatureList.home_building_spinning_wheel),
     WEAVERY: ("纺织铺", FeatureList.home_building_weavery),
-    ELEMENTAL_KILN: ("元素石炉", FeatureList.home_building_elemental_kiln),
     ALCHEMY: ("炼金台", FeatureList.home_building_alchemy),
     RESONANCE: ("共鸣石台", FeatureList.home_building_resonance),
     MILL: ("磨坊", FeatureList.home_building_mill),
@@ -76,7 +74,19 @@ _WORKSHOP_PRODUCTS = {
     "spirit_horn_ornament": "灵角摆饰",
     "sharp_beak_seal": "锋喙契印",
 }
-_REMOVED_QUEST_PRODUCTS = ("shalulu_ritual_weapon", "shalulu_ritual_bonfire", "world_tree_wedge")
+_REMOVED_PRODUCTS = (
+    "shalulu_ritual_weapon",
+    "shalulu_ritual_bonfire",
+    "world_tree_wedge",
+    "tomato_baked_eggs",
+    "hardwood",
+    "bright_tin_ore",
+    "mirror_iron_ore",
+    "void_iron_ore",
+    "starbond_shard",
+    "hard_stone",
+    "intact_hide",
+)
 _MILL_PRODUCTS = {
     "wheat_flour": "金麦面粉",
     "moon_potato_mash": "新月薯泥",
@@ -123,7 +133,6 @@ _COOKING_POT_PRODUCTS = {
     "overflowing_granary": "谷仓满溢",
     "sizzling_salt_baked_meat": "滋滋盐焗肉",
     "overnight_wheat": "隔夜金麦",
-    "tomato_baked_eggs": "红茄烘蛋",
     "honey_pancakes": "蜂蜜松饼",
     "wheat_milk_breakfast": "金麦奶早餐",
 }
@@ -142,12 +151,12 @@ _COOKING_SHOP_PRODUCTS = {
 HOME_PRODUCTS = {
     **{key: HomeProduct(name, (WORKBENCH, WORKSHOP)) for key, name in _WORKBENCH_PRODUCTS.items()},
     **{key: HomeProduct(name, (WORKSHOP,)) for key, name in _WORKSHOP_PRODUCTS.items()},
-    "large_seeking_totem": HomeProduct("寻识图腾（大）", (WORKBENCH, WORKSHOP)),
-    "small_seeking_totem": HomeProduct("寻识图腾（小）", (WORKBENCH, WORKSHOP)),
-    "large_sensing_lantern": HomeProduct("感应行灯（大）", (WORKSHOP,)),
-    "small_sensing_lantern": HomeProduct("感应行灯（小）", (WORKSHOP,)),
-    "enzan_compass": HomeProduct("恩赞星律罗盘", (WORKBENCH, WORKSHOP)),
-    "fengrang_compass": HomeProduct("丰壤星律罗盘", (WORKSHOP,)),
+    "large_seeking_totem": HomeProduct("寻识图腾（大）", (WORKBENCH, WORKSHOP), preferred_tab="adventure"),
+    "small_seeking_totem": HomeProduct("寻识图腾（小）", (WORKBENCH, WORKSHOP), preferred_tab="adventure"),
+    "large_sensing_lantern": HomeProduct("感应行灯（大）", (WORKSHOP,), preferred_tab="adventure"),
+    "small_sensing_lantern": HomeProduct("感应行灯（小）", (WORKSHOP,), preferred_tab="adventure"),
+    "enzan_compass": HomeProduct("恩赞星律罗盘", (WORKBENCH, WORKSHOP), preferred_tab="adventure"),
+    "fengrang_compass": HomeProduct("丰壤星律罗盘", (WORKSHOP,), preferred_tab="adventure"),
     "charcoal": HomeProduct("木炭", (FURNACE, SMELTERY)),
     "wind_copper_ingot": HomeProduct("风铜锭", (FURNACE, SMELTERY)),
     "bronze_ingot": HomeProduct("青铜锭", (FURNACE, SMELTERY)),
@@ -159,13 +168,6 @@ HOME_PRODUCTS = {
     "fine_leather": HomeProduct("精鞣皮革", (TANNERY,)),
     "moon_hemp_cloth": HomeProduct("月麻布", (SPINNING_WHEEL, WEAVERY)),
     "cloud_cotton_cloth": HomeProduct("云棉布", (WEAVERY,)),
-    "hardwood": HomeProduct("硬木", (ELEMENTAL_KILN,), "elemental_fusion"),
-    "bright_tin_ore": HomeProduct("闪锡矿", (ELEMENTAL_KILN,), "elemental_fusion"),
-    "mirror_iron_ore": HomeProduct("镜铁矿", (ELEMENTAL_KILN,), "elemental_fusion"),
-    "void_iron_ore": HomeProduct("空铁矿", (ELEMENTAL_KILN,), "elemental_fusion"),
-    "starbond_shard": HomeProduct("细碎的星结之辉", (ELEMENTAL_KILN,), "elemental_fusion"),
-    "hard_stone": HomeProduct("坚岩", (ELEMENTAL_KILN,), "elemental_fusion"),
-    "intact_hide": HomeProduct("完整的兽皮", (ELEMENTAL_KILN,), "elemental_fusion"),
     "ancestral_spirit_droplet": HomeProduct("祖灵水滴", (ALCHEMY,)),
     "ancestral_spirit_rain": HomeProduct("祖灵之雨", (ALCHEMY,)),
     "precious_starbond_card": HomeProduct("珍贵的星结卡", (RESONANCE,)),
@@ -194,14 +196,14 @@ def empty_production_row():
 
 
 def migrate_production_rows(rows):
-    """Keep stored quantities and discard retired quest recipes from older queues."""
+    """Keep stored quantities and discard retired recipes from older queues."""
     if not isinstance(rows, list):
         return rows
     blank = empty_production_row()
     migrated = []
     for row in rows:
         if isinstance(row, dict):
-            if row.get("product") in _REMOVED_QUEST_PRODUCTS:
+            if row.get("building") == "elemental_kiln" or row.get("product") in _REMOVED_PRODUCTS:
                 continue
             if "continuous" in row:
                 row = {key: value for key, value in row.items() if key != "continuous"}

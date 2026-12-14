@@ -11,11 +11,12 @@ from ok import WaitFailedException
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.home_products import (
+    ALCHEMY,
     BUILDINGS,
     COOKING_POT,
     COOKING_SHOP,
-    ELEMENTAL_KILN,
     HOME_PRODUCTS,
+    MILL,
     RESONANCE,
     WORKBENCH,
     WORKSHOP,
@@ -26,7 +27,10 @@ from src.tasks.home_orders.interface import OrderReadError, clean, crop, item_na
 from src.tasks.onetime.home_building_task import HomeBuildingTask
 
 RECIPE_GRID = (0.245, 0.155, 0.627, 0.861)
-RECIPE_TITLE = (0.653, 0.185, 0.797, 0.226)
+RECIPE_DETAIL_ICON = (0.769, 0.206, 0.873, 0.375)
+COMPACT_RECIPE_BUILDINGS = {ALCHEMY, COOKING_POT, COOKING_SHOP, WORKBENCH, WORKSHOP}
+RECIPE_DETAIL_THRESHOLD = 0.65
+RECIPE_DETAIL_MIN_MARGIN = 0.03
 QUALITY_SWITCH = (0.636, 0.483, 0.827, 0.546)
 INGREDIENT_COUNTS = ((0.676, 0.373), (0.703, 0.469), (0.777, 0.496), (0.840, 0.489))
 QUANTITY_ROW_Y = 0.762
@@ -34,13 +38,21 @@ QUEUE_CLAIM_BOX = (0.210, 0.490, 0.248, 0.883)
 QUEUE_SLOT_CENTERS = tuple(0.540 + index * 0.092 for index in range(HomeBuildingTask.QUEUE_CAPACITY))
 MAX_RECIPE_SCROLLS = 18
 PRODUCTION_BUILDING_FEATURES = [feature for _, feature in BUILDINGS.values()]
-RECIPE_TABS: dict[str, tuple[str, ...]] = {
-    COOKING_POT: ("all_recipes",),
-    COOKING_SHOP: ("all_recipes",),
-    WORKBENCH: ("merchandise",),
-    WORKSHOP: ("merchandise",),
-    ELEMENTAL_KILN: ("elemental_fusion", "elemental_conversion"),
-    RESONANCE: (),  # Opens on the complete recipe list.
+RECIPE_TAB_BOX = (0.245, 0.143, 0.627, 0.190)
+RECIPE_TAB_FEATURES = {
+    "merchandise": [
+        FeatureList.home_recipe_tab_merchandise,
+        FeatureList.home_recipe_tab_merchandise_active,
+    ],
+    "adventure": [
+        FeatureList.home_recipe_tab_adventure,
+        FeatureList.home_recipe_tab_adventure_active,
+    ],
+    "all_recipes": [
+        FeatureList.home_recipe_tab_all,
+        FeatureList.home_recipe_tab_all_active,
+        FeatureList.pot_category_all_activated,
+    ],
 }
 
 
@@ -361,39 +373,48 @@ class ProductionBuildingTask(HomeBuildingTask):
             self.sleep(0.10)
         raise OrderReadError(f"Timed out waiting for {label}") from reason
 
-    def _production_match(self, key, text, *, suffix=False):
+    def _production_match(self, key, text):
         original = clean(text).casefold()
         name = item_name(text).casefold()
         spellings = (original, name) if original != name else (name,)
         for match in self.lang.home_production.matchers_for_all_locales(key):
             if isinstance(match, re.Pattern):
-                if any(
-                    match.fullmatch(spelling)
-                    or (suffix and any(m.end() == len(spelling) for m in match.finditer(spelling)))
-                    for spelling in spellings
-                ):
+                if any(match.fullmatch(spelling) for spelling in spellings):
                     return True
-            else:
-                expected = item_name(match).casefold()
-                if name == expected or (suffix and name.endswith(expected)):
-                    return True
+            elif name == item_name(match).casefold():
+                return True
         return False
 
     def _on_product(self, frame, product):
         if not self._on_building(frame):
             return False
-        quality = HOME_PRODUCTS[product].selectable_quality
-        for region in (RECIPE_TITLE, (0.653, 0.185, 0.874, 0.226)):
-            title = clean(self._text(frame, region))
-            if self._production_match(product, title, suffix=quality):
-                return True
-            if (
-                quality
-                and title.endswith(")")
-                and self._production_match(product, title.rsplit("(", 1)[0], suffix=True)
-            ):
-                return True
-        return False
+        detail = crop(frame, *RECIPE_DETAIL_ICON)[:, :, :3]
+        # The detail pane enlarges the illustration by different factors for the two list layouts.
+        width, height, scale = (56, 42, 1.84) if self.building in COMPACT_RECIPE_BUILDINGS else (76, 60, 1.25)
+        frame_scale = frame.shape[0] / 1080
+        if frame_scale != 1:
+            detail = cv2.resize(detail, None, fx=1 / frame_scale, fy=1 / frame_scale, interpolation=cv2.INTER_AREA)
+        width, height = round(width * frame_scale), round(height * frame_scale)
+        scale /= frame_scale
+
+        def score(key):
+            feature = self.executor.feature_set.get_feature_by_name(frame, FeatureList[f"home_recipe_{key}"])
+            if feature is None:
+                return 0.0
+            icon = feature.mat
+            icon_height, icon_width = icon.shape[:2]
+            left, top = max(0, (icon_width - width) // 2), max(0, (icon_height - height) // 2)
+            # Take the artwork at the center, leaving the list card border and badges out.
+            enlarged = cv2.resize(icon[top : top + height, left : left + width], None, fx=scale, fy=scale)
+            matches = cv2.matchTemplate(detail, enlarged, cv2.TM_CCOEFF_NORMED)
+            return cv2.minMaxLoc(matches)[1]
+
+        expected_score = score(product)
+        return expected_score >= RECIPE_DETAIL_THRESHOLD and all(
+            score(key) < expected_score - RECIPE_DETAIL_MIN_MARGIN
+            for key, recipe in HOME_PRODUCTS.items()
+            if key != product and self.building in recipe.buildings
+        )
 
     def _next_production_frame(self):
         frame = self.next_frame()
@@ -414,75 +435,52 @@ class ProductionBuildingTask(HomeBuildingTask):
             if index < limit:
                 scroll()
 
-    def _recipe_cards(self, frame, product, *, tabbed=False, compact=False):
-        names = [
-            item_name(label).casefold()
-            for label in self.lang.home_production.matchers_for_all_locales(product)
-            if isinstance(label, str)
-        ]
-        top = 0.242 if tabbed else RECIPE_GRID[1]
-        # The workbench can put a card directly over the split. Scan the seam after the two halves.
-        seam = (0.398, 0.474)
-        columns = (
-            ((RECIPE_GRID[0], RECIPE_GRID[2]),) if compact else ((RECIPE_GRID[0], 0.436), (0.436, RECIPE_GRID[2]), seam)
+    def _recipe_cards(self, frame, product, *, tabbed=False):
+        left, top, right, bottom = RECIPE_GRID
+        if tabbed:
+            top = 0.225
+        # Low-stock cards can be dimmed or desaturated. Verify the selection in the detail pane.
+        threshold = 0.70 if self.building in COMPACT_RECIPE_BUILDINGS else 0.80
+        cards = self.find_feature(
+            FeatureList[f"home_recipe_{product}"],
+            box=self.box_of_screen(left, top, right, bottom),
+            frame=frame,
+            threshold=threshold,
+            use_gray_scale=True,
         )
-        found = False
-        for left, right in columns:
-            if (left, right) == seam and found:
-                break
-            for label, x, y in self._words(frame, (left, top, right, RECIPE_GRID[3])):
-                name = item_name(label).casefold().rstrip(".。…")
-                if self._production_match(product, name) or (
-                    len(name) >= 3 and any(value.startswith(name) for value in names)
-                ):
-                    found = True
-                    yield x, y
-                elif compact and any(value in name for value in names):
-                    yield from self._split_cooking_card_label(frame, product, x, y, top)
-
-    def _split_cooking_card_label(self, frame, product, x, y, top):
-        # A broad OCR pass can combine adjacent food names on the same row.
-        column_width = 0.067
-        centers = (0.306 + column * column_width for column in range(5))
-        for center in sorted(centers, key=lambda center: abs(center - x))[:2]:
-            region = (center - column_width / 2, max(top, y - 0.017), center + column_width / 2, y + 0.017)
-            for label, card_x, card_y in self._words(frame, region):
-                if self._production_match(product, label):
-                    yield card_x, card_y
-
-    def _recipe_tab_positions(self, frame):
-        tabs = RECIPE_TABS.get(self.building)
-        if not tabs:
-            return {}
-        positions = {}
-        for label, x, y in self._words(frame, (0.245, 0.185, 0.627, 0.224)):
-            for tab in tabs:
-                if self._production_match(tab, label):
-                    positions[tab] = (x, y - 0.033)
-                    break
-        return positions
+        # The framework applies its limit in screen order.
+        return sorted(cards, key=lambda card: card.confidence, reverse=True)[:8]
 
     def _select_visible_recipe(self, frame, product, *, tabbed):
-        offsets = ((0, -0.055), (0, 0), (0.075, 0)) if tabbed else ((0, 0), (0, -0.055), (0.075, 0))
-        compact = self.building in (COOKING_POT, COOKING_SHOP)
-        for x, y in self._recipe_cards(frame, product, tabbed=tabbed, compact=compact):
-            for dx, dy in offsets:
-                self.click(min(x + dx, RECIPE_GRID[2] - 0.012), y + dy)
-                try:
-                    return self._wait_view(lambda current: self._on_product(current, product), product, 1.5)
-                except OrderReadError:
-                    continue
+        for card in self._recipe_cards(frame, product, tabbed=tabbed):
+            self.click_box(card, after_sleep=0)
+            try:
+                return self._wait_view(lambda current: self._on_product(current, product), product, 1.5)
+            except OrderReadError:
+                continue
         return None
 
-    def _search_recipe_panel(self, frame, product, *, tabbed, title_checked=False):
-        if not title_checked and self._on_product(frame, product):
+    def _search_recipe_panel(self, frame, product, *, tabbed, selection_checked=False):
+        if not selection_checked and self._on_product(frame, product):
             return frame
         if (selected := self._select_visible_recipe(frame, product, tabbed=tabbed)) is not None:
             return selected
-        self.scroll_relative(0.46, 0.49, 90, after_sleep=0.35)
+        # Round the calibrated wheel steps down to keep the next row clear of the viewport edge.
+        if self.building in COMPACT_RECIPE_BUILDINGS:
+            page_scroll = -18  # Four rows of square cards.
+        elif tabbed or self.building == MILL:
+            page_scroll = -16  # Four rows of wide cards below a tab bar.
+        else:
+            page_scroll = -21  # Five rows of wide cards.
+        for _ in self._scroll_views(
+            RECIPE_GRID,
+            lambda: self.scroll_relative(0.46, 0.49, 90, after_sleep=0.35),
+            MAX_RECIPE_SCROLLS,
+        ):
+            pass
         views = self._scroll_views(
             RECIPE_GRID,
-            lambda: self.scroll_relative(0.46, 0.49, -5, after_sleep=0.30),
+            lambda: self.scroll_relative(0.46, 0.49, page_scroll, after_sleep=0.30),
             MAX_RECIPE_SCROLLS,
         )
         for current in views:
@@ -495,32 +493,31 @@ class ProductionBuildingTask(HomeBuildingTask):
     def _open_product(self, frame, product):
         if self._on_product(frame, product):
             return frame
-        if self.building in (COOKING_POT, COOKING_SHOP):
-            selected = self._search_recipe_panel(frame, product, tabbed=True, title_checked=True)
+
+        cooking = self.building in (COOKING_POT, COOKING_SHOP)
+        required_tab = None
+        if cooking:
+            required_tab = "all_recipes"
+        elif self.building in (WORKBENCH, WORKSHOP):
+            required_tab = HOME_PRODUCTS[product].preferred_tab or "merchandise"
+
+        if cooking or required_tab is None:
+            selected = self._search_recipe_panel(
+                frame, product, tabbed=cooking or self.building == RESONANCE, selection_checked=True
+            )
             if selected is not None:
                 return selected
-        building_tabs = RECIPE_TABS.get(self.building, ())
-        tabs = self._recipe_tab_positions(frame)
-        if len(building_tabs) == 1:
-            required_tab = building_tabs[0]
-            search_tabs = building_tabs
-        else:
-            required_tab = HOME_PRODUCTS[product].preferred_tab
-            search_tabs = sorted(tabs, key=lambda tab: tab != required_tab)
-            if required_tab not in tabs:
-                selected = self._search_recipe_panel(
-                    frame, product, tabbed=self.building in RECIPE_TABS, title_checked=True
-                )
-                if selected is not None:
-                    return selected
-        for tab in search_tabs:
-            if (point := tabs.get(tab)) is None:
-                continue
-            self.click(*point, after_sleep=0.45)
+
+        if required_tab is not None:
+            hit = self.find_one(RECIPE_TAB_FEATURES[required_tab], box=self.box_of_screen(*RECIPE_TAB_BOX), frame=frame)
+            if hit is None:
+                raise RecipeNotFoundError(f"The required recipe tab could not be read: {required_tab}")
+            height, width = frame.shape[:2]
+            x, y = hit.center()
+            self.click(x / width, y / height, after_sleep=0.45)
             if (selected := self._search_recipe_panel(self._next_production_frame(), product, tabbed=True)) is not None:
                 return selected
-        if required_tab in building_tabs and required_tab not in tabs:
-            raise RecipeNotFoundError(f"The required recipe tab could not be read: {required_tab}")
+
         raise RecipeNotFoundError(f"Recipe details could not be verified: {product}")
 
     def _quality_control(self, frame):

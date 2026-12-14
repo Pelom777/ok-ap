@@ -1872,21 +1872,6 @@ msgstr "工作台"
 msgid "工作室"
 msgstr "工作室"
 
-msgid "建筑"
-msgstr "建筑"
-
-msgid "产品"
-msgstr "产品"
-
-msgid "数量"
-msgstr "数量"
-
-msgid "完成数"
-msgstr "完成数"
-
-msgid "选择建筑"
-msgstr "选择建筑"
-
 msgid "选择产品"
 msgstr "选择产品"
 
@@ -1895,9 +1880,6 @@ msgstr "不可用 · {product}"
 
 msgid "待生产"
 msgstr "待生产"
-
-msgid "制作中"
-msgstr "制作中"
 
 msgid "请为队列第 {number} 项选择建筑。"
 msgstr "请为队列第 {number} 项选择建筑。"
@@ -1913,12 +1895,6 @@ msgstr "无法读取建筑队列"
 
 msgid "未找到产品"
 msgstr "未找到产品"
-
-msgid "无法核对制作数量"
-msgstr "无法核对制作数量"
-
-msgid "顺序"
-msgstr "顺序"
 
 msgid "产品队列"
 msgstr "产品队列"
@@ -1953,9 +1929,6 @@ msgstr "纺车"
 msgid "纺织铺"
 msgstr "纺织铺"
 
-msgid "元素石炉"
-msgstr "元素石炉"
-
 msgid "炼金台"
 msgstr "炼金台"
 
@@ -1979,15 +1952,6 @@ msgstr "恩赞星律罗盘"
 
 msgid "丰壤星律罗盘"
 msgstr "丰壤星律罗盘"
-
-msgid "夏露露村祭祀武器"
-msgstr "夏露露村祭祀武器"
-
-msgid "夏露露村仪式篝火"
-msgstr "夏露露村仪式篝火"
-
-msgid "世界树圣楔"
-msgstr "世界树圣楔"
 
 msgid "木炭"
 msgstr "木炭"
@@ -2021,27 +1985,6 @@ msgstr "月麻布"
 
 msgid "云棉布"
 msgstr "云棉布"
-
-msgid "硬木"
-msgstr "硬木"
-
-msgid "闪锡矿"
-msgstr "闪锡矿"
-
-msgid "镜铁矿"
-msgstr "镜铁矿"
-
-msgid "空铁矿"
-msgstr "空铁矿"
-
-msgid "细碎的星结之辉"
-msgstr "细碎的星结之辉"
-
-msgid "坚岩"
-msgstr "坚岩"
-
-msgid "完整的兽皮"
-msgstr "完整的兽皮"
 
 msgid "祖灵水滴"
 msgstr "祖灵水滴"
@@ -2243,9 +2186,6 @@ msgstr "滋滋盐焗肉"
 
 msgid "隔夜金麦"
 msgstr "隔夜金麦"
-
-msgid "红茄烘蛋"
-msgstr "红茄烘蛋"
 
 msgid "蜂蜜松饼"
 msgstr "蜂蜜松饼"

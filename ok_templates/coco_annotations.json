@@ -19,6 +19,42 @@
       "height": 1080
     },
     {
+      "id": 4,
+      "file_name": "home_recipes_workbench_default_0.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 5,
+      "file_name": "home_recipes_workbench_merchandise_0.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 6,
+      "file_name": "home_recipes_cooking_pot_all_recipes_4.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 8,
+      "file_name": "home_recipes_alchemy_default_0.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 9,
+      "file_name": "home_recipes_mill_default_0.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 10,
+      "file_name": "home_recipes_workshop_merchandise_0.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
       "id": 11,
       "file_name": "screenshot_20260915_215005.png",
       "width": 1920,
@@ -33,6 +69,24 @@
     {
       "id": 13,
       "file_name": "screenshot_20260917_105124.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 14,
+      "file_name": "home_recipes_workshop_merchandise_1.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 15,
+      "file_name": "home_recipes_smeltery_default_0.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 16,
+      "file_name": "home_recipes_tannery_default_0.png",
       "width": 1920,
       "height": 1080
     },
@@ -157,6 +211,12 @@
       "height": 1080
     },
     {
+      "id": 37,
+      "file_name": "home_recipes_weavery_default_0.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
       "id": 38,
       "file_name": "screenshot_20260924_233956.png",
       "width": 1920,
@@ -199,8 +259,20 @@
       "height": 1080
     },
     {
+      "id": 45,
+      "file_name": "home_recipes_cooking_shop_default_0.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
       "id": 46,
       "file_name": "screenshot_20260925_131313.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 47,
+      "file_name": "home_recipes_cooking_shop_all_recipes_0.png",
       "width": 1920,
       "height": 1080
     },
@@ -213,6 +285,12 @@
     {
       "id": 49,
       "file_name": "screenshot_20260925_133336.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 50,
+      "file_name": "home_recipes_cooking_shop_all_recipes_6.png",
       "width": 1920,
       "height": 1080
     },
@@ -271,6 +349,18 @@
       "height": 1080
     },
     {
+      "id": 60,
+      "file_name": "home_recipes_workshop_adventure_0.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 61,
+      "file_name": "home_recipes_resonance_default_1.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
       "id": 62,
       "file_name": "screenshot_20261127_171307.png",
       "width": 1920,
@@ -301,8 +391,26 @@
       "height": 1080
     },
     {
+      "id": 67,
+      "file_name": "home_recipes_cooking_shop_all_recipes_6_retake.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 68,
+      "file_name": "home_recipes_workshop_merchandise_1_retake.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
       "id": 69,
       "file_name": "1.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 70,
+      "file_name": "home_recipes_cooking_shop_all_recipes_2_retake.png",
       "width": 1920,
       "height": 1080
     },
@@ -321,6 +429,12 @@
     {
       "id": 73,
       "file_name": "screenshot_20261202_023352.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 74,
+      "file_name": "home_recipes_cooking_shop_all_recipes_0_retake.png",
       "width": 1920,
       "height": 1080
     },
@@ -375,6 +489,66 @@
     {
       "id": 83,
       "file_name": "screenshot_20261127_222930.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 84,
+      "file_name": "home_recipes_mill_default_0_retake.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 85,
+      "file_name": "home_recipes_weavery_default_0_retake.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 86,
+      "file_name": "home_recipes_cooking_shop_all_recipes_4_retake.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 87,
+      "file_name": "home_recipes_cooking_shop_all_recipes_5_retake.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 88,
+      "file_name": "home_recipes_resonance_default_1_retake.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 89,
+      "file_name": "home_recipes_cooking_pot_all_recipes_4_retake.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 91,
+      "file_name": "home_recipes_workbench_merchandise_1_retake.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 92,
+      "file_name": "home_recipes_cooking_pot_all_recipes_3.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 93,
+      "file_name": "home_recipes_workshop_adventure_inactive.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 94,
+      "file_name": "home_recipes_workshop_adventure_active.png",
       "width": 1920,
       "height": 1080
     }
@@ -680,6 +854,58 @@
       "iscrowd": 0
     },
     {
+      "id": 24,
+      "image_id": 4,
+      "category_id": 32,
+      "bbox": [
+        898,
+        164,
+        38,
+        34
+      ],
+      "area": 1292,
+      "iscrowd": 0
+    },
+    {
+      "id": 25,
+      "image_id": 5,
+      "category_id": 35,
+      "bbox": [
+        898,
+        164,
+        38,
+        34
+      ],
+      "area": 1292,
+      "iscrowd": 0
+    },
+    {
+      "id": 26,
+      "image_id": 6,
+      "category_id": 104,
+      "bbox": [
+        677,
+        482,
+        84,
+        60
+      ],
+      "area": 5040,
+      "iscrowd": 0
+    },
+    {
+      "id": 27,
+      "image_id": 6,
+      "category_id": 105,
+      "bbox": [
+        549,
+        329,
+        84,
+        58
+      ],
+      "area": 4872,
+      "iscrowd": 0
+    },
+    {
       "id": 28,
       "image_id": 30,
       "category_id": 23,
@@ -703,6 +929,58 @@
         26
       ],
       "area": 1092,
+      "iscrowd": 0
+    },
+    {
+      "id": 30,
+      "image_id": 6,
+      "category_id": 108,
+      "bbox": [
+        553,
+        479,
+        80,
+        66
+      ],
+      "area": 5280,
+      "iscrowd": 0
+    },
+    {
+      "id": 31,
+      "image_id": 89,
+      "category_id": 110,
+      "bbox": [
+        1060,
+        324,
+        84,
+        68
+      ],
+      "area": 5712,
+      "iscrowd": 0
+    },
+    {
+      "id": 32,
+      "image_id": 89,
+      "category_id": 113,
+      "bbox": [
+        805,
+        638,
+        83,
+        61
+      ],
+      "area": 5063,
+      "iscrowd": 0
+    },
+    {
+      "id": 33,
+      "image_id": 6,
+      "category_id": 114,
+      "bbox": [
+        1058,
+        483,
+        86,
+        61
+      ],
+      "area": 5246,
       "iscrowd": 0
     },
     {
@@ -794,6 +1072,305 @@
         19
       ],
       "area": 456,
+      "iscrowd": 0
+    },
+    {
+      "id": 47,
+      "image_id": 9,
+      "category_id": 127,
+      "bbox": [
+        1023,
+        543,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 48,
+      "image_id": 9,
+      "category_id": 128,
+      "bbox": [
+        682,
+        403,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 49,
+      "image_id": 9,
+      "category_id": 129,
+      "bbox": [
+        682,
+        687,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 50,
+      "image_id": 9,
+      "category_id": 130,
+      "bbox": [
+        682,
+        260,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 51,
+      "image_id": 9,
+      "category_id": 131,
+      "bbox": [
+        682,
+        544,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 52,
+      "image_id": 10,
+      "category_id": 134,
+      "bbox": [
+        682,
+        610,
+        69,
+        60
+      ],
+      "area": 4140,
+      "iscrowd": 0
+    },
+    {
+      "id": 53,
+      "image_id": 10,
+      "category_id": 135,
+      "bbox": [
+        688,
+        295,
+        59,
+        62
+      ],
+      "area": 3658,
+      "iscrowd": 0
+    },
+    {
+      "id": 54,
+      "image_id": 10,
+      "category_id": 140,
+      "bbox": [
+        1066,
+        289,
+        63,
+        71
+      ],
+      "area": 4473,
+      "iscrowd": 0
+    },
+    {
+      "id": 55,
+      "image_id": 10,
+      "category_id": 141,
+      "bbox": [
+        560,
+        598,
+        62,
+        71
+      ],
+      "area": 4402,
+      "iscrowd": 0
+    },
+    {
+      "id": 56,
+      "image_id": 10,
+      "category_id": 142,
+      "bbox": [
+        1063,
+        610,
+        68,
+        56
+      ],
+      "area": 3808,
+      "iscrowd": 0
+    },
+    {
+      "id": 57,
+      "image_id": 10,
+      "category_id": 143,
+      "bbox": [
+        1060,
+        451,
+        75,
+        59
+      ],
+      "area": 4425,
+      "iscrowd": 0
+    },
+    {
+      "id": 58,
+      "image_id": 10,
+      "category_id": 144,
+      "bbox": [
+        679,
+        756,
+        78,
+        70
+      ],
+      "area": 5460,
+      "iscrowd": 0
+    },
+    {
+      "id": 59,
+      "image_id": 10,
+      "category_id": 145,
+      "bbox": [
+        934,
+        299,
+        84,
+        57
+      ],
+      "area": 4788,
+      "iscrowd": 0
+    },
+    {
+      "id": 60,
+      "image_id": 10,
+      "category_id": 146,
+      "bbox": [
+        805,
+        611,
+        78,
+        54
+      ],
+      "area": 4212,
+      "iscrowd": 0
+    },
+    {
+      "id": 61,
+      "image_id": 8,
+      "category_id": 125,
+      "bbox": [
+        551,
+        217,
+        75,
+        76
+      ],
+      "area": 5700,
+      "iscrowd": 0
+    },
+    {
+      "id": 62,
+      "image_id": 8,
+      "category_id": 126,
+      "bbox": [
+        682,
+        217,
+        66,
+        71
+      ],
+      "area": 4686,
+      "iscrowd": 0
+    },
+    {
+      "id": 63,
+      "image_id": 10,
+      "category_id": 147,
+      "bbox": [
+        814,
+        286,
+        60,
+        72
+      ],
+      "area": 4320,
+      "iscrowd": 0
+    },
+    {
+      "id": 64,
+      "image_id": 10,
+      "category_id": 149,
+      "bbox": [
+        935,
+        603,
+        70,
+        67
+      ],
+      "area": 4690,
+      "iscrowd": 0
+    },
+    {
+      "id": 65,
+      "image_id": 10,
+      "category_id": 150,
+      "bbox": [
+        551,
+        755,
+        78,
+        72
+      ],
+      "area": 5616,
+      "iscrowd": 0
+    },
+    {
+      "id": 66,
+      "image_id": 10,
+      "category_id": 152,
+      "bbox": [
+        551,
+        293,
+        77,
+        62
+      ],
+      "area": 4774,
+      "iscrowd": 0
+    },
+    {
+      "id": 67,
+      "image_id": 14,
+      "category_id": 154,
+      "bbox": [
+        685,
+        794,
+        64,
+        59
+      ],
+      "area": 3776,
+      "iscrowd": 0
+    },
+    {
+      "id": 68,
+      "image_id": 14,
+      "category_id": 156,
+      "bbox": [
+        812,
+        785,
+        64,
+        74
+      ],
+      "area": 4736,
+      "iscrowd": 0
+    },
+    {
+      "id": 69,
+      "image_id": 14,
+      "category_id": 157,
+      "bbox": [
+        941,
+        783,
+        61,
+        78
+      ],
+      "area": 4758,
       "iscrowd": 0
     },
     {
@@ -940,6 +1517,32 @@
       "iscrowd": 0
     },
     {
+      "id": 81,
+      "image_id": 37,
+      "category_id": 168,
+      "bbox": [
+        682,
+        192,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 82,
+      "image_id": 47,
+      "category_id": 170,
+      "bbox": [
+        687,
+        165,
+        33,
+        33
+      ],
+      "area": 1089,
+      "iscrowd": 0
+    },
+    {
       "id": 83,
       "image_id": 64,
       "category_id": 16,
@@ -950,6 +1553,32 @@
         64
       ],
       "area": 4928,
+      "iscrowd": 0
+    },
+    {
+      "id": 84,
+      "image_id": 47,
+      "category_id": 171,
+      "bbox": [
+        556,
+        448,
+        73,
+        61
+      ],
+      "area": 4453,
+      "iscrowd": 0
+    },
+    {
+      "id": 85,
+      "image_id": 47,
+      "category_id": 172,
+      "bbox": [
+        934,
+        297,
+        81,
+        56
+      ],
+      "area": 4536,
       "iscrowd": 0
     },
     {
@@ -1148,6 +1777,19 @@
       "iscrowd": 0
     },
     {
+      "id": 101,
+      "image_id": 47,
+      "category_id": 174,
+      "bbox": [
+        939,
+        765,
+        71,
+        54
+      ],
+      "area": 3834,
+      "iscrowd": 0
+    },
+    {
       "id": 102,
       "image_id": 66,
       "category_id": 68,
@@ -1171,6 +1813,19 @@
         128.0
       ],
       "area": 18688.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 104,
+      "image_id": 47,
+      "category_id": 175,
+      "bbox": [
+        809,
+        448,
+        73,
+        70
+      ],
+      "area": 5110,
       "iscrowd": 0
     },
     {
@@ -1210,6 +1865,32 @@
         96.0
       ],
       "area": 15936.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 108,
+      "image_id": 47,
+      "category_id": 176,
+      "bbox": [
+        554,
+        759,
+        77,
+        65
+      ],
+      "area": 5005,
+      "iscrowd": 0
+    },
+    {
+      "id": 109,
+      "image_id": 47,
+      "category_id": 178,
+      "bbox": [
+        1072,
+        601,
+        58,
+        69
+      ],
+      "area": 4002,
       "iscrowd": 0
     },
     {
@@ -1262,6 +1943,19 @@
         113
       ],
       "area": 14238,
+      "iscrowd": 0
+    },
+    {
+      "id": 114,
+      "image_id": 47,
+      "category_id": 179,
+      "bbox": [
+        678,
+        760,
+        83,
+        65
+      ],
+      "area": 5395,
       "iscrowd": 0
     },
     {
@@ -1392,6 +2086,175 @@
         30.0
       ],
       "area": 990.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 125,
+      "image_id": 47,
+      "category_id": 180,
+      "bbox": [
+        675,
+        608,
+        91,
+        60
+      ],
+      "area": 5460,
+      "iscrowd": 0
+    },
+    {
+      "id": 126,
+      "image_id": 47,
+      "category_id": 181,
+      "bbox": [
+        554,
+        607,
+        77,
+        68
+      ],
+      "area": 5236,
+      "iscrowd": 0
+    },
+    {
+      "id": 127,
+      "image_id": 47,
+      "category_id": 182,
+      "bbox": [
+        803,
+        290,
+        85,
+        64
+      ],
+      "area": 5440,
+      "iscrowd": 0
+    },
+    {
+      "id": 128,
+      "image_id": 47,
+      "category_id": 183,
+      "bbox": [
+        682,
+        457,
+        77,
+        52
+      ],
+      "area": 4004,
+      "iscrowd": 0
+    },
+    {
+      "id": 129,
+      "image_id": 47,
+      "category_id": 186,
+      "bbox": [
+        683,
+        294,
+        72,
+        60
+      ],
+      "area": 4320,
+      "iscrowd": 0
+    },
+    {
+      "id": 130,
+      "image_id": 47,
+      "category_id": 187,
+      "bbox": [
+        1061,
+        297,
+        79,
+        55
+      ],
+      "area": 4345,
+      "iscrowd": 0
+    },
+    {
+      "id": 131,
+      "image_id": 47,
+      "category_id": 188,
+      "bbox": [
+        1055,
+        760,
+        88,
+        62
+      ],
+      "area": 5456,
+      "iscrowd": 0
+    },
+    {
+      "id": 132,
+      "image_id": 47,
+      "category_id": 189,
+      "bbox": [
+        932,
+        604,
+        83,
+        63
+      ],
+      "area": 5229,
+      "iscrowd": 0
+    },
+    {
+      "id": 133,
+      "image_id": 47,
+      "category_id": 190,
+      "bbox": [
+        935,
+        448,
+        81,
+        67
+      ],
+      "area": 5427,
+      "iscrowd": 0
+    },
+    {
+      "id": 134,
+      "image_id": 50,
+      "category_id": 193,
+      "bbox": [
+        554,
+        635,
+        76,
+        71
+      ],
+      "area": 5396,
+      "iscrowd": 0
+    },
+    {
+      "id": 135,
+      "image_id": 50,
+      "category_id": 197,
+      "bbox": [
+        805,
+        488,
+        82,
+        55
+      ],
+      "area": 4510,
+      "iscrowd": 0
+    },
+    {
+      "id": 136,
+      "image_id": 61,
+      "category_id": 206,
+      "bbox": [
+        682,
+        375,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 137,
+      "image_id": 61,
+      "category_id": 207,
+      "bbox": [
+        1023,
+        517,
+        134,
+        112
+      ],
+      "area": 15008,
       "iscrowd": 0
     },
     {
@@ -1616,6 +2479,123 @@
       "iscrowd": 0
     },
     {
+      "id": 155,
+      "image_id": 61,
+      "category_id": 209,
+      "bbox": [
+        1023,
+        661,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 156,
+      "image_id": 61,
+      "category_id": 210,
+      "bbox": [
+        1023,
+        233,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 157,
+      "image_id": 15,
+      "category_id": 158,
+      "bbox": [
+        1023,
+        335,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 158,
+      "image_id": 15,
+      "category_id": 159,
+      "bbox": [
+        682,
+        191,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 159,
+      "image_id": 15,
+      "category_id": 160,
+      "bbox": [
+        682,
+        335,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 160,
+      "image_id": 15,
+      "category_id": 161,
+      "bbox": [
+        1023,
+        475,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 161,
+      "image_id": 15,
+      "category_id": 162,
+      "bbox": [
+        682,
+        477,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 162,
+      "image_id": 15,
+      "category_id": 163,
+      "bbox": [
+        682,
+        619,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 163,
+      "image_id": 15,
+      "category_id": 164,
+      "bbox": [
+        1023,
+        191,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
       "id": 164,
       "image_id": 75,
       "category_id": 112,
@@ -1626,6 +2606,669 @@
         67.0
       ],
       "area": 3685.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 165,
+      "image_id": 16,
+      "category_id": 165,
+      "bbox": [
+        1023,
+        192,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 166,
+      "image_id": 16,
+      "category_id": 166,
+      "bbox": [
+        682,
+        191,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 167,
+      "image_id": 61,
+      "category_id": 211,
+      "bbox": [
+        682,
+        518,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 168,
+      "image_id": 61,
+      "category_id": 212,
+      "bbox": [
+        1023,
+        375,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 169,
+      "image_id": 45,
+      "category_id": 169,
+      "bbox": [
+        687,
+        165,
+        33,
+        33
+      ],
+      "area": 1089,
+      "iscrowd": 0
+    },
+    {
+      "id": 170,
+      "image_id": 61,
+      "category_id": 213,
+      "bbox": [
+        682,
+        803,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 171,
+      "image_id": 61,
+      "category_id": 214,
+      "bbox": [
+        682,
+        661,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 172,
+      "image_id": 67,
+      "category_id": 36,
+      "bbox": [
+        681,
+        327,
+        78,
+        61
+      ],
+      "area": 4758,
+      "iscrowd": 0
+    },
+    {
+      "id": 173,
+      "image_id": 87,
+      "category_id": 43,
+      "bbox": [
+        1063,
+        388,
+        74,
+        61
+      ],
+      "area": 4514,
+      "iscrowd": 0
+    },
+    {
+      "id": 174,
+      "image_id": 67,
+      "category_id": 44,
+      "bbox": [
+        933,
+        483,
+        82,
+        59
+      ],
+      "area": 4838,
+      "iscrowd": 0
+    },
+    {
+      "id": 175,
+      "image_id": 67,
+      "category_id": 74,
+      "bbox": [
+        1062,
+        635,
+        79,
+        67
+      ],
+      "area": 5293,
+      "iscrowd": 0
+    },
+    {
+      "id": 176,
+      "image_id": 67,
+      "category_id": 79,
+      "bbox": [
+        548,
+        323,
+        88,
+        69
+      ],
+      "area": 6072,
+      "iscrowd": 0
+    },
+    {
+      "id": 177,
+      "image_id": 67,
+      "category_id": 103,
+      "bbox": [
+        565,
+        487,
+        56,
+        42
+      ],
+      "area": 2352,
+      "iscrowd": 0
+    },
+    {
+      "id": 178,
+      "image_id": 87,
+      "category_id": 106,
+      "bbox": [
+        813,
+        539,
+        73,
+        70
+      ],
+      "area": 5110,
+      "iscrowd": 0
+    },
+    {
+      "id": 179,
+      "image_id": 67,
+      "category_id": 107,
+      "bbox": [
+        805,
+        640,
+        84,
+        61
+      ],
+      "area": 5124,
+      "iscrowd": 0
+    },
+    {
+      "id": 180,
+      "image_id": 67,
+      "category_id": 109,
+      "bbox": [
+        551,
+        637,
+        82,
+        64
+      ],
+      "area": 5248,
+      "iscrowd": 0
+    },
+    {
+      "id": 181,
+      "image_id": 67,
+      "category_id": 111,
+      "bbox": [
+        692,
+        798,
+        56,
+        42
+      ],
+      "area": 2352,
+      "iscrowd": 0
+    },
+    {
+      "id": 182,
+      "image_id": 67,
+      "category_id": 115,
+      "bbox": [
+        819,
+        800,
+        56,
+        42
+      ],
+      "area": 2352,
+      "iscrowd": 0
+    },
+    {
+      "id": 183,
+      "image_id": 67,
+      "category_id": 116,
+      "bbox": [
+        1073,
+        488,
+        56,
+        42
+      ],
+      "area": 2352,
+      "iscrowd": 0
+    },
+    {
+      "id": 184,
+      "image_id": 68,
+      "category_id": 117,
+      "bbox": [
+        557,
+        322,
+        68,
+        70
+      ],
+      "area": 4760,
+      "iscrowd": 0
+    },
+    {
+      "id": 185,
+      "image_id": 91,
+      "category_id": 118,
+      "bbox": [
+        933,
+        331,
+        75,
+        54
+      ],
+      "area": 4050,
+      "iscrowd": 0
+    },
+    {
+      "id": 186,
+      "image_id": 68,
+      "category_id": 132,
+      "bbox": [
+        685,
+        323,
+        64,
+        67
+      ],
+      "area": 4288,
+      "iscrowd": 0
+    },
+    {
+      "id": 187,
+      "image_id": 68,
+      "category_id": 133,
+      "bbox": [
+        806,
+        634,
+        77,
+        68
+      ],
+      "area": 5236,
+      "iscrowd": 0
+    },
+    {
+      "id": 188,
+      "image_id": 68,
+      "category_id": 136,
+      "bbox": [
+        939,
+        635,
+        65,
+        67
+      ],
+      "area": 4355,
+      "iscrowd": 0
+    },
+    {
+      "id": 189,
+      "image_id": 68,
+      "category_id": 137,
+      "bbox": [
+        554,
+        790,
+        70,
+        66
+      ],
+      "area": 4620,
+      "iscrowd": 0
+    },
+    {
+      "id": 190,
+      "image_id": 68,
+      "category_id": 138,
+      "bbox": [
+        806,
+        329,
+        75,
+        60
+      ],
+      "area": 4500,
+      "iscrowd": 0
+    },
+    {
+      "id": 191,
+      "image_id": 68,
+      "category_id": 139,
+      "bbox": [
+        1059,
+        631,
+        80,
+        73
+      ],
+      "area": 5840,
+      "iscrowd": 0
+    },
+    {
+      "id": 192,
+      "image_id": 89,
+      "category_id": 148,
+      "bbox": [
+        809,
+        485,
+        72,
+        56
+      ],
+      "area": 4032,
+      "iscrowd": 0
+    },
+    {
+      "id": 193,
+      "image_id": 70,
+      "category_id": 151,
+      "bbox": [
+        935,
+        428,
+        78,
+        55
+      ],
+      "area": 4290,
+      "iscrowd": 0
+    },
+    {
+      "id": 194,
+      "image_id": 70,
+      "category_id": 153,
+      "bbox": [
+        1058,
+        424,
+        86,
+        62
+      ],
+      "area": 5332,
+      "iscrowd": 0
+    },
+    {
+      "id": 195,
+      "image_id": 70,
+      "category_id": 155,
+      "bbox": [
+        550,
+        740,
+        82,
+        57
+      ],
+      "area": 4674,
+      "iscrowd": 0
+    },
+    {
+      "id": 196,
+      "image_id": 70,
+      "category_id": 167,
+      "bbox": [
+        802,
+        431,
+        91,
+        56
+      ],
+      "area": 5096,
+      "iscrowd": 0
+    },
+    {
+      "id": 197,
+      "image_id": 70,
+      "category_id": 173,
+      "bbox": [
+        819,
+        275,
+        56,
+        42
+      ],
+      "area": 2352,
+      "iscrowd": 0
+    },
+    {
+      "id": 198,
+      "image_id": 70,
+      "category_id": 177,
+      "bbox": [
+        946,
+        586,
+        56,
+        42
+      ],
+      "area": 2352,
+      "iscrowd": 0
+    },
+    {
+      "id": 199,
+      "image_id": 74,
+      "category_id": 184,
+      "bbox": [
+        552,
+        301,
+        81,
+        50
+      ],
+      "area": 4050,
+      "iscrowd": 0
+    },
+    {
+      "id": 200,
+      "image_id": 60,
+      "category_id": 200,
+      "bbox": [
+        1064,
+        293,
+        68,
+        65
+      ],
+      "area": 4420,
+      "iscrowd": 0
+    },
+    {
+      "id": 201,
+      "image_id": 60,
+      "category_id": 201,
+      "bbox": [
+        555,
+        448,
+        69,
+        65
+      ],
+      "area": 4485,
+      "iscrowd": 0
+    },
+    {
+      "id": 202,
+      "image_id": 60,
+      "category_id": 202,
+      "bbox": [
+        804,
+        291,
+        78,
+        68
+      ],
+      "area": 5304,
+      "iscrowd": 0
+    },
+    {
+      "id": 203,
+      "image_id": 60,
+      "category_id": 203,
+      "bbox": [
+        940,
+        289,
+        61,
+        72
+      ],
+      "area": 4392,
+      "iscrowd": 0
+    },
+    {
+      "id": 204,
+      "image_id": 60,
+      "category_id": 204,
+      "bbox": [
+        559,
+        289,
+        61,
+        73
+      ],
+      "area": 4453,
+      "iscrowd": 0
+    },
+    {
+      "id": 205,
+      "image_id": 60,
+      "category_id": 205,
+      "bbox": [
+        681,
+        289,
+        72,
+        74
+      ],
+      "area": 5328,
+      "iscrowd": 0
+    },
+    {
+      "id": 206,
+      "image_id": 74,
+      "category_id": 185,
+      "bbox": [
+        1062,
+        453,
+        85,
+        56
+      ],
+      "area": 4760,
+      "iscrowd": 0
+    },
+    {
+      "id": 207,
+      "image_id": 84,
+      "category_id": 191,
+      "bbox": [
+        1023,
+        260,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 208,
+      "image_id": 84,
+      "category_id": 192,
+      "bbox": [
+        1023,
+        403,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 209,
+      "image_id": 85,
+      "category_id": 194,
+      "bbox": [
+        1023,
+        192,
+        134,
+        112
+      ],
+      "area": 15008,
+      "iscrowd": 0
+    },
+    {
+      "id": 210,
+      "image_id": 86,
+      "category_id": 195,
+      "bbox": [
+        678,
+        714,
+        81,
+        60
+      ],
+      "area": 4860,
+      "iscrowd": 0
+    },
+    {
+      "id": 211,
+      "image_id": 87,
+      "category_id": 196,
+      "bbox": [
+        946,
+        704,
+        56,
+        42
+      ],
+      "area": 2352,
+      "iscrowd": 0
+    },
+    {
+      "id": 212,
+      "image_id": 88,
+      "category_id": 198,
+      "bbox": [
+        1050,
+        813,
+        64,
+        25
+      ],
+      "area": 1600,
+      "iscrowd": 0
+    },
+    {
+      "id": 213,
+      "image_id": 92,
+      "category_id": 199,
+      "bbox": [
+        1063,
+        410,
+        75,
+        63
+      ],
+      "area": 4725,
+      "iscrowd": 0
+    },
+    {
+      "id": 215,
+      "image_id": 93,
+      "category_id": 215,
+      "bbox": [
+        1040,
+        162,
+        41,
+        40
+      ],
+      "area": 1640,
+      "iscrowd": 0
+    },
+    {
+      "id": 216,
+      "image_id": 94,
+      "category_id": 216,
+      "bbox": [
+        1040,
+        162,
+        41,
+        40
+      ],
+      "area": 1640,
       "iscrowd": 0
     }
   ],
@@ -1780,6 +3423,11 @@
       "supercategory": ""
     },
     {
+      "id": 32,
+      "name": "home_recipe_tab_merchandise",
+      "supercategory": ""
+    },
+    {
       "id": 33,
       "name": "auto_combat_check",
       "supercategory": ""
@@ -1787,6 +3435,16 @@
     {
       "id": 34,
       "name": "auto_combat_setting",
+      "supercategory": ""
+    },
+    {
+      "id": 35,
+      "name": "home_recipe_tab_merchandise_active",
+      "supercategory": ""
+    },
+    {
+      "id": 36,
+      "name": "home_recipe_crispy_pie_pastry",
       "supercategory": ""
     },
     {
@@ -1817,6 +3475,16 @@
     {
       "id": 42,
       "name": "shop_click_2_check",
+      "supercategory": ""
+    },
+    {
+      "id": 43,
+      "name": "home_recipe_fiery_red_fruit",
+      "supercategory": ""
+    },
+    {
+      "id": 44,
+      "name": "home_recipe_honey_pancakes",
       "supercategory": ""
     },
     {
@@ -1965,6 +3633,11 @@
       "supercategory": ""
     },
     {
+      "id": 74,
+      "name": "home_recipe_jack_pumpkin_cake",
+      "supercategory": ""
+    },
+    {
       "id": 75,
       "name": "home_building_resonance",
       "supercategory": "features"
@@ -1983,6 +3656,11 @@
       "id": 78,
       "name": "home_building_forge",
       "supercategory": "features"
+    },
+    {
+      "id": 79,
+      "name": "home_recipe_juicy_meat_stew",
+      "supercategory": ""
     },
     {
       "id": 80,
@@ -2100,8 +3778,538 @@
       "supercategory": ""
     },
     {
+      "id": 103,
+      "name": "home_recipe_overflowing_granary",
+      "supercategory": ""
+    },
+    {
+      "id": 104,
+      "name": "home_recipe_lucky_sweet_cake",
+      "supercategory": ""
+    },
+    {
+      "id": 105,
+      "name": "home_recipe_moon_potato_stew",
+      "supercategory": ""
+    },
+    {
+      "id": 106,
+      "name": "home_recipe_overnight_wheat",
+      "supercategory": ""
+    },
+    {
+      "id": 107,
+      "name": "home_recipe_rich_tomato_noodles",
+      "supercategory": ""
+    },
+    {
+      "id": 108,
+      "name": "home_recipe_round_pumpkin_bun",
+      "supercategory": ""
+    },
+    {
+      "id": 109,
+      "name": "home_recipe_tomato_juice",
+      "supercategory": ""
+    },
+    {
+      "id": 110,
+      "name": "home_recipe_shalulu_skewers",
+      "supercategory": ""
+    },
+    {
+      "id": 111,
+      "name": "home_recipe_warming_stew",
+      "supercategory": ""
+    },
+    {
       "id": 112,
       "name": "home_production_queue",
+      "supercategory": ""
+    },
+    {
+      "id": 113,
+      "name": "home_recipe_swift_runner",
+      "supercategory": ""
+    },
+    {
+      "id": 114,
+      "name": "home_recipe_three_flower_dew",
+      "supercategory": ""
+    },
+    {
+      "id": 115,
+      "name": "home_recipe_wheat_and_thigh_layers",
+      "supercategory": ""
+    },
+    {
+      "id": 116,
+      "name": "home_recipe_wheat_milk_breakfast",
+      "supercategory": ""
+    },
+    {
+      "id": 117,
+      "name": "home_recipe_cipher_ring_ornament",
+      "supercategory": ""
+    },
+    {
+      "id": 118,
+      "name": "home_recipe_colorful_feather_crown",
+      "supercategory": ""
+    },
+    {
+      "id": 125,
+      "name": "home_recipe_ancestral_spirit_droplet",
+      "supercategory": ""
+    },
+    {
+      "id": 126,
+      "name": "home_recipe_ancestral_spirit_rain",
+      "supercategory": ""
+    },
+    {
+      "id": 127,
+      "name": "home_recipe_corn_flour",
+      "supercategory": ""
+    },
+    {
+      "id": 128,
+      "name": "home_recipe_moon_potato_mash",
+      "supercategory": ""
+    },
+    {
+      "id": 129,
+      "name": "home_recipe_pie_flour",
+      "supercategory": ""
+    },
+    {
+      "id": 130,
+      "name": "home_recipe_salt",
+      "supercategory": ""
+    },
+    {
+      "id": 131,
+      "name": "home_recipe_tomato_sauce",
+      "supercategory": ""
+    },
+    {
+      "id": 132,
+      "name": "home_recipe_condensed_crystal_orb",
+      "supercategory": ""
+    },
+    {
+      "id": 133,
+      "name": "home_recipe_condensed_glow_pendant",
+      "supercategory": ""
+    },
+    {
+      "id": 134,
+      "name": "home_recipe_carved_jewelry_box",
+      "supercategory": ""
+    },
+    {
+      "id": 135,
+      "name": "home_recipe_chick_woodcarving",
+      "supercategory": ""
+    },
+    {
+      "id": 136,
+      "name": "home_recipe_new_sprout_incense",
+      "supercategory": ""
+    },
+    {
+      "id": 137,
+      "name": "home_recipe_sharp_beak_seal",
+      "supercategory": ""
+    },
+    {
+      "id": 138,
+      "name": "home_recipe_soft_fleece_scarf",
+      "supercategory": ""
+    },
+    {
+      "id": 139,
+      "name": "home_recipe_spirit_horn_ornament",
+      "supercategory": ""
+    },
+    {
+      "id": 140,
+      "name": "home_recipe_floating_tone_wind_chime",
+      "supercategory": ""
+    },
+    {
+      "id": 141,
+      "name": "home_recipe_forest_mirror_wooden_drum",
+      "supercategory": ""
+    },
+    {
+      "id": 142,
+      "name": "home_recipe_guli_stove",
+      "supercategory": ""
+    },
+    {
+      "id": 143,
+      "name": "home_recipe_hardwood_board",
+      "supercategory": ""
+    },
+    {
+      "id": 144,
+      "name": "home_recipe_jointed_rockhoof_toy",
+      "supercategory": ""
+    },
+    {
+      "id": 145,
+      "name": "home_recipe_leather_kadori_ornament",
+      "supercategory": ""
+    },
+    {
+      "id": 146,
+      "name": "home_recipe_light_feather_tin_crown",
+      "supercategory": ""
+    },
+    {
+      "id": 147,
+      "name": "home_recipe_mini_wolf_god_figurine",
+      "supercategory": ""
+    },
+    {
+      "id": 148,
+      "name": "home_recipe_autumn_country_pie",
+      "supercategory": ""
+    },
+    {
+      "id": 149,
+      "name": "home_recipe_patchwork_leather_landscape",
+      "supercategory": ""
+    },
+    {
+      "id": 150,
+      "name": "home_recipe_rite_of_justice_ornament",
+      "supercategory": ""
+    },
+    {
+      "id": 151,
+      "name": "home_recipe_golden_wheat_bread",
+      "supercategory": ""
+    },
+    {
+      "id": 152,
+      "name": "home_recipe_softwood_board",
+      "supercategory": ""
+    },
+    {
+      "id": 153,
+      "name": "home_recipe_rolled_omelette",
+      "supercategory": ""
+    },
+    {
+      "id": 154,
+      "name": "home_recipe_carousel_music_box",
+      "supercategory": ""
+    },
+    {
+      "id": 155,
+      "name": "home_recipe_savory_omelette",
+      "supercategory": ""
+    },
+    {
+      "id": 156,
+      "name": "home_recipe_silver_garden_sculpture",
+      "supercategory": ""
+    },
+    {
+      "id": 157,
+      "name": "home_recipe_stained_glass_ornament",
+      "supercategory": ""
+    },
+    {
+      "id": 158,
+      "name": "home_recipe_bronze_ingot",
+      "supercategory": ""
+    },
+    {
+      "id": 159,
+      "name": "home_recipe_charcoal",
+      "supercategory": ""
+    },
+    {
+      "id": 160,
+      "name": "home_recipe_dust_stone_brick",
+      "supercategory": ""
+    },
+    {
+      "id": 161,
+      "name": "home_recipe_hard_stone_brick",
+      "supercategory": ""
+    },
+    {
+      "id": 162,
+      "name": "home_recipe_mirror_iron_ingot",
+      "supercategory": ""
+    },
+    {
+      "id": 163,
+      "name": "home_recipe_void_iron_ingot",
+      "supercategory": ""
+    },
+    {
+      "id": 164,
+      "name": "home_recipe_wind_copper_ingot",
+      "supercategory": ""
+    },
+    {
+      "id": 165,
+      "name": "home_recipe_fine_leather",
+      "supercategory": ""
+    },
+    {
+      "id": 166,
+      "name": "home_recipe_rough_leather",
+      "supercategory": ""
+    },
+    {
+      "id": 167,
+      "name": "home_recipe_small_popo_cake",
+      "supercategory": ""
+    },
+    {
+      "id": 168,
+      "name": "home_recipe_moon_hemp_cloth",
+      "supercategory": ""
+    },
+    {
+      "id": 169,
+      "name": "home_recipe_tab_all",
+      "supercategory": ""
+    },
+    {
+      "id": 170,
+      "name": "home_recipe_tab_all_active",
+      "supercategory": ""
+    },
+    {
+      "id": 171,
+      "name": "home_recipe_carrot_rib_soup",
+      "supercategory": ""
+    },
+    {
+      "id": 172,
+      "name": "home_recipe_charcoal_grilled_meat",
+      "supercategory": ""
+    },
+    {
+      "id": 173,
+      "name": "home_recipe_starborn_vegetable_meatballs",
+      "supercategory": ""
+    },
+    {
+      "id": 174,
+      "name": "home_recipe_creamy_mashed_potatoes",
+      "supercategory": ""
+    },
+    {
+      "id": 175,
+      "name": "home_recipe_fluffy_cloud_candy",
+      "supercategory": ""
+    },
+    {
+      "id": 176,
+      "name": "home_recipe_flying_swallow_souffle",
+      "supercategory": ""
+    },
+    {
+      "id": 177,
+      "name": "home_recipe_wolffang_moon_potato",
+      "supercategory": ""
+    },
+    {
+      "id": 178,
+      "name": "home_recipe_golden_red_honey",
+      "supercategory": ""
+    },
+    {
+      "id": 179,
+      "name": "home_recipe_honey_moon_potato",
+      "supercategory": ""
+    },
+    {
+      "id": 180,
+      "name": "home_recipe_luluca_nutritious_meal",
+      "supercategory": ""
+    },
+    {
+      "id": 181,
+      "name": "home_recipe_luluca_remedy",
+      "supercategory": ""
+    },
+    {
+      "id": 182,
+      "name": "home_recipe_poultry_wrap",
+      "supercategory": ""
+    },
+    {
+      "id": 183,
+      "name": "home_recipe_refreshing_salad",
+      "supercategory": ""
+    },
+    {
+      "id": 184,
+      "name": "home_recipe_corn_pancake",
+      "supercategory": ""
+    },
+    {
+      "id": 185,
+      "name": "home_recipe_friendship_dumplings",
+      "supercategory": ""
+    },
+    {
+      "id": 186,
+      "name": "home_recipe_surprise_popcorn",
+      "supercategory": ""
+    },
+    {
+      "id": 187,
+      "name": "home_recipe_sweet_pickles",
+      "supercategory": ""
+    },
+    {
+      "id": 188,
+      "name": "home_recipe_tomato_braised_steak",
+      "supercategory": ""
+    },
+    {
+      "id": 189,
+      "name": "home_recipe_tomato_honey",
+      "supercategory": ""
+    },
+    {
+      "id": 190,
+      "name": "home_recipe_two_tone_pie_candy",
+      "supercategory": ""
+    },
+    {
+      "id": 191,
+      "name": "home_recipe_wheat_flour",
+      "supercategory": ""
+    },
+    {
+      "id": 192,
+      "name": "home_recipe_wolf_pepper_powder",
+      "supercategory": ""
+    },
+    {
+      "id": 193,
+      "name": "home_recipe_pearl_mashed_potato",
+      "supercategory": ""
+    },
+    {
+      "id": 194,
+      "name": "home_recipe_cloud_cotton_cloth",
+      "supercategory": ""
+    },
+    {
+      "id": 195,
+      "name": "home_recipe_sizzling_salt_baked_meat",
+      "supercategory": ""
+    },
+    {
+      "id": 196,
+      "name": "home_recipe_harvest_blessing",
+      "supercategory": ""
+    },
+    {
+      "id": 197,
+      "name": "home_recipe_tomato_meatballs",
+      "supercategory": ""
+    },
+    {
+      "id": 198,
+      "name": "home_recipe_flawless_starbond_card",
+      "supercategory": ""
+    },
+    {
+      "id": 199,
+      "name": "home_recipe_wheatfield_breeze",
+      "supercategory": ""
+    },
+    {
+      "id": 200,
+      "name": "home_recipe_enzan_compass",
+      "supercategory": ""
+    },
+    {
+      "id": 201,
+      "name": "home_recipe_fengrang_compass",
+      "supercategory": ""
+    },
+    {
+      "id": 202,
+      "name": "home_recipe_large_seeking_totem",
+      "supercategory": ""
+    },
+    {
+      "id": 203,
+      "name": "home_recipe_large_sensing_lantern",
+      "supercategory": ""
+    },
+    {
+      "id": 204,
+      "name": "home_recipe_small_seeking_totem",
+      "supercategory": ""
+    },
+    {
+      "id": 205,
+      "name": "home_recipe_small_sensing_lantern",
+      "supercategory": ""
+    },
+    {
+      "id": 206,
+      "name": "home_recipe_distinguished_starbond_card",
+      "supercategory": ""
+    },
+    {
+      "id": 207,
+      "name": "home_recipe_exceptional_starbond_card",
+      "supercategory": ""
+    },
+    {
+      "id": 209,
+      "name": "home_recipe_gilded_starbond_card",
+      "supercategory": ""
+    },
+    {
+      "id": 210,
+      "name": "home_recipe_precious_starbond_card",
+      "supercategory": ""
+    },
+    {
+      "id": 211,
+      "name": "home_recipe_radiant_starbond_card",
+      "supercategory": ""
+    },
+    {
+      "id": 212,
+      "name": "home_recipe_unopened_ordinary_memory",
+      "supercategory": ""
+    },
+    {
+      "id": 213,
+      "name": "home_recipe_unopened_precious_memory",
+      "supercategory": ""
+    },
+    {
+      "id": 214,
+      "name": "home_recipe_unopened_special_memory",
+      "supercategory": ""
+    },
+    {
+      "id": 215,
+      "name": "home_recipe_tab_adventure",
+      "supercategory": ""
+    },
+    {
+      "id": 216,
+      "name": "home_recipe_tab_adventure_active",
       "supercategory": ""
     }
   ]

@@ -1872,21 +1872,6 @@ msgstr "Workbench"
 msgid "工作室"
 msgstr "Workshop"
 
-msgid "建筑"
-msgstr "Building"
-
-msgid "产品"
-msgstr "Product"
-
-msgid "数量"
-msgstr "Quantity"
-
-msgid "完成数"
-msgstr "Completed"
-
-msgid "选择建筑"
-msgstr "Select building"
-
 msgid "选择产品"
 msgstr "Select product"
 
@@ -1895,9 +1880,6 @@ msgstr "Unavailable · {product}"
 
 msgid "待生产"
 msgstr "Awaiting production"
-
-msgid "制作中"
-msgstr "In production"
 
 msgid "请为队列第 {number} 项选择建筑。"
 msgstr "Select a building for queue item {number}."
@@ -1913,12 +1895,6 @@ msgstr "Could not read the building queue"
 
 msgid "未找到产品"
 msgstr "Product not found"
-
-msgid "无法核对制作数量"
-msgstr "Could not verify the production quantity"
-
-msgid "顺序"
-msgstr "Priority"
 
 msgid "产品队列"
 msgstr "Product queue"
@@ -1953,9 +1929,6 @@ msgstr "Spinning Wheel"
 msgid "纺织铺"
 msgstr "Weaving Workshop"
 
-msgid "元素石炉"
-msgstr "Elemental Kiln"
-
 msgid "炼金台"
 msgstr "Alchemy Table"
 
@@ -1979,15 +1952,6 @@ msgstr "Enzan Starlaw Compass"
 
 msgid "丰壤星律罗盘"
 msgstr "Fengrang Starlaw Compass"
-
-msgid "夏露露村祭祀武器"
-msgstr "Shalulu Village Ritual Weapon"
-
-msgid "夏露露村仪式篝火"
-msgstr "Shalulu Village Ritual Bonfire"
-
-msgid "世界树圣楔"
-msgstr "Sacred Wedge of the World Tree"
 
 msgid "木炭"
 msgstr "Charcoal"
@@ -2021,27 +1985,6 @@ msgstr "Moon Hemp Cloth"
 
 msgid "云棉布"
 msgstr "Cloud Cotton Cloth"
-
-msgid "硬木"
-msgstr "Hardwood"
-
-msgid "闪锡矿"
-msgstr "Bright Tin Ore"
-
-msgid "镜铁矿"
-msgstr "Mirror Iron Ore"
-
-msgid "空铁矿"
-msgstr "Void Iron Ore"
-
-msgid "细碎的星结之辉"
-msgstr "Fine Starbond Shard"
-
-msgid "坚岩"
-msgstr "Hardstone"
-
-msgid "完整的兽皮"
-msgstr "Intact Beast Hide"
 
 msgid "祖灵水滴"
 msgstr "Ancestral Spirit Droplet"
@@ -2243,9 +2186,6 @@ msgstr "Sizzling Salt-Baked Meat"
 
 msgid "隔夜金麦"
 msgstr "Overnight Golden Wheat"
-
-msgid "红茄烘蛋"
-msgstr "Tomato-Baked Eggs"
 
 msgid "蜂蜜松饼"
 msgstr "Honey Pancakes"

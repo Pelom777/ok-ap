@@ -1872,21 +1872,6 @@ msgstr "작업대"
 msgid "工作室"
 msgstr "작업실"
 
-msgid "建筑"
-msgstr "건물"
-
-msgid "产品"
-msgstr "제품"
-
-msgid "数量"
-msgstr "수량"
-
-msgid "完成数"
-msgstr "완료 수량"
-
-msgid "选择建筑"
-msgstr "건물 선택"
-
 msgid "选择产品"
 msgstr "제품 선택"
 
@@ -1895,9 +1880,6 @@ msgstr "사용 불가 · {product}"
 
 msgid "待生产"
 msgstr "제작 대기"
-
-msgid "制作中"
-msgstr "제작 중"
 
 msgid "请为队列第 {number} 项选择建筑。"
 msgstr "대기열 {number}번째 항목의 건물을 선택하세요."
@@ -1913,12 +1895,6 @@ msgstr "건물 대기열을 읽을 수 없음"
 
 msgid "未找到产品"
 msgstr "제품을 찾을 수 없음"
-
-msgid "无法核对制作数量"
-msgstr "제작 수량을 확인할 수 없음"
-
-msgid "顺序"
-msgstr "우선순위"
 
 msgid "产品队列"
 msgstr "제품 대기열"
@@ -1953,9 +1929,6 @@ msgstr "물레"
 msgid "纺织铺"
 msgstr "방직 공방"
 
-msgid "元素石炉"
-msgstr "원소 가마"
-
 msgid "炼金台"
 msgstr "연금술 작업대"
 
@@ -1979,15 +1952,6 @@ msgstr "은찬 별율 나침반"
 
 msgid "丰壤星律罗盘"
 msgstr "풍양 별율 나침반"
-
-msgid "夏露露村祭祀武器"
-msgstr "샤루루 마을 제례 무기"
-
-msgid "夏露露村仪式篝火"
-msgstr "샤루루 마을 의식 모닥불"
-
-msgid "世界树圣楔"
-msgstr "세계수 성스러운 쐐기"
 
 msgid "木炭"
 msgstr "숯"
@@ -2021,27 +1985,6 @@ msgstr "달삼 베"
 
 msgid "云棉布"
 msgstr "구름솜 천"
-
-msgid "硬木"
-msgstr "단단한 목재"
-
-msgid "闪锡矿"
-msgstr "섬석 광석"
-
-msgid "镜铁矿"
-msgstr "경철 광석"
-
-msgid "空铁矿"
-msgstr "공철 광석"
-
-msgid "细碎的星结之辉"
-msgstr "잘게 부서진 별인연의 빛"
-
-msgid "坚岩"
-msgstr "단단한 바위"
-
-msgid "完整的兽皮"
-msgstr "온전한 짐승 가죽"
 
 msgid "祖灵水滴"
 msgstr "선조령 물방울"
@@ -2243,9 +2186,6 @@ msgstr "지글지글 소금구이"
 
 msgid "隔夜金麦"
 msgstr "하룻밤 숙성한 황금밀"
-
-msgid "红茄烘蛋"
-msgstr "토마토 달걀구이"
 
 msgid "蜂蜜松饼"
 msgstr "꿀 팬케이크"
