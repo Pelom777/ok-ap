@@ -1,39 +1,179 @@
 import unittest
-from functools import partial
-from unittest.mock import MagicMock, call
+from pathlib import Path
+from unittest.mock import MagicMock, Mock, call
 
+import cv2
+import numpy as np
+from ok import Box
+from ok.feature.FeatureSet import FeatureSet
+
+from src.config import config
 from src.tasks.onetime.home_building_task import HomeBuildingTask
-from src.tasks.onetime.home_hatch_task import HomeHatchTask
+from src.tasks.onetime.home_hatch_task import HatchClaimFailed, HomeHatchTask
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _read(name):
+    frame = cv2.imread(str(ROOT / name))
+    assert frame is not None, name
+    return frame
+
+
+class HatchClaimTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # ty: ignore[invalid-argument-type]  ok-script 3.0.23 允许拆分模板不传 COCO。
+        cls.templates = FeatureSet(debug=False, coco_json=None, **config["template_matching"])
+        cls.queue = cv2.resize(_read("ok_templates/home_hatch_claim.png"), (1280, 720))
+        cls.result = cv2.resize(_read("ok_templates/home_hatch_result.png"), (1280, 720))
+        cls.grid = cv2.resize(_read("ok_templates/home_hatch_list.png"), (1280, 720))
+        cls.empty = cls.queue.copy()
+        cls.empty[355:396, 273:312] = 0
+        cls.transition = np.zeros_like(cls.queue)
+        # #269 报告 14:56:12 的两个局部样本。通知可以遮住领取区，也可能只有倒计时仍可见。
+        cls.notice = cls.queue.copy()
+        cls.notice[336:442, :282] = _read("tests/fixtures/home_hatch/raid_notice.png")
+        cls.raid = cls.transition.copy()
+        cls.raid[544:616, 752:1088] = _read("tests/fixtures/home_hatch/raid_buttons.png")
+
+    def setUp(self):
+        executor = Mock(feature_set=self.templates, pause_start=None)
+        executor.method.width, executor.method.height = 1280, 720
+        executor.device_manager.supported_ratio = 16 / 9
+        self.task = HomeHatchTask(executor, Mock(tr=str))
+        self.actions = []
+        self.tick = 0
+        self.task.active_time = lambda: self.tick
+        self.task.sleep = Mock()
+        self.task.click_box = Mock(side_effect=lambda box, **kw: self.actions.append((self.tick, box.name)))
+        self.task.click = Mock(side_effect=lambda x, y, **kw: self.actions.append((self.tick, (x, y))))
+        self.task.send_key = Mock(side_effect=lambda key, **kw: self.actions.append((self.tick, key)))
+
+    def replay(self, *frames):
+        stream = iter(frames)
+
+        def next_frame():
+            self.tick += 1
+            self.task.executor.frame = next(stream)
+            return self.task.executor.frame
+
+        self.task.next_frame = next_frame
+
+    def test_notice_and_both_challenge_buttons_scale_with_game(self):
+        one_button = self.raid.copy()
+        one_button[:, 920:] = 0
+        for size in ((1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)):
+            with self.subTest(size=size):
+                self.task.executor.method.width, self.task.executor.method.height = size
+                self.assertTrue(self.task._notice_visible(cv2.resize(self.notice, size)))
+                self.assertFalse(self.task._notice_visible(cv2.resize(self.queue, size)))
+                self.assertTrue(self.task._challenge_visible(cv2.resize(self.raid, size)))
+                self.assertFalse(self.task._challenge_visible(cv2.resize(one_button, size)))
+                self.assertFalse(self.task._challenge_visible(cv2.resize(self.result, size)))
+
+    def test_third_claim_recovers_from_raid_and_waits_out_notice(self):
+        self.replay(
+            self.queue,
+            self.result,
+            self.queue,
+            self.queue,
+            self.result,
+            self.queue,
+            self.queue,
+            self.raid,
+            self.raid,
+            None,
+            self.transition,
+            self.notice,
+            self.notice,
+            self.queue,
+            self.result,
+            self.empty,
+            self.empty,
+            self.empty,
+            self.empty,
+        )
+        self.task.process_building()
+        self.assertEqual(
+            self.actions,
+            [
+                (1, "home_hatch_collect"),
+                (2, (0.5, 0.93)),
+                (4, "home_hatch_collect"),
+                (5, (0.5, 0.93)),
+                (7, "home_hatch_collect"),
+                (8, "esc"),
+                (14, "home_hatch_collect"),
+                (15, (0.5, 0.93)),
+            ],
+        )
+
+    def test_notice_blocks_visible_basket_and_does_not_count_as_empty(self):
+        notice = self.notice.copy()
+        notice[:, 272:] = self.queue[:, 272:]
+        self.replay(*([self.notice] * 15), notice, self.queue, self.result, *([self.empty] * 4))
+        self.task.process_building()
+        self.assertEqual(self.actions, [(17, "home_hatch_collect"), (18, (0.5, 0.93))])
+
+    def test_persistent_notice_cannot_extend_claim_indefinitely(self):
+        self.replay(*([self.notice] * 45))
+        with self.assertRaises(HatchClaimFailed):
+            self.task.process_building()
+        self.assertEqual(self.actions, [])
+
+    def test_no_result_limits_retries_to_same_slot_and_preserves_timeout(self):
+        other_slot = self.empty.copy()
+        other_slot[421:462, 273:312] = self.queue[355:396, 273:312]
+        self.replay(self.queue, other_slot, *([self.queue] * 12))
+        with self.assertRaises(HatchClaimFailed):
+            self.task.process_building()
+        self.assertEqual(
+            self.actions, [(1, "home_hatch_collect"), (3, "home_hatch_collect"), (4, "home_hatch_collect")]
+        )
+        self.assertLessEqual(self.tick, 12)
+
+    def test_retry_only_on_queue_and_only_close_a_visible_result(self):
+        self.replay(
+            self.queue,
+            None,
+            self.transition,
+            self.queue,
+            self.result,
+            self.transition,
+            self.empty,
+            self.empty,
+            self.empty,
+            self.empty,
+        )
+        self.task.process_building()
+        self.assertEqual(self.actions, [(1, "home_hatch_collect"), (4, "home_hatch_collect"), (5, (0.5, 0.93))])
+
+    def test_claim_stops_after_four(self):
+        self.replay(*([self.queue, self.result, self.queue] * 4))
+        self.task.process_building()
+        self.assertEqual([action for _, action in self.actions], ["home_hatch_collect", (0.5, 0.93)] * 4)
+
+    def test_unconfirmed_claim_does_not_count_as_empty_or_spam_escape(self):
+        self.replay(self.queue, *([self.empty] * 4), *([self.raid] * 45))
+        with self.assertRaises(HatchClaimFailed):
+            self.task.process_building()
+        self.assertEqual(self.actions, [(1, "home_hatch_collect"), (6, "esc")])
+
+    def test_exit_to_grid_discards_old_positions_and_rescans_only_once(self):
+        self.task.ui_ensure = Mock(return_value=True)
+        self.task.wait_click_feature = Mock()
+        self.task.wait_building_open = Mock()
+        self.task._find_row_buildings = Mock(return_value={(0, 0): Box(30, 30, 50, 50)})
+        self.replay(*([self.queue, self.raid, self.grid] * 2))
+        with self.assertRaises(HatchClaimFailed):
+            self.task.run()
+        self.assertEqual(self.task._find_row_buildings.call_count, 2)
+        self.assertEqual(self.actions, [(1, "home_hatch_collect"), (2, "esc"), (4, "home_hatch_collect"), (5, "esc")])
 
 
 class HomeHatchTaskTest(unittest.TestCase):
-    def test_claim_is_bounded_and_closes_result_before_next_claim(self):
-        task = MagicMock()
-        task.MAX_CLAIMS = 4
-        task._wait_click_claim = partial(HomeBuildingTask._wait_click_claim, task)
-        task.wait_click_feature.side_effect = [True, True, False]
-        HomeHatchTask.process_building(task)
-        self.assertEqual(task.wait_click_feature.call_count, 3)
-        self.assertEqual(task.wait_feature.call_count, 4)
-        result_waits = task.wait_feature.call_args_list[::2]
-        task.wait_click_feature.side_effect = None
-        result_waits[0].kwargs["post_action"]()
-        task.wait_click_feature.assert_called_with(
-            "home_hatch_collect",
-            box=task.box_of_screen.return_value,
-            time_out=1,
-            raise_if_not_found=False,
-            after_sleep=0,
-        )
-        close_waits = task.wait_feature.call_args_list[1::2]
-        self.assertTrue(all(entry.args[0] == "tutorial_close" for entry in close_waits))
-        for entry in close_waits:
-            entry.kwargs["pre_action"]()
-        self.assertEqual(task.click.call_args_list, [call(0.5, 0.93, after_sleep=1)] * 2)
-
     def test_scan_collects_matches_across_frames_once_per_column(self):
-        from ok.feature.Box import Box
-
         task = MagicMock()
         task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
         task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
@@ -49,8 +189,6 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertEqual(result, {(0, 0): first, (0, 2): third})
 
     def test_two_rows_in_same_column_are_distinct(self):
-        from ok.feature.Box import Box
-
         task = MagicMock()
         task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
         task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
@@ -65,8 +203,6 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertEqual(result, {(0, 0): upper, (1, 0): lower})
 
     def test_bottom_two_rows_allow_empty_last_cell(self):
-        from ok.feature.Box import Box
-
         task = MagicMock()
         task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
         task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
@@ -108,15 +244,6 @@ class HomeHatchTaskTest(unittest.TestCase):
 
         task._find_row_buildings.assert_called_once_with()
         task._visit_building.assert_not_called()
-
-    def test_claim_stops_after_four(self):
-        task = MagicMock()
-        task.MAX_CLAIMS = 4
-        task._wait_click_claim = partial(HomeBuildingTask._wait_click_claim, task)
-        task.wait_click_feature.return_value = True
-        HomeHatchTask.process_building(task)
-        self.assertEqual(task.wait_click_feature.call_count, 4)
-        self.assertEqual(task.wait_feature.call_count, 8)
 
 
 if __name__ == "__main__":

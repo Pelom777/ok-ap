@@ -92,54 +92,52 @@ class HomeDailyTask(BaseGameTask):
         FeatureList.home_building_claim,
         FeatureList.home_ranch_claim,
     )
+    _CLAIM_RESULT_TIMEOUT = 5.0
 
     def claim(self):
         if not self._find_levelup_popup(self.next_frame()):
             self.ui_ensure(page_home)
 
-        claimed = set()
-        pending_claim_since = None
-        idle_since = None
-        for frame in self.loop(10):
+        attempted = set()
+        waiting_for_result = False
+        home_since = None
+        for frame in self.loop(10 + len(self._CLAIM_FEATURES) * self._CLAIM_RESULT_TIMEOUT):
             if frame is None:
-                idle_since = None
+                home_since = None
                 continue
 
             if self._find_levelup_popup(frame):
-                target = self.safe_box
-                pending_claim_since = None
-            elif target := self.find_one(FeatureList.home_claim_cross, frame=frame):
-                pending_claim_since = None
+                self.click(self.safe_box)
+            elif close := self.find_one(FeatureList.home_claim_cross, frame=frame):
+                self.click(close)
+                waiting_for_result = False
             elif not self.find_one(FeatureList.home_kibo_manage, frame=frame):
-                # 收获过场中可能还会出现升级弹窗，只在回到家园后计空闲时间。
-                pending_claim_since = None
-                idle_since = None
+                home_since = None
                 continue
             else:
                 now = self.active_time()
-                if pending_claim_since is not None and now - pending_claim_since < 1:
-                    if idle_since is None:
-                        idle_since = now
+                if home_since is None:
+                    home_since = now
+                home_elapsed = now - home_since
+                # 过场和升级弹窗都不代表已收获。仅当家园持续可见且一直没有结果时才跳过该位置。
+                if waiting_for_result and home_elapsed < self._CLAIM_RESULT_TIMEOUT:
                     continue
-                pending_claim_since = None
-                target = None
+
                 for feature in self._CLAIM_FEATURES:
-                    if feature in claimed:
+                    if feature in attempted:
                         continue
                     if target := self.find_one(feature, frame=frame):
-                        claimed.add(feature)
-                        pending_claim_since = now
+                        self.click(target)
+                        attempted.add(feature)
+                        waiting_for_result = True
                         break
-                if not target:
-                    if idle_since is None:
-                        idle_since = now
-                    elif now - idle_since >= 1:
+                else:
+                    if home_elapsed >= 1:
                         return
                     continue
 
-            self.click(target)
             self.sleep(0.1)
-            idle_since = None
+            home_since = None
 
     def make_food(self):
         self.ui_ensure(page_home_building_pot)

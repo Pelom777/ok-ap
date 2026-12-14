@@ -125,6 +125,9 @@ msgstr "Cosecha los cultivos y recoge los Kibo que han nacido. Puedes activar la
 msgid "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。"
 msgstr "Elige las semillas en la tarea «Comprar semillas». Se comprará cada tipo hasta el límite diario. Si no eliges ninguna, se omitirá la tienda."
 
+msgid "未能确认孵化领取结果。"
+msgstr "No se pudo confirmar si se recogió el Kibo recién nacido."
+
 msgid "未找到自动买种子任务"
 msgstr "No se encontró la tarea «Comprar semillas»."
 
@@ -630,6 +633,15 @@ msgstr "Ruta"
 msgid "路线类型"
 msgstr "Tipo de ruta"
 
+msgid "收集"
+msgstr "Recolección"
+
+msgid "缺少收集所需的 F 键提示模板。"
+msgstr "Falta la plantilla del indicador de la tecla F necesaria para la recolección."
+
+msgid "收集超时。请检查当前途径点的 F 提示和游戏画面。"
+msgstr "Se agotó el tiempo de recolección. Comprueba el indicador de la tecla F y la pantalla del juego en el punto actual."
+
 msgid "刷闪"
 msgstr "Búsqueda de variocolor"
 
@@ -960,6 +972,15 @@ msgstr "El paquete incluye meta.py y archivos auxiliares. Comprueba la lista ant
 msgid "操作失败。{error}"
 msgstr "Error en la operación. {error}"
 
+msgid "多次连接创意工坊超时。请检查网络或代理设置后重试。"
+msgstr "Se agotó el tiempo de conexión al Taller tras varios intentos. Revisa la conexión a Internet o la configuración del proxy y vuelve a intentarlo."
+
+msgid "等待创意工坊响应超时。请先确认操作结果，避免重复提交。"
+msgstr "El Taller no respondió a tiempo. Comprueba el resultado de la operación para evitar envíos duplicados."
+
+msgid "与创意工坊的连接异常。请检查网络或代理设置。"
+msgstr "Hubo un problema de conexión con el Taller. Revisa la conexión a Internet o la configuración del proxy."
+
 msgid "此作品会在本机执行 Python 代码。请检查源码，仅在信任作者和当前内容时授权。"
 msgstr "Esta obra ejecuta código Python en tu equipo. Revisa el código y autoriza solo si confías en el autor y en este contenido."
 
@@ -1257,6 +1278,14 @@ msgstr "Nueva patrulla"
 #: src/gui/patrol_tab.py src/tasks/onetime/run_patrol_task.py
 msgid "运行巡游"
 msgstr "Iniciar patrulla"
+
+#: src/gui/patrol_tab.py
+msgid "继续巡游"
+msgstr "Reanudar patrulla"
+
+#: src/gui/patrol_tab.py
+msgid "从头开始"
+msgstr "Empezar de nuevo"
 
 #: src/gui/patrol_tab.py
 msgid "停止巡游"

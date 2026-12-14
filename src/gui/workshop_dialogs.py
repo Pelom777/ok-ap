@@ -5,6 +5,7 @@ from contextlib import suppress
 from pathlib import Path
 from time import monotonic
 
+import requests
 from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.inputs import ComboBox
 from ok.ui.qt.kit.labels import Label
@@ -38,6 +39,10 @@ class Jobs(QObject):
     def __init__(self, parent, on_error):
         super().__init__(parent)
         self.on_error = on_error
+        # Resolve translations on the UI thread before dispatching work.
+        self.connect_timeout = parent.tr("多次连接创意工坊超时。请检查网络或代理设置后重试。")
+        self.read_timeout = parent.tr("等待创意工坊响应超时。请先确认操作结果，避免重复提交。")
+        self.connection_error = parent.tr("与创意工坊的连接异常。请检查网络或代理设置。")
         self.callbacks = {}
         self.sequence = 0
         self.done.connect(self._finish, Qt.ConnectionType.QueuedConnection)
@@ -50,6 +55,12 @@ class Jobs(QObject):
         def deliver(future):
             try:
                 value, error = future.result(), ""
+            except requests.ConnectTimeout:
+                value, error = None, self.connect_timeout
+            except requests.ReadTimeout:
+                value, error = None, self.read_timeout
+            except requests.ConnectionError:
+                value, error = None, self.connection_error
             except Exception as exc:
                 value, error = None, str(exc) or type(exc).__name__
             if isValid(self):

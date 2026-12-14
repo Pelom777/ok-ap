@@ -12,7 +12,7 @@ from src.data.feature_list import FeatureList
 from src.data.page import page_main
 from src.tasks.onetime.daily_task import DailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
-from src.tasks.onetime.home_hatch_task import HomeHatchTask
+from src.tasks.onetime.home_hatch_task import HatchClaimFailed, HomeHatchTask
 from src.tasks.onetime.seed_shop_task import SeedShopTask
 
 SCREENSHOTS = Path(__file__).resolve().parents[1] / "ok_templates"
@@ -100,6 +100,64 @@ class TestHomeDailyFlow(unittest.TestCase):
         with self.assertRaisesRegex(WaitFailedException, "未确认到账"):
             self.home.run()
         self.shop.run.assert_called_once_with()
+
+    def _daily_with_followup(self):
+        class Config(dict):
+            """与框架配置一致，允许账号覆盖绑定 get。"""
+
+        daily = DailyTask(self.executor, self.app)
+        daily.config = Config({"家园每日": True, "每日收菜": True, "生成汇总文件": False})
+        daily.ensure_main = self.steps.ensure_main
+        daily.claim_daily.run = self.steps.followup
+        daily.screenshot = self.steps.screenshot
+        daily.log_info = Mock()
+        self.home.config["自动买种子"] = True
+        self.shop.run = self.steps.buy
+        return daily
+
+    def test_hatch_failure_records_screenshot_then_recovers_and_continues_daily(self):
+        daily = self._daily_with_followup()
+        self.steps.hatch.side_effect = HatchClaimFailed("孵化未确认")
+        daily.run()
+        self.assertEqual(
+            self.steps.mock_calls,
+            [
+                call.ensure_main(time_out=90),
+                call.claim(),
+                call.hatch(),
+                call.screenshot("DailyTask_HatchClaimFailed"),
+                call.ensure_main(time_out=30),
+                call.ensure_main(time_out=90),
+                call.followup(),
+            ],
+        )
+        summary = daily.daily_runner.final_summary
+        self.assertEqual(summary["status"], "部分失败")
+        self.assertEqual(summary["failure_details"][""]["家园每日"], "孵化未确认")
+        self.assertEqual(summary["per_round"][0]["success"], ["每日收菜"])
+
+    def test_failed_return_to_main_stops_daily(self):
+        daily = self._daily_with_followup()
+        self.steps.hatch.side_effect = HatchClaimFailed()
+        self.steps.ensure_main.side_effect = [None, WaitFailedException("归位失败")]
+        with self.assertRaisesRegex(WaitFailedException, "归位失败"):
+            daily.run()
+        self.steps.followup.assert_not_called()
+        self.steps.buy.assert_not_called()
+
+    def test_cancellation_and_unrelated_errors_are_not_recovered_as_hatch_failures(self):
+        daily = self._daily_with_followup()
+        for error in (TaskDisabledException(), WaitFailedException("进入建筑超时")):
+            with self.subTest(error=type(error)):
+                self.steps.reset_mock()
+                self.steps.hatch.side_effect = error
+                with self.assertRaises(type(error)):
+                    daily.run()
+                self.steps.ensure_main.assert_called_once_with(time_out=90)
+                self.steps.followup.assert_not_called()
+        self.steps.hatch.side_effect = HatchClaimFailed()
+        with self.assertRaises(HatchClaimFailed):
+            self.home.run()
 
 
 class TestHomeHarvest(unittest.TestCase):
@@ -189,7 +247,11 @@ class TestHomeHarvest(unittest.TestCase):
 
     def test_levelup_after_a_harvest_transition(self):
         transition = np.zeros_like(self.home)
-        task = self.claim_frames(self.home, transition, transition, transition, self.popup, self.harvest)
+        # Brief glimpses of home during the transition and after dismissing the
+        # level-up must not release the next claim before the harvest result.
+        task = self.claim_frames(
+            self.home, transition, transition, transition, self.home, self.popup, self.home, self.harvest
+        )
         claim, dismiss, close = [call.args[0] for call in task.click.call_args_list]
         self.assertEqual(claim.name, FeatureList.home_building_claim)
         self.assertEqual(dismiss, task.safe_box)
@@ -229,13 +291,12 @@ class TestHomeHarvest(unittest.TestCase):
         )
 
     def test_pending_claim_waits_for_harvest_before_claiming_other_spot(self):
-        # One delayed home frame after clicking building claim should not immediately
-        # consume the ranch claim before the building harvest screen opens.
+        # Both badges remain visible for 2.4 s after each click. The first wait
+        # must block the ranch click, and the second must block the idle exit.
         task = self.claim_frames(
-            self.home,
-            self.home,
+            *([self.home] * 5),
             self.harvest,
-            self.home,
+            *([self.home] * 5),
             self.harvest,
             self.home,
             self.home,
@@ -253,12 +314,9 @@ class TestHomeHarvest(unittest.TestCase):
         )
 
     def test_unresponsive_claim_spot_is_ignored_after_one_attempt(self):
-        # If clicking building claim never leaves the home page, ignore it after settling
-        # and still claim the ranch once before finishing cleanly.
+        # Only a sustained lack of response should allow the next claim.
         task = self.claim_frames(
-            self.home,
-            self.home,
-            self.home,
+            *([self.home] * 11),
             self.harvest,
             self.home,
             self.home,

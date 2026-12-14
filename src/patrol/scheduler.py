@@ -8,13 +8,19 @@ from datetime import datetime
 import numpy as np
 from ok import TaskDisabledException
 
-from src.core.base_mixin.map_mixin import MapLocalizationError
+from src.core.base_mixin.map_mixin import (
+    MapArrivalTimeout,
+    MapLocalizationError,
+    MapLockedError,
+    MapUnavailableError,
+    WaypointLockedError,
+)
 from src.data.game_map import map_catalog
 from src.data.map_images import request_map
 from src.image.kibo_hunt import ShinyBadge, ShinyConfirmation, draw_shiny_badges
 from src.image.route_navigation import MinimapLocator, minimap_heading
 from src.patrol.progress import Discoveries, Progress, marker_bearing, marker_position, save_report
-from src.route.navigation import DIRECTIONS, FlightControl, RouteKeys, RouteNavigationError
+from src.route.navigation import DIRECTIONS, FlightControl, RouteKeys, RouteNavigationError, RoutePathBlocked
 from src.route.store import RoutePose
 
 
@@ -51,6 +57,7 @@ class PatrolScheduler:
     descent_speed = 8.0
     cruise_speed = 12.0
     coast_seconds = 0.7
+    arrival_radius = 6.0
     launch_height = 12.0
     switch_interval = 1.5
     scan_interval = 0.18
@@ -76,6 +83,8 @@ class PatrolScheduler:
         self._speed_sample = None
         self._last_publish = -math.inf
         self._started = None
+        self._resume_position = None
+        self._resumed_from = None
 
     def _current_subroute(self):
         return self.plan.subroutes[self.subroute if self.subroute is not None else 0]
@@ -126,6 +135,8 @@ class PatrolScheduler:
             self.remaining_seconds() if state == "running" else None,
             error=error,
             subroute=self.subroute,
+            in_flight=self.segment is not None and not self._arrived,
+            resumed_from=self._resumed_from,
         )
         self._last_publish = self.task.active_time()
 
@@ -134,6 +145,8 @@ class PatrolScheduler:
             raise ValueError("Expected a fresh scheduler and at least one patrol point in each subroute")
         if not all(math.isfinite(v) and v > 0 for v in (self.ascent_speed, self.descent_speed, self.cruise_speed)):
             raise ValueError("Patrol speeds must be positive")
+        if not math.isfinite(self.arrival_radius) or self.arrival_radius <= 0:
+            raise ValueError("Patrol arrival radius must be positive")
         # Keep the shared downloads alive through report rendering, without waiting on them.
         catalog = map_catalog()
         self._map_requests = tuple(request_map(catalog[area_id]) for area_id in self.plan.areas)
@@ -163,49 +176,182 @@ class PatrolScheduler:
                     raise
                 self.task.logger.exception("Cannot save patrol report")
 
+    def resume_from(self, previous: Progress):
+        """Only the default traversal has a known order and relative-height history."""
+        if (
+            type(self).run is not PatrolScheduler.run
+            or replace(previous.plan, directory=self.plan.directory) != self.plan
+        ):
+            return
+        self.completed.update(previous.completed)
+        self._resumed_from = previous.report
+        if previous.in_flight and previous.segment == len(self.completed):
+            self._resume_position = previous.position
+
     def run(self):
         offset = 0
         for sub_index, sub in enumerate(self.plan.subroutes):
-            self.go_to_start(sub_index)
-            for local_index in range(len(sub.points)):
-                self.go_to_point(offset + local_index)
+            indices = range(offset, offset + len(sub.points))
             offset += len(sub.points)
+            if all(i in self.completed for i in indices):
+                continue
+            here = self._rejoin_position(sub, self._resume_position)
+            self._resume_position = None
+            if here is None:
+                self.go_to_start(sub_index)
+            else:
+                self._select_subroute(sub_index)
+                self._start_tracking(sub, here)
+            for index in indices:
+                if index not in self.completed:
+                    self.go_to_point(index)
+                elif here is None:
+                    # After a teleport, replay only the path and relative heights needed
+                    # to reach the unfinished leg. Completed point actions must not repeat.
+                    point = self.plan.points[index]
+                    self.approach(point)
+                    self.change_height(point.height)
 
-    def go_to_start(self, subroute: int = 0):
+    def _rejoin_position(self, sub, expected):
+        # The player may have moved, landed or changed maps since the interruption.
+        if expected is None:
+            return None
+        try:
+            pos = self.task.get_player_position()
+            if pos.area_id != sub.area_id or not self._near_interrupted_leg(expected, (pos.x, pos.z)):
+                return None
+            self._check_control()
+            self.task._ensure_airborne(allow_takeoff=False)
+            locator = MinimapLocator(sub.area, (pos.x, pos.z))
+            self._brake_glide(locator)
+            here = self.task._resting_position(locator)
+            if self._near_interrupted_leg(expected, here):
+                return here
+        except (MapLockedError, WaypointLockedError):
+            raise
+        except (MapUnavailableError, RouteNavigationError) as exc:
+            self._check_control()
+            self.task.logger.warning(f"Cannot resume patrol in place, returning to this subroute's start: {exc}")
+        return None
+
+    def _near_interrupted_leg(self, expected, here):
+        # Releasing W does not stop every mount. Allow a short forward glide on
+        # the unfinished leg, without widening the lateral or overshoot tolerance.
+        if math.dist(expected, here) <= 8:
+            return True
+        target = self.plan.points[len(self.completed)].xz
+        length = math.dist(expected, target)
+        if not length or math.dist(expected, here) > 24:
+            return False
+        dx, dz = target[0] - expected[0], target[1] - expected[1]
+        fraction = ((here[0] - expected[0]) * dx + (here[1] - expected[1]) * dz) / length**2
+        closest = (expected[0] + dx * min(1, fraction), expected[1] + dz * min(1, fraction))
+        return fraction > 0 and math.dist(here, closest) <= 8
+
+    def _select_subroute(self, subroute):
         self._shiny_confirmation = ShinyConfirmation()
         sub = self.plan.subroutes[subroute]
         self.subroute = subroute
         self.segment = None
+        self.locator = self.position = None
+        self._publish("starting")
         if len(self.plan.subroutes) > 1:
             label = sub.name or self.task.tr(sub.area.waypoint(sub.waypoint_id).name)
             self.task.info_set(self.task.tr("子路线"), f"{subroute + 1}/{len(self.plan.subroutes)} · {label}")
-        try:
-            arrival = self.task.teleport_to(sub.area_id, sub.waypoint_id)
-        except MapLocalizationError:
-            # Stacked teleport icons can cover the regional map arrow. Verify the
-            # actual arrival on the HUD before accepting the expected spawn.
-            self.task._return_map_hud()
-            locator = MinimapLocator(sub.area, sub.origin)
-            self.position = self.task._resting_position(locator)
-            if math.dist(self.position, sub.origin) > 3:
-                raise
-        else:
-            if arrival.area_id != sub.area_id:
-                raise RouteNavigationError(self.task.tr("地图与巡游路线不符。"))
-            self.position = arrival.x, arrival.z
-        self.locator = _TrackingLocator(sub.area, self.position, self.observe)
-        current_track = [self.position]
-        self.track = current_track
-        self.tracks.append((sub.area_id, current_track))
+        return sub
+
+    def _start_tracking(self, sub, here):
+        self.position = here
+        self.locator = _TrackingLocator(sub.area, here, self.observe)
+        self.track = [here]
+        self.tracks.append((sub.area_id, self.track))
         self._publish()
+
+    def go_to_start(self, subroute: int = 0):
+        sub = self._select_subroute(subroute)
+        self._start_tracking(sub, self._teleport(sub))
         if not self.task._set_mounted(True):
             raise RouteNavigationError(self.task.tr("未能确认骑乘状态。"))
         self.task._ensure_airborne()
-        self.task._resting_position(self.locator)
+        self._confirm_rest()
         self.change_height(self.launch_height if sub.start_height is None else sub.start_height)
+
+    def _teleport(self, sub):
+        try:
+            return self._teleport_once(sub)
+        except (MapLockedError, WaypointLockedError):
+            raise
+        except MapUnavailableError as exc:
+            self._check_control()
+            self.task.logger.warning(f"Retrying patrol teleport to {sub.waypoint_id}: {exc}")
+            self.task.sleep(0.5)
+            self._check_control()
+            return self._teleport_once(sub)
+
+    def _teleport_once(self, sub):
+        try:
+            arrival = self.task.teleport_to(sub.area_id, sub.waypoint_id)
+        except (MapLocalizationError, MapArrivalTimeout) as exc:
+            # A slow HUD or stacked icons can hide a successful teleport.
+            # Keep the spawn check independent of the patrol point radius.
+            self._check_control()
+            self.task._return_map_hud()
+            try:
+                here = self.task._resting_position(MinimapLocator(sub.area, sub.origin))
+            except RouteNavigationError as check:
+                raise exc from check
+            if math.dist(here, sub.origin) > 3:
+                raise
+            return here
+        if arrival.area_id != sub.area_id:
+            raise RouteNavigationError(self.task.tr("地图与巡游路线不符。"))
+        return arrival.x, arrival.z
 
     def _can_move(self):
         return not self.task.paused and self.task._can_drive()
+
+    def _check_control(self):
+        self.task.executor.check_enabled()
+        if not self._can_move():
+            raise RouteNavigationError(self.task.tr("游戏窗口已失去焦点。"))
+
+    def _confirm_rest(self):
+        # Never retry a movement from the last fix before a stall or HUD loss.
+        try:
+            return self.task._resting_position(self.locator)
+        except RouteNavigationError:
+            self._check_control()
+            return self.task._resting_position(self.locator)
+
+    def _brake_glide(self, locator):
+        """After an early exit from steering, brake only motion measured on fresh frames."""
+        anchor = None
+        since = self.task.active_time()
+        self._next_switch = max(self._next_switch, since + 1.5)
+        for frame in self.task.loop(time_out=1.5, raise_if_time_out=False):
+            self._check_control()
+            here = locator.locate(frame)
+            now = self.task.active_time()
+            if here is None or anchor is None or now - since > 0.5:
+                anchor, since = here, now
+                continue
+            elapsed = now - since
+            if elapsed < 0.18:
+                continue
+            distance = math.dist(here, anchor)
+            if distance < max(0.65, 2.2 * elapsed):
+                return
+            camera = minimap_heading(frame, camera=True)
+            if camera is None or distance > 24 * elapsed:
+                anchor, since = here, now
+                continue
+            reverse = math.degrees(math.atan2(anchor[0] - here[0], anchor[1] - here[1]))
+            relative = reverse - camera + locator.area.projection.rotation_deg
+            self._check_control()
+            with RouteKeys(self.task.executor.interaction, self._can_move) as keys:
+                keys.set(*DIRECTIONS[round(relative / 45) % 8], max_hold=0.18)
+                self.task.sleep(0.18)
+            return
 
     def go_to_point(self, index):
         if self.locator is None or not 0 <= index < len(self.plan.points):
@@ -236,42 +382,70 @@ class PatrolScheduler:
         """Fly to the horizontal target and confirm the resting position before any lift."""
         if self.locator is None:
             raise ValueError("Start the patrol before approaching a point")
-        sub = self._current_subroute()
+        climbed = False
         with RouteKeys(self.task.executor.interaction, self._can_move) as keys:
-            for _ in range(6):
-                x, z = self.locator.position
-                distance = math.dist((x, z), point.xz)
-                if distance > 8:
-                    poses = [RoutePose((x, z), True), RoutePose(point.xz, True)]
-                    self.task._follow_line(
-                        self.locator,
-                        poses,
-                        keys,
-                        FlightControl(),
-                        align_departure=True,
-                        stop_at_end=True,
-                        coast_seconds=self.coast_seconds,
-                    )
-                elif distance > 2:
-                    # Translate briefly, then measure again. Sustained steering at this
-                    # range can make a fast mount orbit the destination indefinitely.
-                    bearing = math.degrees(math.atan2(point.x - x, point.z - z))
-                    camera = minimap_heading(self.task.next_frame(), camera=True)
-                    if camera is None:
-                        self.task._face_departure(self.locator, direction=bearing)
-                        direction = ("w",)
-                    else:
-                        relative = bearing - camera + sub.area.projection.rotation_deg
-                        direction = DIRECTIONS[round(relative / 45) % 8]
-                    duration = min(0.6, distance / 10)
-                    keys.set(*direction, max_hold=duration)
-                    self.wait(duration)
+            for attempt in range(3):
+                self._check_control()
+                failure = None
+                try:
+                    self._fly_towards(point, keys)
+                except RouteNavigationError as exc:
+                    failure = exc
                 keys.set()
-                here = self.task._resting_position(self.locator)
-                if math.dist(here, point.xz) <= 2:
-                    break
-            else:
-                raise RouteNavigationError(self.task.tr("停稳后偏离巡游途径点。"))
+                self._check_control()
+                if failure is not None:
+                    self._brake_glide(self.locator)
+                here = self._confirm_rest()
+                self._check_control()
+                distance = math.dist(here, point.xz)
+                if distance <= self.arrival_radius:
+                    return
+                if attempt == 2:
+                    if failure is not None:
+                        raise failure
+                    raise RouteNavigationError(self.task.tr("停稳后偏离巡游途径点。"))
+                self.task.logger.warning(
+                    f"Retrying patrol approach {attempt + 1}/2 from {here}, {distance:.1f} m to {point.xz}: "
+                    f"{failure or 'outside arrival radius'}"
+                )
+                if isinstance(failure, RoutePathBlocked) and not climbed:
+                    # Clear a tree or ledge once, then realign from the measured position.
+                    self.change_height(8)
+                    climbed = True
+
+    def _fly_towards(self, point, keys):
+        assert self.locator is not None
+        x, z = self.locator.position
+        distance = math.dist((x, z), point.xz)
+        if distance <= self.arrival_radius:
+            return
+        if distance > 8:
+            self.task._follow_line(
+                self.locator,
+                [RoutePose((x, z), True), RoutePose(point.xz, True)],
+                keys,
+                FlightControl(),
+                align_departure=True,
+                stop_at_end=True,
+                coast_seconds=self.coast_seconds,
+                arrival_radius=self.arrival_radius,
+            )
+            return
+        # Translate briefly instead of banking in circles around a nearby destination.
+        bearing = math.degrees(math.atan2(point.x - x, point.z - z))
+        camera = minimap_heading(self.task.next_frame(), camera=True)
+        if camera is None:
+            if not self.task._face_departure(self.locator, direction=bearing):
+                return
+            direction = ("w",)
+        else:
+            relative = bearing - camera + self._current_subroute().area.projection.rotation_deg
+            direction = DIRECTIONS[round(relative / 45) % 8]
+        duration = min(0.6, (distance - 0.5 * self.arrival_radius) / self.cruise_speed)
+        keys.set(*direction, max_hold=duration)
+        self.wait(duration)
+        keys.set()
+        self._brake_glide(self.locator)
 
     def change_height(self, height):
         """Approximate relative metres from calibrated mount speed. Release all horizontal keys first."""
@@ -282,19 +456,32 @@ class PatrolScheduler:
         seconds = self.lift_seconds(height)
         key = "space" if height > 0 else "ctrl"
         anchor = self.locator.position
-        self._lifting_until = self.task.active_time() + seconds
         try:
             with RouteKeys(self.task.executor.interaction, self._can_move) as keys:
-                keys.set(key, max_hold=seconds)
-                if key not in keys.held:
-                    raise RouteNavigationError(self.task.tr("游戏窗口已失去焦点。"))
-                for frame in self.task.loop(time_out=seconds, raise_if_time_out=False):
-                    here = self.locator.locate(frame)
-                    if here is None or math.dist(anchor, here) > 3.2 or not self._can_move():
-                        raise RouteNavigationError(self.task.tr("升降时无法确认原地位置。"))
-                    remaining = self._lifting_until - self.task.active_time()
-                    if remaining > 0:
+                for attempt in range(2):
+                    self._lifting_until = self.task.active_time() + seconds
+                    keys.set(key, max_hold=seconds)
+                    if key not in keys.held:
+                        raise RouteNavigationError(self.task.tr("游戏窗口已失去焦点。"))
+                    for frame in self.task.loop(time_out=seconds, raise_if_time_out=False):
+                        here = self.locator.locate(frame)
+                        remaining = self._lifting_until - self.task.active_time()
+                        lost = here is None
+                        if lost and not attempt:
+                            # Release immediately. Time spent acquiring a new fix isn't lift time.
+                            keys.set()
+                            self._check_control()
+                            here = self.task._resting_position(self.locator)
+                        if here is None or math.dist(anchor, here) > 3.2 or not self._can_move():
+                            raise RouteNavigationError(self.task.tr("升降时无法确认原地位置。"))
+                        if remaining <= 0:
+                            return
+                        if lost:
+                            seconds = remaining
+                            break
                         keys.set(key, max_hold=remaining)
+                    else:
+                        return
         finally:
             self._lifting_until = None
 

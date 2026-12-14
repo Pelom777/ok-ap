@@ -906,7 +906,7 @@ class ProductionQueueTests(unittest.TestCase):
         task.next_frame = Mock(return_value=object())
         task._on_building = Mock(return_value=False)
         task._ui_page_appear_in_frame = Mock(return_value=False)
-        task._building_queue_visible = Mock(return_value=False)
+        task._production_queue_visible = Mock(return_value=False)
         task._matches_building_detail = Mock(return_value=False)
         task._scroll_building_list = Mock()
         task.click_box = Mock()
@@ -1142,7 +1142,7 @@ class ProductionScreenTest(unittest.TestCase):
         task.send_key = Mock()
         task.ui_ensure = Mock(return_value=True)
 
-        self.assertTrue(task._building_queue_visible(frame))
+        self.assertTrue(task._production_queue_visible(frame))
         task._return_to_building_list()
 
         task.send_key.assert_called_once_with("esc", after_sleep=0.6)

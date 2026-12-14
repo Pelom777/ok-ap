@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from unittest.mock import Mock, patch
 
+import requests
 from ok.ui.qt.kit.theme import Theme, theme
 from PIL import Image
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
@@ -276,6 +277,23 @@ class WorkshopUiTest(unittest.TestCase):
         self.wait(lambda: self.dialog(SubmissionDialog) is None)
         self.assertTrue(form.submit.isEnabled())
         self.client.post.assert_not_called()
+
+    def test_upload_network_errors_show_guidance_and_keep_form_editable(self):
+        form = PublishDialog(self.page, self.folder, "combat")
+        form.open()
+        self.wait(form.submit.isEnabled)
+        for error, guidance in (
+            (requests.ConnectTimeout, "请检查网络或代理设置后重试"),
+            (requests.ReadTimeout, "请先确认操作结果"),
+            (requests.ConnectionError, "请检查网络或代理设置"),
+        ):
+            with self.subTest(error=error):
+                self.client.post.side_effect = error("HTTPSConnectionPool")
+                form._upload(self.data)
+                self.wait(form.submit.isEnabled)
+                self.assertIn(guidance, form.status.text())
+                self.assertNotIn("HTTPSConnectionPool", form.status.text())
+                self.assertEqual(form.name.text(), "测试作品")
 
     def test_update_sync_and_revocation(self):
         row = installer.install(*self.client.download.return_value)

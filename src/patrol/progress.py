@@ -48,6 +48,8 @@ class Progress:
     report: Path | None = None
     error: str = ""
     subroute: int | None = None
+    in_flight: bool = False
+    resumed_from: Path | None = None
 
 
 def _marker_offset(x, y):
@@ -280,6 +282,8 @@ def save_report(progress, started, seconds, track, *, tracks=None, root=REPORTS_
         "track": track,
         "map": "map.png",
     }
+    if progress.resumed_from:
+        doc["resumed_from"] = progress.resumed_from.name
     if tracks is not None and len(progress.plan.subroutes) > 1:
         doc["tracks"] = [{"area": area_id, "points": pts} for area_id, pts in all_tracks]
     output = BytesIO()

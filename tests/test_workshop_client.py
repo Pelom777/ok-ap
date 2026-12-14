@@ -9,9 +9,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 from urllib.parse import urlsplit
 
+import requests
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from src.workshop.client import DEFAULT_ORIGIN, OFFICIAL_PUBLIC_KEY, WorkshopClient, WorkshopError
@@ -162,6 +163,24 @@ class WorkshopClientTest(unittest.TestCase):
         for address in ("http://example.org", "file:///tmp/archive", "https://name@example.org"):
             with self.assertRaises(WorkshopError):
                 WorkshopClient(address, self.folder)
+
+    def test_submission_reaches_server_once_after_two_connect_timeouts(self):
+        self.client.save_login("demo")
+        with patch(
+            "src.workshop.client.requests.request",
+            wraps=requests.request,
+            side_effect=[requests.ConnectTimeout(), requests.ConnectTimeout(), DEFAULT],
+        ) as send:
+            self.assertEqual(self.client.post("/works", self.data), {"ok": True})
+        self.assertEqual([call.kwargs["timeout"] for call in send.call_args_list], [(15, 45)] * 3)
+        self.assertEqual(self.requests, [("/api/v1/works", "Bearer demo", self.data)])
+
+    def test_submission_bounds_connect_retries_and_never_replays_uncertain_writes(self):
+        for error, attempts in ((requests.ConnectTimeout, 3), (requests.ReadTimeout, 1), (requests.ConnectionError, 1)):
+            with self.subTest(error=error), patch("src.workshop.client.requests.request", side_effect=error) as send:
+                with self.assertRaises(error):
+                    self.client.post("/works/7/versions", self.data)
+                self.assertEqual(send.call_count, attempts)
 
     def test_updates_require_complete_identity_set(self):
         pair = {"work_id": 7, "version_id": 3}

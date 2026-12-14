@@ -145,6 +145,29 @@ class TestShinyDetector(unittest.TestCase):
         (marker,) = special_kibo_markers(frame)
         self.assertLessEqual(math.dist(marker, (51, 86)), 4)
 
+    def test_wing_crossing_the_minimap_rim_does_not_trigger(self):
+        # Only the pixels inside the notification box, without its green strokes.
+        # Replay at the original position and move the same colours inside the map.
+        detector = ShinyDetector()
+        for x, expected_reviews in ((50, 0), (82, 1)):
+            with self.subTest(x=x), patch.object(detector, "_review", wraps=detector._review) as review:
+                frame = np.zeros((1080, 1920, 3), np.uint8)
+                insert(frame, "shiny_false_map_wing", x, 160)
+                self.assertEqual(detector.detect(frame, threshold=0), [])
+                self.assertEqual(review.call_count, expected_reviews)
+
+    def test_compressed_minimap_badge_beside_egg_keeps_its_colour_transition(self):
+        # Original 960x540 crop from overlap_004_0. JPEG softens the outline
+        # but the blue body and pink ear are still distinct.
+        frame = np.zeros((540, 960, 3), np.uint8)
+        insert(frame, "shiny_map_beside_egg", 32, 72)
+        layout = ShinyLayout(960, 540)
+        ok, encoded = cv2.imencode(".jpg", layout.minimap_view(frame), [cv2.IMWRITE_JPEG_QUALITY, 70])
+        self.assertTrue(ok)
+        view = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
+        (hit,) = shiny_detector()._scan(layout, view, True, MINIMAP_CONFIDENCE)
+        self.assertLessEqual(math.dist(hit.right_ear(), (48, 81)), 2)
+
     def test_minimap_clear_badge_beside_player_arrow(self):
         frame = cv2.imread(str(FIXTURES / "shiny_flight.png"))
         (badge,) = (b for b in special_kibo_badges(frame) if b.minimap)
@@ -454,6 +477,15 @@ class TestShinyDetector(unittest.TestCase):
         self.assertGreaterEqual(hit.confidence, 0.99)
         with patch.object(detector, "_review", return_value=[-1.0]):
             self.assertEqual(detector.boxes(view, True), [])
+
+    def test_clear_shape_outside_the_map_cannot_hide_a_covered_badge(self):
+        view = cv2.imread(str(FIXTURES / "shiny_map_near_arrow_47.png"))
+        assert view is not None
+        # Copy the clear badge beyond the rim before covering the real one.
+        view[155:188, 27:60] = view[128:161, 96:129]
+        view[151:157, 102:127] = (70, 95, 58)
+        (hit,) = shiny_detector()._scan(ShinyLayout(1920, 1080), view, True, MINIMAP_CONFIDENCE)
+        self.assertLessEqual(math.dist(hit.right_ear(), (67, 69)), 3)
 
     def test_openvino_preserves_crop_order_across_full_and_partial_batches(self):
         detector = ShinyDetector()

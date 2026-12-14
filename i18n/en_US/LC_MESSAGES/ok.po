@@ -125,6 +125,9 @@ msgstr "Harvest crops and collect hatched Kibo. You can enable seed purchases in
 msgid "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。"
 msgstr "Select seeds in the “Buy seeds” task. Each selected seed is bought up to its daily limit. If none are selected, the shop is skipped."
 
+msgid "未能确认孵化领取结果。"
+msgstr "Could not confirm that the hatched Kibo was collected."
+
 msgid "未找到自动买种子任务"
 msgstr "Could not find the “Buy seeds” task."
 
@@ -630,6 +633,15 @@ msgstr "Route"
 msgid "路线类型"
 msgstr "Route type"
 
+msgid "收集"
+msgstr "Gathering"
+
+msgid "缺少收集所需的 F 键提示模板。"
+msgstr "The F prompt template required for gathering is missing."
+
+msgid "收集超时。请检查当前途径点的 F 提示和游戏画面。"
+msgstr "Gathering timed out. Check the F prompt and game screen at the current waypoint."
+
 msgid "刷闪"
 msgstr "Shiny hunt"
 
@@ -960,6 +972,15 @@ msgstr "The package includes meta.py and supporting files. Check the file list b
 msgid "操作失败。{error}"
 msgstr "Operation failed. {error}"
 
+msgid "多次连接创意工坊超时。请检查网络或代理设置后重试。"
+msgstr "The connection to the Workshop timed out after several attempts. Check your network or proxy settings and try again."
+
+msgid "等待创意工坊响应超时。请先确认操作结果，避免重复提交。"
+msgstr "The Workshop did not respond in time. Check whether the operation succeeded before trying again to avoid duplicate submissions."
+
+msgid "与创意工坊的连接异常。请检查网络或代理设置。"
+msgstr "There was a problem connecting to the Workshop. Check your network or proxy settings."
+
 msgid "此作品会在本机执行 Python 代码。请检查源码，仅在信任作者和当前内容时授权。"
 msgstr "This work runs Python code on your computer. Review the source and approve only if you trust the author and this exact content."
 
@@ -1257,6 +1278,14 @@ msgstr "New patrol"
 #: src/gui/patrol_tab.py src/tasks/onetime/run_patrol_task.py
 msgid "运行巡游"
 msgstr "Run patrol"
+
+#: src/gui/patrol_tab.py
+msgid "继续巡游"
+msgstr "Resume patrol"
+
+#: src/gui/patrol_tab.py
+msgid "从头开始"
+msgstr "Start over"
 
 #: src/gui/patrol_tab.py
 msgid "停止巡游"

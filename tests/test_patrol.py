@@ -21,6 +21,7 @@ from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QLineEdit
 
+from src.core.base_mixin.map_mixin import MapArrivalTimeout, MapLockedError, MapUnavailableError, WaypointLockedError
 from src.core.config_migration import migrate_config_file_keys
 from src.core.game_window import ManualCaptureError
 from src.gui.patrol_tab import PatrolTab
@@ -29,7 +30,7 @@ from src.image.route_navigation import MinimapLocator
 from src.patches import cascade_dropdown_patch
 from src.patrol import PatrolPoint, PatrolScheduler, PatrolStore, PatrolSubroute
 from src.patrol.progress import Discoveries, Progress, discovery_markers, marker_position
-from src.route.navigation import RouteNavigationMixin
+from src.route.navigation import RouteInputReleaseError, RouteNavigationError, RouteNavigationMixin, RoutePathBlocked
 from src.tasks.onetime.run_patrol_task import RunPatrolTask
 from src.workshop import installer, package
 
@@ -531,8 +532,39 @@ class PatrolTest(unittest.TestCase):
         self.assertFalse(any("ctrl" in keys for keys in switches))
         self.assertEqual(switches[-1], set())
 
+    def test_lost_lift_fix_releases_then_only_holds_for_the_remaining_time(self):
+        scheduler = self.flight()
+        scheduler.locator = Mock(position=self.position)
+        scheduler.locator.locate.side_effect = [self.position, self.position, None, *([self.position] * 10)]
+
+        def recover(locator):
+            self.assertFalse(self.held)
+            self.now += 2.0
+            return self.position
+
+        scheduler.task._resting_position.side_effect = recover
+        scheduler.change_height(-8)
+        self.assertEqual(self.presses, ["ctrl", "ctrl"])
+        self.assertAlmostEqual(self.now, 3, delta=0.1)
+        self.assertFalse(self.held)
+        self.assertIsNone(scheduler._lifting_until)
+
+    def test_lost_lift_fix_cannot_resume_if_displaced_or_lost_again(self):
+        for drift in (4, 0):
+            with self.subTest(drift=drift):
+                scheduler = self.flight()
+                scheduler.locator = Mock(position=self.position)
+                scheduler.locator.locate.return_value = None
+                scheduler.task._resting_position.side_effect = lambda locator: (self.x + drift, self.z)
+                with self.assertRaises(RouteNavigationError):
+                    scheduler.change_height(8)
+                scheduler.task._resting_position.assert_called_once()
+                self.assertEqual(len(self.presses), 1 if drift else 2)
+                self.assertFalse(self.held)
+
     def test_navigation_rechecks_coasting_distance_and_corrects_from_rest(self):
         scheduler = self.flight()
+        scheduler.arrival_radius = 2
         task = scheduler.task
         task._follow_line.side_effect = lambda *a, **kw: RouteNavigationMixin._follow_line(task, *a, **kw)
         stops = []
@@ -565,6 +597,299 @@ class PatrolTest(unittest.TestCase):
         self.assertLess(stops[1][0], self.plan.points[0].x - 2)
         self.assertLessEqual(math.dist(self.position, self.plan.points[0].xz), 2)
         self.assertFalse(self.held)
+
+    def test_patrol_allows_coasting_but_still_settles_before_point_actions(self):
+        scheduler = self.flight()
+        task = scheduler.task
+        scheduler.on_point = Mock()
+        scheduler.plan = replace(self.plan, points=self.plan.points[:1])
+
+        def stop_short(locator, poses, keys, flight, **kwargs):
+            self.assertEqual(kwargs["arrival_radius"], 6)
+            keys.set("w")
+            self.position = (self.x + 12, self.z)
+
+        def settle(locator):
+            self.assertFalse(self.held)
+            return locator.locate(None)
+
+        task._follow_line.side_effect = stop_short
+        task._resting_position.side_effect = settle
+        scheduler.execute()
+        task._follow_line.assert_called_once()
+        self.assertEqual(task._resting_position.call_count, 2)
+        scheduler.on_point.assert_called_once_with(0, self.plan.points[0])
+        self.assertEqual(self.presses, ["space", "w", "space"])
+        self.assertEqual(task.progress.position, (self.x + 12, self.z))
+
+    def test_blocked_leg_realigns_from_fresh_fix_without_repeating_previous_points(self):
+        scheduler = self.flight()
+        task = scheduler.task
+        follow = task._follow_line.side_effect
+        scheduler.on_point = Mock()
+        scheduler.change_height = Mock()
+        stopped = self.x + 18, self.z + 2
+
+        def block_once(locator, poses, keys, flight, **kwargs):
+            if task._follow_line.call_count == 2:
+                keys.set("w")
+                self.position = stopped
+                raise RoutePathBlocked("tree")
+            if task._follow_line.call_count == 3:
+                self.assertFalse(self.held)
+                self.assertEqual(poses[0].xz, stopped)
+                self.assertEqual(task.progress.completed, {0})
+            follow(locator, poses, keys, flight, **kwargs)
+
+        task._follow_line.side_effect = block_once
+        scheduler.execute()
+        task.teleport_to.assert_called_once()
+        self.assertEqual(task._follow_line.call_count, 3)
+        self.assertEqual(scheduler.change_height.call_args_list, [call(12), call(6), call(8), call(-3)])
+        self.assertEqual(scheduler.on_point.call_args_list, [call(i, p) for i, p in enumerate(self.plan.points)])
+        self.assertEqual(task.progress.completed, {0, 1})
+        self.assertFalse(self.held)
+
+    def test_early_exit_brakes_measured_glide_before_waiting_for_rest_and_retrying(self):
+        scheduler = self.flight()
+        task = scheduler.task
+        scheduler.plan = replace(self.plan, points=self.plan.points[:1])
+        task._resting_position.side_effect = lambda locator: RouteNavigationMixin._resting_position(task, locator)
+        follow = task._follow_line.side_effect
+        loop = task.loop
+        gliding = False
+
+        def block_once(locator, poses, keys, *args, **kwargs):
+            nonlocal gliding
+            if task._follow_line.call_count == 1:
+                keys.set("w")
+                gliding = True
+                raise RoutePathBlocked("unexpected exit in flight")
+            self.assertFalse(gliding)
+            self.assertFalse(self.held)
+            self.assertEqual(poses[0].xz, self.position)
+            self.assertGreater(self.position[0], self.x)
+            follow(locator, poses, keys, *args, **kwargs)
+
+        def coast(*args, **kwargs):
+            for frame in loop(*args, **kwargs):
+                if gliding:
+                    self.position = (self.position[0] + 0.6, self.z)
+                yield frame
+
+        def brake(seconds):
+            nonlocal gliding
+            self.assertEqual(self.held, {"s"})
+            self.assertLessEqual(seconds, 0.2)
+            gliding = False
+
+        task.loop = coast
+        task.sleep.side_effect = brake
+        task._follow_line.side_effect = block_once
+        heading = (90 + self.plan.area.projection.rotation_deg) % 360
+        with patch("src.patrol.scheduler.minimap_heading", return_value=heading):
+            scheduler.execute()
+        self.assertEqual(self.presses, ["space", "w", "s", "space", "w", "space"])
+        self.assertFalse(self.held)
+        self.assertEqual(task.progress.completed, {0})
+
+    def test_braking_needs_continuous_fixes_visible_camera_and_focus(self):
+        scheduler = self.flight()
+        locator = Mock(area=self.plan.area)
+        locator.locate.side_effect = lambda frame: (self.x + 6 * self.now, self.z)
+        with patch("src.patrol.scheduler.minimap_heading", return_value=None):
+            scheduler._brake_glide(locator)
+        with patch("src.patrol.scheduler.minimap_heading", return_value=0):
+            locator.locate.side_effect = lambda frame: (
+                None if round(self.now * 10) % 2 else (self.x + 6 * self.now, self.z)
+            )
+            scheduler._brake_glide(locator)
+            locator.locate.side_effect = lambda frame: (self.x, self.z)
+            scheduler._brake_glide(locator)
+            scheduler.task._can_drive.return_value = False
+            with self.assertRaises(RouteNavigationError):
+                scheduler._brake_glide(locator)
+        self.assertFalse(self.presses)
+
+    def test_retry_budget_never_accepts_a_distant_fix_or_repeats_a_lift(self):
+        scheduler = self.flight()
+        task = scheduler.task
+        scheduler.on_point = Mock()
+        task._follow_line.side_effect = RoutePathBlocked("tree")
+        with self.assertRaisesRegex(RoutePathBlocked, "tree"):
+            scheduler.execute()
+        self.assertEqual(task._follow_line.call_count, 3)
+        self.assertEqual(self.presses, ["space", "space"])
+        scheduler.on_point.assert_not_called()
+        self.assertFalse(self.held)
+        self.assertEqual(task.progress.state, "failed")
+        self.assertEqual(task.progress.completed, set())
+        self.assertEqual(task.progress.segment, 0)
+
+    def test_no_navigation_retry_after_loss_of_control_or_failed_release(self):
+        for error in (RouteInputReleaseError("release"), RoutePathBlocked("blocked")):
+            with self.subTest(error=error):
+                scheduler = self.flight()
+                task = scheduler.task
+
+                def fail(locator, poses, keys, *args, **kwargs):
+                    keys.set("w")
+                    if isinstance(error, RoutePathBlocked):
+                        task._can_drive.return_value = False
+                    raise error
+
+                task._follow_line.side_effect = fail
+                expected = RouteNavigationError if isinstance(error, RoutePathBlocked) else RouteInputReleaseError
+                with self.assertRaises(expected):
+                    scheduler.execute()
+                task._follow_line.assert_called_once()
+                self.assertFalse(self.held)
+
+    def test_lost_minimap_does_not_restart_movement_until_the_position_is_confirmed(self):
+        scheduler = self.flight()
+        task = scheduler.task
+        task._follow_line.side_effect = RouteNavigationError("lost fix")
+        task._resting_position.side_effect = [
+            self.position,
+            RouteNavigationError("moving"),
+            RouteNavigationError("lost"),
+        ]
+        with self.assertRaisesRegex(RouteNavigationError, "lost"):
+            scheduler.execute()
+        task._follow_line.assert_called_once()
+        self.assertEqual(task.progress.completed, set())
+        self.assertFalse(self.held)
+
+    def test_teleport_rechecks_late_arrivals_with_the_strict_spawn_radius(self):
+        for drift, expected in ((0.33, 1), (4, 2)):
+            with self.subTest(drift=drift):
+                scheduler = self.flight()
+                task = scheduler.task
+                self.position = self.x + drift, self.z
+                task.teleport_to.side_effect = [MapArrivalTimeout("late"), task.teleport_to.return_value]
+                scheduler.execute()
+                self.assertEqual(task.teleport_to.call_count, expected)
+                task._return_map_hud.assert_called_once()
+                task._set_mounted.assert_called_once()
+
+    def test_only_transient_teleport_errors_retry_and_only_once(self):
+        for error, attempts in ((MapUnavailableError, 2), (MapLockedError, 1), (WaypointLockedError, 1)):
+            with self.subTest(error=error):
+                scheduler = self.flight()
+                task = scheduler.task
+                task.teleport_to.side_effect = error("unavailable")
+                with self.assertRaises(error):
+                    scheduler.execute()
+                self.assertEqual(task.teleport_to.call_count, attempts)
+                task._set_mounted.assert_not_called()
+                self.assertFalse(self.held)
+
+    def interrupted_task(self, plan, *, copies=1, failure=TaskDisabledException):
+        task = self.flight().task
+        task.single_route_key = task.interrupted = None
+        task._configured_queue.return_value = (plan.directory.name,) * copies
+        task.run_patrol = RunPatrolTask.run_patrol.__get__(task)
+        task._watch_frames.return_value = nullcontext()
+        self.enterContext(patch.object(PatrolScheduler, "detect", return_value=()))
+        self.enterContext(patch.object(PatrolScheduler, "on_point", task.arrived))
+        follow = task._follow_line.side_effect
+
+        def stop_on_last_leg(locator, poses, keys, flight, **kwargs):
+            if task._follow_line.call_count >= copies * len(plan.points):
+                keys.set("w")
+                raise failure("interrupted")
+            follow(locator, poses, keys, flight, **kwargs)
+
+        task._follow_line.side_effect = stop_on_last_leg
+        with self.assertRaises(failure):
+            RunPatrolTask.run(task)
+        self.assertFalse(self.held)
+        self.assertEqual(task.progress.completed, set(range(len(plan.points) - 1)))
+        self.assertEqual(task.progress.state, "stopped" if failure is TaskDisabledException else "failed")
+        task._follow_line.side_effect = follow
+        task.get_player_position.return_value = SimpleNamespace(area_id=200000, x=self.position[0], z=self.position[1])
+        task.reset_mock()
+        self.presses.clear()
+        return task
+
+    def test_resume_same_queue_occurrence_in_place_and_clear_after_success(self):
+        task = self.interrupted_task(self.plan, copies=2, failure=RoutePathBlocked)
+        previous_report = task.progress.report
+        RunPatrolTask.run(task)
+        task.teleport_to.assert_not_called()
+        task._ensure_airborne.assert_called_once_with(allow_takeoff=False)
+        task._follow_line.assert_called_once()
+        task.arrived.assert_called_once_with(1, self.plan.points[1])
+        self.assertEqual(self.presses, ["w", "ctrl"])
+        self.assertIsNone(task.interrupted)
+        doc = json.loads((task.progress.report / "report.json").read_bytes())
+        self.assertEqual(doc["resumed_from"], previous_report.name)
+        self.assertEqual(doc["completed_segments"], [1, 2])
+        self.assertEqual(json.loads((previous_report / "report.json").read_bytes())["status"], "failed")
+        RunPatrolTask.run(task)
+        self.assertEqual(task.teleport_to.call_count, 2)
+
+    def test_moved_player_rebuilds_only_the_interrupted_subroute_without_repeating_actions(self):
+        key = self.plan.directory.name
+        merged = self.store.merge("Two", [key, key])
+        task = self.interrupted_task(merged)
+        task.get_player_position.return_value = SimpleNamespace(area_id=100000)
+        self.position = self.plan.origin
+        RunPatrolTask.run(task)
+        task.teleport_to.assert_called_once()
+        self.assertEqual(task._follow_line.call_count, 2)
+        self.assertEqual(self.presses, ["space", "w", "space", "w", "ctrl"])
+        task.arrived.assert_called_once_with(3, merged.points[3])
+        self.assertEqual(task.progress.completed, {0, 1, 2, 3})
+
+    def test_resume_allows_a_short_glide_only_along_the_unfinished_leg(self):
+        scheduler = self.flight()
+        scheduler.plan = replace(self.plan, points=(PatrolPoint(self.x + 40, self.z),))
+        expected = self.position
+        for dx, dz, accepted in ((7, 0, True), (18, 3, True), (25, 0, False), (-12, 0, False), (12, 9, False)):
+            with self.subTest(dx=dx, dz=dz):
+                self.position = self.x + dx, self.z + dz
+                scheduler.task.get_player_position.return_value = SimpleNamespace(
+                    area_id=200000, x=self.position[0], z=self.position[1]
+                )
+                self.assertEqual(
+                    scheduler._rejoin_position(scheduler.plan.subroutes[0], expected),
+                    self.position if accepted else None,
+                )
+        scheduler.plan = self.plan
+        self.assertFalse(scheduler._near_interrupted_leg((self.x + 10, self.z), (self.x + 27, self.z)))
+        self.assertFalse(self.presses)
+
+    def test_edited_patrol_cannot_reuse_an_old_interruption(self):
+        task = self.interrupted_task(self.plan)
+        edited = self.store.update(self.plan, start_height=3)
+        self.position = self.plan.origin
+        RunPatrolTask.run(task)
+        task.get_player_position.assert_not_called()
+        task.teleport_to.assert_called_once()
+        self.assertEqual(task.arrived.call_args_list, [call(i, p) for i, p in enumerate(edited.points)])
+        self.assertIsNone(task.progress.resumed_from)
+
+    def test_editor_offers_resume_or_fresh_start_for_the_interrupted_patrol(self):
+        app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
+        task = self.interrupted_task(self.plan)
+        task.enabled = False
+        tab = PatrolTab(self.store)
+        self.addCleanup(tab.close)
+        tab.executor = Mock(current_task=None, current_job=None, exclusive_owner=None, onetime_tasks=[])
+        tab.executor.get_task_by_class.return_value = task
+        tab.show()
+        app.processEvents()
+        self.assertEqual(tab.run_button.text(), "继续巡游")
+        self.assertTrue(tab.restart.isVisible())
+        with patch("src.gui.patrol_tab.start_single_route") as start:
+            tab.run_button.click()
+            self.assertIsNotNone(task.interrupted)
+            tab.restart.click()
+            self.assertIsNone(task.interrupted)
+            self.assertEqual(start.call_args_list, [call(task, tab, self.plan.directory.name)] * 2)
+            self.assertEqual(tab.run_button.text(), "运行巡游")
+            self.assertFalse(tab.restart.isVisible())
 
     def test_subroutes_merge_import_cross_map_execution_and_reports(self):
         first = self.store.update(self.plan, start_height=8, options={"switch_interval": 2})

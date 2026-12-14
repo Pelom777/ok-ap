@@ -170,6 +170,7 @@ class PatrolTab(CustomTab):
         footer = QHBoxLayout()
         self.open_folder = button(footer, self.tr("打开巡游目录"), self._open_plan)
         self.reports = button(footer, self.tr("巡游报告"), self._reports)
+        self.restart = button(footer, self.tr("从头开始"), lambda: self._run(restart=True))
         footer.addStretch()
         self.rename = button(footer, self.tr("重命名"), self._rename)
         self.delete = button(footer, self.tr("删除巡游"), self._delete)
@@ -388,7 +389,12 @@ class PatrolTab(CustomTab):
         self.rename.setEnabled(edit)
         self.delete.setEnabled(edit)
         self.open_folder.setEnabled(self.plan is not None)
-        self.run_button.setText(self.tr("停止巡游") if running else self.tr("运行巡游"))
+        interrupted = getattr(self.task, "interrupted", None)
+        resume = bool(edit and interrupted and len(interrupted.queue) == 1 and interrupted.matches(self.plan))
+        self.restart.setVisible(resume)
+        self.run_button.setText(
+            self.tr("停止巡游") if running else self.tr("继续巡游") if resume else self.tr("运行巡游")
+        )
         self.run_button.setEnabled(bool(running or (edit and self.plan.runnable and self.task)))
 
     def _save(self, index, **changes):
@@ -787,11 +793,13 @@ class PatrolTab(CustomTab):
             self.canvas.fit()
         self._buttons()
 
-    def _run(self):
+    def _run(self, *, restart=False):
         task = self.task
         if self._busy():
             stop_task(task)
         elif self.plan and self._available():
+            if restart:
+                task.interrupted = None
             task.progress = None
             start_single_route(task, self, self.plan.directory.name)
         self._sync()

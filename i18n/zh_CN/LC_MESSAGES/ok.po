@@ -125,6 +125,9 @@ msgstr "收菜并领取已孵化的奇波。可在「家园每日」中开启自
 msgid "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。"
 msgstr "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。"
 
+msgid "未能确认孵化领取结果。"
+msgstr "未能确认孵化领取结果。"
+
 msgid "未找到自动买种子任务"
 msgstr "未找到自动买种子任务"
 
@@ -630,6 +633,15 @@ msgstr "路线"
 msgid "路线类型"
 msgstr "路线类型"
 
+msgid "收集"
+msgstr "收集"
+
+msgid "缺少收集所需的 F 键提示模板。"
+msgstr "缺少收集所需的 F 键提示模板。"
+
+msgid "收集超时。请检查当前途径点的 F 提示和游戏画面。"
+msgstr "收集超时。请检查当前途径点的 F 提示和游戏画面。"
+
 msgid "刷闪"
 msgstr "刷闪"
 
@@ -960,6 +972,15 @@ msgstr "包中包含 meta.py 和配套文件，提交前请核对文件列表。
 msgid "操作失败。{error}"
 msgstr "操作失败。{error}"
 
+msgid "多次连接创意工坊超时。请检查网络或代理设置后重试。"
+msgstr "多次连接创意工坊超时。请检查网络或代理设置后重试。"
+
+msgid "等待创意工坊响应超时。请先确认操作结果，避免重复提交。"
+msgstr "等待创意工坊响应超时。请先确认操作结果，避免重复提交。"
+
+msgid "与创意工坊的连接异常。请检查网络或代理设置。"
+msgstr "与创意工坊的连接异常。请检查网络或代理设置。"
+
 msgid "此作品会在本机执行 Python 代码。请检查源码，仅在信任作者和当前内容时授权。"
 msgstr "此作品会在本机执行 Python 代码。请检查源码，仅在信任作者和当前内容时授权。"
 
@@ -1257,6 +1278,14 @@ msgstr "新建巡游"
 #: src/gui/patrol_tab.py src/tasks/onetime/run_patrol_task.py
 msgid "运行巡游"
 msgstr "运行巡游"
+
+#: src/gui/patrol_tab.py
+msgid "继续巡游"
+msgstr "继续巡游"
+
+#: src/gui/patrol_tab.py
+msgid "从头开始"
+msgstr "从头开始"
 
 #: src/gui/patrol_tab.py
 msgid "停止巡游"

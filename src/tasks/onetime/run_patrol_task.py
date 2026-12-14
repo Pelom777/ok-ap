@@ -1,12 +1,33 @@
 """Framework entry point and editor capture."""
 
+from dataclasses import dataclass, replace
+
+from ok import TaskDisabledException
+
+from src.core.base_mixin.map_mixin import MapUnavailableError
 from src.core.config_migration import single_route_to_queue
 from src.core.game_window import capture_manual_frame
 from src.core.local_meta import local_package
 from src.image.map_location import locate_player
-from src.patrol import Patrol, PatrolPoint, PatrolScheduler
+from src.interaction.mouse import InputFocusError
+from src.patrol import Patrol, PatrolPoint, PatrolScheduler, Progress
 from src.patrol.store import patrol_store
+from src.route.navigation import RouteNavigationError
 from src.route.task import BaseRouteTask
+
+
+@dataclass(frozen=True)
+class _InterruptedPatrol:
+    queue: tuple[str, ...]
+    item: int
+    progress: Progress
+
+    def matches(self, plan):
+        # Workshop snapshots have a fresh temporary parent on every execution.
+        return (
+            self.queue[self.item - 1] == plan.directory.name
+            and replace(self.progress.plan, directory=plan.directory) == plan
+        )
 
 
 class RunPatrolTask(BaseRouteTask):
@@ -22,6 +43,7 @@ class RunPatrolTask(BaseRouteTask):
         self.default_config = {self.route_config_key: []}
         self.config_type = {self.route_config_key: {"type": "patrol_queue", "options_provider": self.choices}}
         self.progress = None
+        self.interrupted: _InterruptedPatrol | None = None
         self._capturing = False
 
     def choices(self):
@@ -65,7 +87,12 @@ class RunPatrolTask(BaseRouteTask):
         for position, key in enumerate(queue, 1):
             if not isinstance(key, str) or not key:
                 raise ValueError(self.tr("请为队列第 {number} 项选择巡游。").format(number=position))
+        resume = self.interrupted
+        if resume and resume.queue != queue:
+            resume = self.interrupted = None
         for position, key in enumerate(queue, 1):
+            if resume and position < resume.item:
+                continue
             self.executor.check_enabled()
             if self.paused:
                 self.executor.sleep(0.1)
@@ -78,9 +105,18 @@ class RunPatrolTask(BaseRouteTask):
                     )
                 ) from exc
             self.info_set(self.tr("巡游"), f"{position}/{len(queue)} · {plan.name}")
-            self.run_patrol(plan.directory)
+            try:
+                if resume and resume.matches(plan):
+                    self.run_patrol(plan.directory, previous=resume.progress)
+                else:
+                    self.run_patrol(plan.directory)
+            except (TaskDisabledException, RouteNavigationError, MapUnavailableError, InputFocusError):
+                if self.progress is not None and (position > 1 or self.progress.completed or self.progress.in_flight):
+                    self.interrupted = _InterruptedPatrol(queue, position, self.progress)
+                raise
+            resume = self.interrupted = None
 
-    def run_patrol(self, folder):
+    def run_patrol(self, folder, *, previous=None):
         self.progress = None
         with local_package(folder / "meta.py") as (meta, source):
             plan = Patrol.parse(source, (source / "patrol.json").read_bytes())
@@ -90,5 +126,8 @@ class RunPatrolTask(BaseRouteTask):
             scheduler = factory(self, plan)
             if not isinstance(scheduler, PatrolScheduler) or scheduler.task is not self or scheduler.plan is not plan:
                 raise TypeError("Expected a PatrolScheduler bound to this task and plan")
+            if previous is not None:
+                scheduler.resume_from(previous)
             with self._watch_frames(None, None):
+                self.interrupted = None
                 scheduler.execute()

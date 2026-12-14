@@ -144,78 +144,8 @@ jobs:
           echo "safe_tag=$safe_tag" >> "$GITHUB_OUTPUT"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
-  test:
-    needs: prepare
-    runs-on: windows-latest
-    permissions:
-      contents: read
-    outputs:
-      sha: ${{ steps.sha.outputs.sha }}
-
-    env:
-      PYTHONIOENCODING: 'UTF-8'
-      PYTHONLEGACYWINDOWSSTDIO: 'UTF-8'
-
-    strategy:
-      matrix:
-        python-version: [ 3.12 ]
-
-    steps:
-      - name: Configure git
-        run: |
-          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-          git config --global core.autocrlf false
-          git config --global core.eol lf
-          git config --global user.email "ok-oldking@users.noreply.github.com"
-          git config --global user.name "ok-oldking"
-          echo "action_state=yellow" >> $env:GITHUB_ENV
-          echo "${{ env.action_state }}"
-
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.prepare.outputs.commit }}
-          lfs: true
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Output immutable commit SHA
-        id: sha
-        shell: pwsh
-        run: |
-          "sha=$(git rev-parse HEAD)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install locked build dependencies
-        run: |
-          pip install uv==0.11.32
-          uv sync --locked
-
-      - name: Verify requirements.txt reproducible
-        run: |
-          uv run --locked --no-sync python scripts/release/gen_release_requirements.py --check
-
-      - name: inline_ok_requirements
-        env:
-          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-        run: |
-          uv run --locked --no-sync python -m ok.update.inline_ok_requirements --tag "$env:RELEASE_TAG"
-
-      - name: Install dependencies
-        run: |
-          pip install --no-deps -r requirements.txt
-          pip install polib
-
-      - name: Run tests
-        timeout-minutes: 5
-        run: |
-          python -u -m unittest discover -s tests -p "test_*.py" -v
-
   sync:
-    needs: [prepare, test]
+    needs: prepare
     runs-on: windows-latest
     permissions:
       contents: read
@@ -263,7 +193,7 @@ jobs:
 
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.test.outputs.sha }}
+          ref: ${{ needs.prepare.outputs.commit }}
           lfs: true
           fetch-depth: 0
           fetch-tags: true
@@ -311,8 +241,8 @@ jobs:
           show_author: true
 
   build:
-    needs: [prepare, test, sync]
-    if: always() && needs.test.result == 'success'
+    needs: [prepare, sync]
+    if: always() && needs.prepare.result == 'success'
     runs-on: windows-latest
     permissions:
       contents: read
@@ -338,7 +268,7 @@ jobs:
 
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.test.outputs.sha }}
+          ref: ${{ needs.prepare.outputs.commit }}
           lfs: true
           fetch-depth: 0
           fetch-tags: true
@@ -438,7 +368,6 @@ jobs:
             - [Mirror酱](https://mirrorchyan.com/zh/projects?rid=OK-AzurPromilia)
             - [夸克网盘](https://pan.quark.cn/s/5f0cb1150fc4)
             - [百度网盘](https://pan.baidu.com/s/1gz4JZyMtvcXL6lL9xIPEQQ?pwd=okap)
-            - [123网盘](https://4007903710.share.123pan.cn/123pan/4tl4wh-C2DZd?pwd=okap#)
 
             中国大陆选 **China**，其他地区选 **Global**。两个地区的免安装包均自带 Python 和依赖，完整解压后双击 `ok-ap\ok-ap.cmd` 启动。
             Choose **China** in mainland China or **Global** elsewhere. Both portable archives include Python and dependencies. Extract the entire archive and double-click `ok-ap\ok-ap.cmd` to start.

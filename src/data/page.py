@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 class PageCheckKwargs(TypedDict, total=False):
     mask_function: Callable[[np.ndarray], np.ndarray]
+    use_gray_scale: bool
     threshold: float
     horizontal_variance: float
     vertical_variance: float
@@ -251,9 +252,8 @@ def _find_with_scroll_then_click(feature, box):
     )
 
 
-page_main = Page(
-    FeatureList.char_button, check_kwargs={"mask_function": make_hsv_isolator(HSVRange.WHITE, invert=False)}
-)
+# 白色掩码会丢掉角色按钮的深色轮廓，4K 下容易漏检。按右上角标注位置匹配完整灰度图标。
+page_main = Page(FeatureList.char_button, check_kwargs={"use_gray_scale": True})
 
 # menu
 page_menu = Page(

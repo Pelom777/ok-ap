@@ -61,12 +61,17 @@ can share one character across UI languages and party positions. To back up
 character templates, keep the PNG files and `bindings.json` together in
 `./user_data/char/`.
 
-Stand near an unlocked teleport and create a named route of type **Shiny hunt**
-in **Route manager**. At the teleport or the previous endpoint, select
+Stand near an unlocked teleport and create a **Shiny hunt** or **Gathering**
+route in **Route manager**. At the teleport or the previous endpoint, select
 **Record next segment**. Walk or fly to the next point, stop, and select
 **Finish and save**. Your character’s position becomes the endpoint.
 Recording and replay work without map tracking. You can re-record or replay
 individual segments. Select **Run route** to run the selected route once.
+
+For **Gathering**, save each stop close enough to see the F prompt. During a
+run, the character dismounts and presses F to chop trees, mine, pick up items,
+or collect eggs. The route waits for the prompt to stay gone before moving on.
+It skips combat and shiny checks.
 
 To queue routes, open the **Run route** on-demand task, select
 the first route, then click **Add** for each additional entry.

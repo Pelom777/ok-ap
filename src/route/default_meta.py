@@ -10,10 +10,12 @@ on_point(index, lap)，然后把 scheduler 换成自己的类。兼容参数 lap
 此文件会作为 Python 代码执行，只使用可信代码。
 """
 
+from src.route.collect_scheduler import CollectScheduler
 from src.route.shiny_scheduler import ShinyScheduler
 
 META = {
     "shiny": {"name": "刷闪", "scheduler": ShinyScheduler},
+    "collect": {"name": "收集", "scheduler": CollectScheduler},
     # 取消下一行的注释，重新打开路线管理，即可将本路线切换为单次导航。
     # "walk": {"name": "单次导航", "scheduler": DefaultScheduler},
 }

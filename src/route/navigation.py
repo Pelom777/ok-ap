@@ -410,7 +410,7 @@ class RouteNavigationMixin(_RouteNavigationBase):
                 return state
         return None
 
-    def _ensure_airborne(self):
+    def _ensure_airborne(self, *, allow_takeoff=True):
         # T can put a land-capable mount on the ground. Its HUD explicitly
         # requests a double tap; holding Space here only repeats a ground jump.
         region = (0.81, 0.49, 0.993, 0.76)
@@ -421,7 +421,7 @@ class RouteNavigationMixin(_RouteNavigationBase):
             for frame in self.loop(time_out=1.2, raise_if_time_out=False):
                 if self.ocr(*region, frame=frame, match=altitude):
                     return
-                if self.ocr(*region, frame=frame, match=takeoff):
+                if allow_takeoff and self.ocr(*region, frame=frame, match=takeoff):
                     break
             else:
                 continue
@@ -714,6 +714,7 @@ class RouteNavigationMixin(_RouteNavigationBase):
         stop_at_end=False,
         dismount_at=None,
         coast_seconds=0.0,
+        arrival_radius=1.15,
     ):
         land_at_release = False
         if flight and dismount_at is not None and not poses[-1].lift:
@@ -819,7 +820,7 @@ class RouteNavigationMixin(_RouteNavigationBase):
                         jumped.add(i)
             a, b = line.xy[line.edge : line.edge + 2]
             passed = flight and (here - b) @ (b - a) >= 0 and remaining <= 2.2
-            at_end = line.edge == len(poses) - 2 and (remaining <= 1.15 or passed)
+            at_end = line.edge == len(poses) - 2 and (remaining <= arrival_radius or passed)
             if flight and stop_at_end and line.lengths[-1] - line.progress <= 2 and remaining <= 1.9:
                 # Dense stationary fixes can be closer together than the mount's
                 # smallest nudge. Let it settle inside the arrival radius.

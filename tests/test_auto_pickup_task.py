@@ -26,7 +26,7 @@ from src.tasks.trigger.auto_pickup_task import (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SINGLE_COLLECT_SCREENSHOT = REPO_ROOT / "ok_templates" / "screenshot_20261127_005435.png"
-MULTI_COLLECT_SCREENSHOT = REPO_ROOT / "ok_templates" / "screenshot_20261127_005441.png"
+MULTI_COLLECT_ROWS = REPO_ROOT / "tests" / "fixtures" / "gathering" / "two_flowers_ja.png"
 INITIAL_FRAME = mock.Mock(shape=(1080, 1920, 3))
 COLLECT_ICON = Box(1154, 552, 32, 32)
 
@@ -228,6 +228,8 @@ class TestAutoPickupTask(unittest.TestCase):
             "藏在这里",
             "堆叠抱枕",
             "商店",
+            "栗栗花小铺",
+            "栗栗花小舖",
             "继续前进",
             "下一阶段",
             "结束教程",
@@ -318,13 +320,10 @@ class TestAutoPickupRealScreenshots(unittest.TestCase):
         task.send_key.assert_not_called()
         task.next_frame.assert_not_called()
 
-    @unittest.skipUnless(
-        SINGLE_COLLECT_SCREENSHOT.exists() and MULTI_COLLECT_SCREENSHOT.exists(),
-        "本地缺少拾取交互截图样本",
-    )
     def test_real_screenshots_trigger_repeated_f_until_cleared(self):
-        multi_frame = cv2.imread(str(MULTI_COLLECT_SCREENSHOT))
         single_frame = cv2.imread(str(SINGLE_COLLECT_SCREENSHOT))
+        multi_frame = np.zeros_like(single_frame)
+        multi_frame[541:646, 1064:1495] = cv2.imread(str(MULTI_COLLECT_ROWS))
         blank_frame = np.zeros_like(single_frame)
         self.feature_set.check_size(multi_frame)
 

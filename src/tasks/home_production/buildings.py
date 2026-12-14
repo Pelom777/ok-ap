@@ -120,7 +120,7 @@ class ProductionBuildingTask(HomeBuildingTask):
         frame = self._next_production_frame()
         if self._ui_page_appear_in_frame(page_home_building, frame):
             return
-        if self._building_queue_visible(frame) or self._matches_building_detail(frame, PRODUCTION_BUILDING_FEATURES):
+        if self._production_queue_visible(frame) or self._matches_building_detail(frame, PRODUCTION_BUILDING_FEATURES):
             self.send_key("esc", after_sleep=0.6)
         if not self.ui_ensure(page_home_building):
             raise OrderReadError("Could not reach Building Management")

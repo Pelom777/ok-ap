@@ -7,7 +7,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from src.image.shiny_views import MAP_SIZE
+
 _DATA = Path(__file__).resolve().parents[2] / "assets/data"
+_MAP_X, _MAP_Y = MAP_SIZE // 2, 123
 _OPPONENT = np.array([[1, -1, 0], [1, 0, -1], [0.5, 0, 0]], dtype=np.float32)
 _PURPLE = np.array([[108, 18, 155], [150, 174, 255]], np.uint8)
 _GOLD = np.array([[6, 31, 150], [36, 230, 255]], np.uint8)
@@ -191,7 +194,8 @@ def _classify(image, peaks, minimap, *, mining):
     # and two surviving parts can request verification, never a direct hit.
     ears = (blue >= 0.55) & (pink >= 0.50)
     base = (gold >= 0.40) & (np.maximum(blue, pink) >= 0.30)
-    supported |= (similarity >= 0.68) & (margin >= -0.75) & (separation >= 24) & (ears | base)
+    distinct_colours = separation >= 24
+    supported |= (similarity >= 0.68) & (margin >= -0.75) & distinct_colours & (ears | base)
     # A lower correlation peak can come from a partly covered badge. Retain
     # it for local review only when two different parts are still supported.
     count = (blue > 0.20).astype(np.uint8) + (pink > 0.20) + (gold > 0.20)
@@ -209,23 +213,31 @@ def _classify(image, peaks, minimap, *, mining):
                 core = chips[washed, 9:24, 11:22]
                 recovery[washed] &= (core.min(axis=3) > 235).mean(axis=(1, 2)) <= 0.40
     if minimap and not mining:
+        # Compression can hurt the SVM score while preserving the blue-to-pink
+        # transition. A wing lacking both cues needs CNN review.
+        independent &= (margin >= 0) | distinct_colours
         # When a pulse washes out the centre, the unoccluded outer edges
         # and the map-only chevron can still confirm the position.
         balanced = (blue >= 0.36) & (pink >= 0.44) & (margin >= -0.95)
         bright = (blue >= 0.15) & (pink >= 0.20) & (margin >= 1.55)
-        outline = visible & (gold >= 0.52) & (separation >= 24) & (balanced | bright)
+        outline = visible & (gold >= 0.52) & distinct_colours & (balanced | bright)
         for i in np.flatnonzero(outline & ~independent & (similarity >= primary_cutoff(True))):
             independent[i] = _map_outline(image, *peaks[i][:2])
     primary = (independent | supported) & (similarity >= primary_cutoff(minimap))
     return independent, primary, recovery
 
 
+def _inside_minimap(x, y):
+    # Same disk as the reviewed labels (47 px at 960x540), in the 256px crop.
+    return (x - _MAP_X) ** 2 + (y - _MAP_Y) ** 2 <= 94**2
+
+
 def _player_occlusion(image):
     # The player arrow can hide most of the head, but the gold base and
     # downward chevron below it remain in a fixed relationship on the HUD.
-    if image.shape[:2] != (256, 256):
+    if image.shape[:2] != (MAP_SIZE, MAP_SIZE):
         return
-    x, y = 128 - 37, 123 - 37
+    x, y = _MAP_X - 37, _MAP_Y - 37
     patch = image[y : y + 75, x : x + 75]
     foot = _verifier()[2][20:34, 4:19]
     response = cv2.matchTemplate(high_pass(patch), foot, cv2.TM_CCOEFF_NORMED)
@@ -312,6 +324,10 @@ def chip_at(image, peak: Candidate):
 def candidates(image, minimap, *, mining=False) -> tuple[list[Candidate], list[Candidate]]:
     """Return distinct primary centres and less certain alternatives for occluded badges."""
     peaks = list(colour_peaks(image, minimap, cutoff=0.40))
+    full_map = minimap and not mining and image.shape[:2] == (MAP_SIZE, MAP_SIZE)
+    if full_map:
+        # An off-map peak must not suppress a weaker badge inside the disk.
+        peaks = [p for p in peaks if _inside_minimap(p[0], p[1])]
     primary = []
     if peaks:
         direct, keep, recovery = _classify(image, peaks, minimap, mining=mining)
@@ -324,8 +340,9 @@ def candidates(image, minimap, *, mining=False) -> tuple[list[Candidate], list[C
             peak = primary[0]
             if peak.independent and not peak.partial and peak.similarity < 0.92:
                 score, dx, dy = _large_alignment(chip_at(image, peak), True)
-                if score >= max(0.90, peak.similarity + 0.08):
-                    primary[0] = Candidate(peak.x + dx, peak.y + dy, peak.similarity, True)
+                x, y = peak.x + dx, peak.y + dy
+                if score >= max(0.90, peak.similarity + 0.08) and (not full_map or _inside_minimap(x, y)):
+                    primary[0] = Candidate(x, y, peak.similarity, True)
     else:
         for anchor in tuple(primary):
             if anchor.independent:

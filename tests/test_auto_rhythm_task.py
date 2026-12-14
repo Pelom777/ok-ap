@@ -191,6 +191,32 @@ class TestRhythmVision(unittest.TestCase):
         self.assertGreater(long.tail, 1400)
         self.assertTrue(long.clipped)
 
+    def test_blue_hold_over_dark_leaves_plays_until_the_tail(self):
+        player = RhythmPlayer()
+        for at, position in ((0.0, "far"), (0.250, "middle"), (0.358, "near")):
+            frame = _imread(FIXTURES / f"dark_blue_hold_{position}.png")
+            (blue,) = self.detector.detect(frame)
+            self.assertEqual(blue.color, "blue")
+            self.assertTrue(blue.long, position)
+            self.assertEqual(blue.clipped, position == "far")
+            if not blue.clipped:
+                self.assertAlmostEqual(blue.tail - blue.head, 576, delta=3)
+            player.update([blue], at, lead=player.speed * 0.05)
+
+        # 这根长条约 0.74 秒。短音符会在 45 ms 后松开。
+        pressed = player.next_deadline(0.05) + 0.001
+        for elapsed, expected in ((0.0, ("a",)), (0.7, ("a",)), (0.8, ())):
+            keys, _ = player.update([], pressed + elapsed, lead=player.speed * 0.05)
+            self.assertEqual(keys, expected)
+
+    def test_blue_short_notes_stay_short_against_a_uniform_blue_hue(self):
+        frame = _imread(FIXTURES / "blue_red.png")
+        # 在第二枚蓝色短音符后接入同色背景，亮度跨过阈值，但没有长条的蓝青渐变。
+        frame[505:572, 1392:1760] = (170, 110, 50)
+        frame[541:563, 1392:1760] = (185, 120, 55)
+        blues = [n for n in self.detector.detect(frame) if n.color == "blue"]
+        self.assertEqual([n.long for n in blues], [False, False])
+
     def test_purple_hold_connected_to_background_has_a_gray_tail(self):
         frame = cv2.imread(str(FIXTURES / "local_pc_purple_hold.png"))
         self.assertTrue(self.detector.is_active(frame))

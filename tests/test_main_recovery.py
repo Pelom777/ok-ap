@@ -1,8 +1,13 @@
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, call
 
+import cv2
+import numpy as np
 from ok import TaskDisabledException, WaitFailedException
+from ok.feature.FeatureSet import FeatureSet
 
+from src.config import config
 from src.core.base_game_task import BaseGameTask
 from src.data.page import PageNotFoundError, page_claim_popup, page_login, page_main, page_small_month_card
 
@@ -21,22 +26,50 @@ class TestMainRecovery(unittest.TestCase):
         task.active_time = lambda: self.now
         task.sleep = self.advance_time
         task.next_frame = object
+        return task
+
+    def loading_task(self):
+        task = self.navigation_task()
         task.is_loading_screen = lambda frame=None: self.now < 40
         task.ui_page_appear = lambda page: page is page_main
         return task
 
     def test_login_can_load_for_more_than_thirty_seconds(self):
-        task = self.navigation_task()
+        task = self.loading_task()
         task.ensure_main()
         self.assertTrue(task._logged_in)
         self.assertGreaterEqual(self.now, 40)
 
     def test_shorter_caller_timeout_still_applies_during_loading(self):
-        task = self.navigation_task()
+        task = self.loading_task()
         with self.assertRaises(WaitFailedException):
             task.ensure_main(time_out=5)
         self.assertLess(self.now, 5.2)
         self.assertFalse(task._logged_in)
+
+    def test_4k_main_hud_settles_without_opening_menu(self):
+        # Issue #272 的两张 3840x2160 原图只保留右上角色按钮及周围背景，按原坐标回放。
+        templates = FeatureSet(debug=False, coco_json="", **config["template_matching"])
+        for name in ("main_4k_1640.png", "main_4k_1645.png"):
+            with self.subTest(name=name):
+                hud = cv2.imread(str(Path(__file__).parent / "fixtures" / "login" / name))
+                self.assertIsNotNone(hud)
+                frame = np.zeros((2160, 3840, 3), np.uint8)
+                frame[48:128, 3664:3760] = hud
+                executor = Mock(feature_set=templates, frame=frame, exit_event=None)
+                executor.method.width, executor.method.height = 3840, 2160
+                executor.device_manager.supported_ratio = 16 / 9
+                task = self.navigation_task()
+                task._executor = executor
+                task.next_frame = Mock(return_value=frame)
+                task.back = Mock()
+                task.send_key = Mock()
+
+                task.ensure_main(time_out=5)
+
+                self.assertTrue(task._logged_in)
+                task.back.assert_not_called()
+                task.send_key.assert_not_called()
 
     def replay_login(self, timeline):
         task = self.navigation_task()
