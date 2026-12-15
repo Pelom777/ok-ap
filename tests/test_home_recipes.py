@@ -29,6 +29,10 @@ class RecipeModelTests(unittest.TestCase):
         self.assertEqual(sum(len(r.products) for r in RECIPES_BY_ID.values()), 444)
         self.assertEqual(len(FORGING_RECIPES_BY_ID), 22)
         self.assertEqual({key for choices in RECIPES_BY_BUILDING.values() for key in choices}, HOME_RECIPES.keys())
+        for recipe in [*RECIPES_BY_ID.values(), *FORGING_RECIPES_BY_ID.values()]:
+            self.assertIsInstance(recipe.seconds, int)
+            self.assertNotIsInstance(recipe.seconds, bool)
+            self.assertGreater(recipe.seconds, 0)
         for recipe in HOME_RECIPES.values():
             self.assertIs(recipe, RECIPES_BY_ID[recipe.recipe_id])
             self.assertIsInstance(recipe, HomeRecipe)
@@ -54,6 +58,7 @@ class RecipeModelTests(unittest.TestCase):
 
     def test_material_alternatives_are_one_requirement_and_forging_cost_is_separate(self):
         (slot,) = HOME_RECIPES["charcoal"].ingredients
+        self.assertEqual(HOME_RECIPES["charcoal"].seconds, 3)
         self.assertEqual([(i.item.name, i.count) for i in slot.options], [("软木", 1), ("硬木", 1)])
         self.assertEqual(slot.material_group, 18)
         self.assertIsNone(slot.affects_quality)
@@ -61,6 +66,7 @@ class RecipeModelTests(unittest.TestCase):
         forge = FORGING_RECIPES_BY_ID[1]
         self.assertIsInstance(forge, ForgingRecipe)
         self.assertEqual(forge.buildings, (HomeBuilding.FORGE,))
+        self.assertEqual(forge.seconds, 60)
         (extra,) = forge.targeting_cost
         self.assertIsInstance(extra, Ingredient)
         self.assertEqual(extra.item.name, "织造图谱")

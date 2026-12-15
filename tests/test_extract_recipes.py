@@ -45,6 +45,9 @@ class RecipeDataTests(unittest.TestCase):
         for recipe in [*self.recipes.values(), *self.data["forging_recipes"]]:
             with self.subTest(recipe=recipe["id"]):
                 self.assertTrue(recipe["buildings"] or recipe["portable"] or recipe["id"] == 710028)
+                self.assertIsInstance(recipe["seconds"], int)
+                self.assertNotIsInstance(recipe["seconds"], bool)
+                self.assertGreater(recipe["seconds"], 0)
                 self.assertTrue(recipe["ingredients"])
                 for ingredient in recipe["ingredients"]:
                     options = ingredient.get("options", [ingredient])
@@ -138,14 +141,17 @@ class RecipeDataTests(unittest.TestCase):
             [(i["name"], i["count"]) for i in bronze["ingredients"]], [("闪锡矿", 2), ("木炭", 1), ("风铜矿", 1)]
         )
         self.assertEqual(bronze["outputs"][0]["name"], "青铜锭")
+        self.assertEqual(bronze["seconds"], 6)
         choices = self.recipes[301002]["ingredients"][0]["options"]
         self.assertEqual([(i["name"], i["count"]) for i in choices], [("软木", 1), ("硬木", 1)])
         bread = self.recipes[9100101]
         self.assertEqual([r["grade"] for r in bread["outputs"]], [1, 2, 3, 4, 5])
         self.assertEqual({i["count"] for i in bread["ingredients"][0]["options"]}, {6})
+        self.assertEqual(bread["seconds"], 20)
         self.assertFalse(self.recipes[710028]["buildings"])
         forge = self.data["forging_recipes"][0]
         self.assertEqual(forge["buildings"][0]["name"], "锻造铺")
+        self.assertEqual(forge["seconds"], 60)
         self.assertEqual(forge["targeting_cost"][0]["name"], "织造图谱")
         self.assertTrue(all(r["type"] == 33 for r in forge["possible_outputs"]))
 
@@ -289,3 +295,44 @@ class RecipeExtractorTests(unittest.TestCase):
         catalog.drops[2] = [{"type": 27, "itemId": 1}]
         with self.assertRaisesRegex(ValueError, "循环"):
             list(catalog.drop_items(1))
+
+    def test_durations_convert_forging_minutes_and_validate_consistency(self):
+        base: dict[str, object] = {"group": "21", "type": 1, "tabId": 1, "material": "3#1#1", "materialSelect": ""}
+        first = {**base, "id": 101, "rewardId": "3#1#1", "time": 20}
+        second = {**base, "id": 102, "rewardId": "3#2#1", "time": 20}
+        forging = {**base, "id": 5, "difficulty": 2, "locateCost": "", "dropId": 1, "time": 3}
+        tables = {
+            "reward_type": [{"id": 3, "tableName": "common_item"}, {"id": 33, "tableName": "accessory_customed"}],
+            "products_multi_quality": [
+                {
+                    "id": 9,
+                    "productId": "1#101|2#102",
+                    "calculateNeedMaterial": "",
+                    "uncalculateNeedMaterial": "",
+                }
+            ],
+            "products": [first, second],
+            "accessory_product": [forging],
+            "drop": [{"dropId": 1, "type": 33, "itemId": 50016, "minValue": 1, "maxValue": 1}],
+        }
+        source = HomeTables(Mock(), "chs")
+        groups = {21: [{"id": 20241, "name": "锻造铺"}]}
+        with (
+            patch.object(source, "rows", side_effect=lambda name: tables.get(name, [])),
+            patch.object(source, "name", return_value="示例"),
+            patch.object(source, "row", return_value={"accessoryId": 1, "icon": "item.png"}),
+        ):
+            built = RecipeCatalog(source, groups).build()
+            self.assertEqual(built["recipes"][0]["seconds"], 20)
+            self.assertEqual(built["forging_recipes"][0]["seconds"], 180)
+
+            second["time"] = 25
+            with self.assertRaisesRegex(ValueError, "不同品质的配方结构不一致"):
+                RecipeCatalog(source, groups).build()
+            second["time"] = 20
+
+            for row, saved, bad in ((first, 20, 0), (forging, 3, 0), (forging, 3, -1)):
+                row["time"] = bad
+                with self.assertRaisesRegex(ValueError, "生产时间无效"):
+                    RecipeCatalog(source, groups).build()
+                row["time"] = saved

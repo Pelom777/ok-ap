@@ -50,8 +50,8 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/data/feature_list.py` | 模板名枚举（**由标注自动生成**，代码里不要写裸字符串模板名） |
 | `src/data/home_buildings.py` | 家园建筑枚举、游戏 ID、模板索引和矿场预览图 |
 | `src/data/home_recipe_ids.py` | 提取工具和生产队列共用的配方配置键与游戏 ID |
-| `src/data/home_recipes.py` | 家园配方、原料与产物的模型，完整配方表和按建筑索引的已适配配方 |
-| `src/data/home_orders.py` | 背包物品、订单需求、确定性配方和基础生产时间索引 |
+| `src/data/home_recipes.py` | 家园配方、原料、产物与基础生产时间的模型，完整配方表和按建筑索引的已适配配方 |
+| `src/data/home_orders.py` | 背包物品、订单需求和确定性配方索引 |
 | `src/data/home_production_queue.py` | 生产队列的读写格式、参数校验、旧方案兼容、排产进度和状态 |
 | `src/image/home_buildings.py` | 建筑模板编解码、管理列表和详情页的单帧识别、翻页遮挡检查 |
 | `src/image/home_items.py` | 家园物品纹理缓存、图标匹配、矿场预览图和画面缩放 |
@@ -62,9 +62,9 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `ok_templates/` | 内置模板页截取的完整游戏画面和源标注 `coco_annotations.json` |
 | `assets/templates/` | 随应用发布的拆分模板，每个 PNG 保存一个标注区域 |
 | `assets/home/items/` | 家园物品的无损 WebP 图标，供配方、矿场预览、背包和订单共用 |
-| `assets/home/recipes/` | 完整配方表 |
+| `assets/home/recipes/` | 完整配方表（含基础生产时间） |
 | `assets/home/buildings/` | 建筑表和预计算二进制模板 |
-| `assets/home/orders/` | 订单需求、背包物品索引和生产时间 |
+| `assets/home/orders/` | 订单需求和背包物品索引 |
 | `assets/map/` | 每个区域的灰度定位底图 `reference.jpg` 和保存原始坐标系、地图投影与传送点的 `map.json` |
 | `ok-script-toolkit.json` | VS Code 的 ok 开发插件使用的源目录、标签枚举路径与类名 |
 | `assets/lang/` | **OCR 匹配文本**（不是 UI 文案） |
@@ -221,8 +221,8 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 |---|---|
 | `tables.py` | 按 ID 索引配置表，解析奖励、物品和本地化名称 |
 | `buildings.py` | 关联管理页建筑、工作动画、矿场预览和生产组 |
-| `recipes.py` | 按生产组生成普通配方、品质分支和锻造掉落，导出 CSV |
-| `orders.py` | 汇总订单需求、背包物品和基础生产时间 |
+| `recipes.py` | 按生产组生成普通配方、品质分支、锻造掉落和基础生产时间，导出 CSV |
+| `orders.py` | 汇总订单需求和背包物品 |
 | `textures.py` | 去重并导出物品图标，检查图集尺寸和每帧透明通道，编译建筑模板并回读验证 |
 | `output.py` | 追踪各索引引用的文件，发布已校验的产物，清理失效引用，写入失败时回滚 |
 
@@ -254,6 +254,8 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
   `affects_quality`，区分是否参与成品品质计算。
 - `forging_recipes` 来自游戏的 `accessory_product` 表。`possible_outputs` 展开嵌套掉落表，
   列出可能获得的装备。`targeting_cost` 是定向锻造的额外材料。
+  两类配方均以 `seconds` 记录单次基础生产秒数
+  （`accessory_product` 的分钟耗时换算为秒）。
 
 普通配方按 `recipe_id` 查询 `RECIPES_BY_ID`，锻造配方单独查询 `FORGING_RECIPES_BY_ID`。
 两个来源表各自编号。物品用 `(item_type, item_id)` 唯一标识，不同配方可以产出同一物品。
@@ -277,7 +279,7 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 ##### 家园订单和背包
 
 - `orders/orders.json` 从 `home_exchange_order`、`home_exchange_item`、
-  `common_item` 和生产表生成，保留订单等级与需求、背包物品 ID、分类、星级、品质、图标和基础生产时间。
+  `common_item` 和本轮配方生成，保留订单等级与需求、背包物品 ID、分类、星级、品质和图标。
   背包物品复用同版本配方和矿场预览图标，其余物品图标补充到 `items/`。
   更新数据时运行家园订单回归，检查所有中高级需求的产物和图标。
 - `HomeInventory(task).scan()` 从菜单打开背包，返回以常规物品 ID 为键的 `Counter`。

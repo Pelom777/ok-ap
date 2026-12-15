@@ -1,4 +1,4 @@
-"""根据交易表和本轮配方生成订单需求、背包物品索引与基础生产时间。"""
+"""根据交易表和本轮配方生成订单需求与背包物品索引。"""
 
 from tools.home.tables import HomeTables, parts
 
@@ -38,5 +38,4 @@ def build_orders(tables: HomeTables, recipes: list[dict]) -> dict:
     return {
         "orders": orders,
         "items": items,
-        "seconds": {r["id"]: r["time"] for r in tables.rows("products") if r["rewardId"]},
     }

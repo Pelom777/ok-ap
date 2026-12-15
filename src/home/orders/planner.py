@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from src.data.home_buildings import HomeBuilding
-from src.data.home_orders import ORDER_RECIPES, PRODUCTION_SECONDS
+from src.data.home_orders import ORDER_RECIPES
 
 # All nine elemental currencies are interchangeable in ore conversions.
 PARTICLES = -1
@@ -28,7 +28,7 @@ class Batch:
 
     @property
     def seconds(self):
-        return PRODUCTION_SECONDS[self.recipe.products[0].product_id] * self.quantity
+        return self.recipe.seconds * self.quantity
 
     def available(self, stock):
         return min(self.quantity, *(stock.get(i, 0) // cost for i, cost in self.inputs))

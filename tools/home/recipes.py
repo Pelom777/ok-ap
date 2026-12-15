@@ -58,7 +58,9 @@ class RecipeCatalog:
             raise ValueError(f"配方 {row['id']} 没有原料")
         return ingredients
 
-    def _base(self, row, quality=None):
+    def _base(self, row, seconds: int, quality=None):
+        if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds <= 0:
+            raise ValueError(f"配方 {row['id']} 的生产时间无效 {seconds}")
         groups = ids(row["group"])
         buildings = [b for group in groups for b in self.production_groups.get(group, [])]
         quick = bool(row.get("isQuickProduct"))
@@ -69,6 +71,7 @@ class RecipeCatalog:
             "groups": groups,
             "buildings": buildings,
             "portable": quick,
+            "seconds": seconds,
             "ingredients": self.ingredients(row, quality),
         }
 
@@ -84,7 +87,7 @@ class RecipeCatalog:
             quality, grade = self.quality.get(row["id"], (None, None))
             key = ("quality", quality["id"]) if quality else ("single", row["id"])
             if key not in recipes:
-                recipe = self._base(row, quality)
+                recipe = self._base(row, row["time"], quality)
                 recipe["name"] = (
                     self.tables.name("products_multi_quality", quality["id"]) if quality else output["name"]
                 )
@@ -101,6 +104,7 @@ class RecipeCatalog:
                     recipe["groups"] != ids(row["group"])
                     or recipe["tab_id"] != row["tabId"]
                     or recipe["portable"] != bool(row.get("isQuickProduct"))
+                    or recipe["seconds"] != row["time"]
                     or ("icon" in recipe and recipe["icon"] != self.tables.row("common_item", output["id"])["icon"])
                     or recipe["ingredients"] != self.ingredients(row, quality)
                 ):
@@ -127,8 +131,9 @@ class RecipeCatalog:
 
     def forging_recipes(self):
         for row in self.tables.rows("accessory_product"):
+            # accessory_product.time records crafting duration in minutes.
             yield {
-                **self._base(row),
+                **self._base(row, row["time"] * 60),
                 "name": self.tables.name("accessory_product", row["id"]),
                 "difficulty": row["difficulty"],
                 "targeting_cost": self.tables.items(row["locateCost"]),

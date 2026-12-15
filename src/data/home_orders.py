@@ -28,10 +28,10 @@ def _load():
             continue
         ((item, count),) = materials
         demands[tier, count].add(item)
-    return items, dict(demands), {int(i): seconds for i, seconds in data["seconds"].items()}
+    return items, dict(demands)
 
 
-BACKPACK_ITEMS, ORDER_DEMANDS, PRODUCTION_SECONDS = _load()
+BACKPACK_ITEMS, ORDER_DEMANDS = _load()
 
 
 def _order_recipes() -> dict[int, HomeRecipe]:

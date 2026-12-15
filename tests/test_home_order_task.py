@@ -7,7 +7,7 @@ import cv2
 
 from src.config import config
 from src.data.home_buildings import HOME_DIR, HomeBuilding
-from src.data.home_orders import BACKPACK_ITEMS, ORDER_DEMANDS, ORDER_RECIPES, PRODUCTION_SECONDS
+from src.data.home_orders import BACKPACK_ITEMS, ORDER_DEMANDS, ORDER_RECIPES
 from src.data.lang import get_lang_accessor
 from src.home.buildings import BuildingNavigator
 from src.home.inventory import COMPASS_NAMES, HomeInventory
@@ -42,7 +42,7 @@ class OrderPlanningTests(unittest.TestCase):
         for item, recipe in ORDER_RECIPES.items():
             self.assertIn(item, BACKPACK_ITEMS)
             self.assertTrue(recipe.buildings)
-            self.assertGreater(PRODUCTION_SECONDS[recipe.products[0].product_id], 0)
+            self.assertGreater(recipe.seconds, 0)
             self.assertEqual(len(recipe.products), 1)
             for slot in recipe.ingredients:
                 if len(slot.options) > 1 and slot.options[0].item.item_type == 3:
@@ -95,6 +95,7 @@ class OrderPlanningTests(unittest.TestCase):
         accepted, jobs = plan_orders(order, {302001: 15, 302011: 3}, kiln=True)
         self.assertEqual(accepted, order)
         self.assertEqual(jobs[0], Batch(302002, 3, ((302001, 5), (302011, 1))))
+        self.assertEqual(jobs[0].seconds, ORDER_RECIPES[302002].seconds * 3)
         self.assertFalse(plan_orders(order, {302001: 15, 302011: 3}, kiln=True, buildings={HomeBuilding.TANNERY})[0])
 
     def test_three_ore_steps_share_currencies_without_circular_conversions(self):

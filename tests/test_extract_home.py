@@ -41,7 +41,7 @@ def _resources():
         "home_building_collectionplan": [{"id": 1, "products": "11"}],
         "products_collection": [{"id": 11, "dropShow": "3#1#1"}],
         "products": [{**recipe, "id": PRODUCT, "tabId": 3, "rewardId": "3#1#1", "time": 60}],
-        "accessory_product": [{**recipe, "id": 5, "difficulty": 1, "locateCost": "", "dropId": 1}],
+        "accessory_product": [{**recipe, "id": 5, "difficulty": 1, "locateCost": "", "dropId": 1, "time": 1}],
         "drop": [{"dropId": 1, "type": 3, "itemId": 2, "minValue": 1, "maxValue": 1}],
         "home_exchange_order": [{"orderID": 4, "orderLevel": 2, "orderNeedMaterials": "3#3#5"}],
     }
@@ -101,10 +101,12 @@ class HomeExtractorTests(unittest.TestCase):
         for data in (recipes, buildings, orders):
             self.assertEqual((data["server"], data["version"]), ("cn", "42"))
         self.assertEqual(recipes["recipes"][0]["icon"], "shared.webp")
+        self.assertEqual(recipes["recipes"][0]["seconds"], 60)
+        self.assertEqual(recipes["forging_recipes"][0]["seconds"], 60)
         self.assertEqual(buildings["buildings"]["12"]["preview_icon"], "shared.webp")
         self.assertEqual(len(list(self.home.rglob("*.bin"))), 1)
         self.assertEqual(orders["orders"], {"4": [2, [[3, 5]]]})
-        self.assertEqual(orders["seconds"], {str(PRODUCT): 60})
+        self.assertNotIn("seconds", orders)
         self.assertEqual(
             [row["icon"] for row in orders["items"].values()],
             ["shared.webp", "shared.webp", "order.webp", "order.webp"],

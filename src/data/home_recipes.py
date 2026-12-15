@@ -63,6 +63,7 @@ class _Recipe:
     buildings: tuple[HomeBuilding, ...]
     group_ids: tuple[int, ...]
     portable: bool
+    seconds: int
     ingredients: tuple[IngredientSlot, ...]
 
 
@@ -129,6 +130,7 @@ class _RecipeLoader:
             "buildings": tuple(HomeBuilding.from_id(b["id"]) for b in row["buildings"]),
             "group_ids": tuple(row["groups"]),
             "portable": row["portable"],
+            "seconds": row["seconds"],
             "ingredients": tuple(self.slot(material) for material in row["ingredients"]),
         }
 
