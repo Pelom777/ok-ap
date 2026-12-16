@@ -36,7 +36,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/image/` | 图像算法：`rotated_template`（旋转模板匹配）、`stability`（图像指纹）、`frame_processes`、`hsv_config`、`button_detector`（固定 Box 按钮检测，无 OCR）、`glow_target_detector`（可射击光圈，HSV+圆弧拟合）、`treasure_band_detector`（开锁颜色带，HSV+连通域）、`rhythm_detector`（音游音符及长条头尾）、`jenga_detector`（祖赞卡之梯的悬挂图腾与塔顶） |
 | `src/yolo/` | YOLO 模型注册（`models.py`）与 OpenVINO 推理 |
 | `src/tasks/onetime/` | 一次性任务 |
-| `src/home/` | [家园操作与调度](home_refactor.md)。收菜、孵化、背包、建筑导航、生产面板、库存快照、物品规划、批次调度和共用 OCR。每次运行由宿主任务提供取帧、输入和活跃时间 |
+| `src/home/` | [家园操作与调度](home_refactor.md)。收菜、孵化、背包、建筑导航、生产面板、库存快照、物品规划、批次调度、装备锻造和共用 OCR。每次运行由宿主任务提供取帧、输入和活跃时间 |
 | `src/home/orders/` | 订单看板识别、需求读取和交单确认 |
 | `src/super_queue/` | [超级队列](super_queue.md)的方案、日历、调度状态和持久化。游戏调用与任务配置隔离放在 `src/tasks/` |
 | `src/route/` | 路线与运行方案存储、分段录制、导航回放、每条路线的配置加载与调度器（刷闪、收集） |
@@ -53,10 +53,12 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/data/home_recipe_ids.py` | 提取工具和配方索引共用的配置键与游戏 ID |
 | `src/data/home_recipes.py` | 家园配方、原料、产物与基础生产时间的模型，完整配方表和按建筑索引的已适配配方 |
 | `src/data/home_orders.py` | 背包物品、订单需求、按产物和建筑查找的配方索引 |
+| `src/data/home_forging.py` | 锻造铺 132 件目标装备与候选配方优先级模型、部位/套装/品质三级级联选项、左对齐难度槽位和原料槽重排 |
 | `src/image/home_buildings.py` | 建筑模板编解码、管理列表和详情页的单帧识别、翻页遮挡检查 |
 | `src/image/home_items.py` | 家园物品纹理缓存、图标匹配、矿场预览图和画面缩放 |
 | `src/image/home_recipes.py` | 生产卡片、已选产物、同图配方的原料、选料弹窗和缺料红字的单帧识别 |
-| `src/image/home_inventory.py`、`src/image/home_order_board.py` | 背包格子与物品、订单行与卡片的单帧识别 |
+| `src/image/home_forge.py` | 锻造铺套装竖卡、左对齐难度胶囊、4 格原料与红字及数量控件防呆的单帧识别 |
+| `src/image/home_inventory.py`、`src/image/home_order_board.py` | 背包常规分类与装备 5 部位子页签、单目标装备双掩码匹配与重叠行去重、订单行与卡片的单帧识别 |
 | `src/image/home_hatch.py` | 孵化桩的蛋格位置、特殊标志、占用与选中状态、滚动条和星结卡用量区域 |
 | `src/data/lang/` | `assets/lang/*.json` 的读取器 |
 | `ok_templates/` | 内置模板页截取的完整游戏画面和源标注 `coco_annotations.json` |
@@ -219,7 +221,7 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 
 | `tools/home/` 模块 | 职责 |
 |---|---|
-| `tables.py` | 按 ID 索引配置表，解析奖励、物品和本地化名称 |
+| `tables.py` | 按 ID 索引配置表，解析奖励、物品、原始图标路径和本地化名称 |
 | `buildings.py` | 关联管理页建筑、工作动画、矿场预览和生产组 |
 | `recipes.py` | 按生产组生成普通配方、品质分支、锻造掉落和基础生产时间，导出 CSV |
 | `orders.py` | 汇总订单需求和背包物品 |
@@ -252,8 +254,10 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 - `ingredients` 中每项都是一项需求。单一原料直接记录数量，`options` 表示可选原料，
   分别来自 `products_material_group` 和 `food_material_group`。料理另存原料品质和
   `affects_quality`，区分是否参与成品品质计算。
-- `forging_recipes` 来自游戏的 `accessory_product` 表。`possible_outputs` 展开嵌套掉落表，
-  列出可能获得的装备。`targeting_cost` 是定向锻造的额外材料。
+- `forging_recipes` 来自游戏的 `accessory_product` 表，保存锻造铺套装卡面 `icon`，
+  并为 `ingredients`（常规材料与元素微粒）、`targeting_cost`（定向材料，如织造图谱）和
+  `possible_outputs`（展开嵌套掉落表所得装备，含部位 `slot`、品质 `rarity`、
+  套装 `set_id`/`set_name` 与万分比掉率 `weight_bps`）分别导出物品 `icon` 到 `items/`。
   两类配方均以 `seconds` 记录单次基础生产秒数
   （`accessory_product` 的分钟耗时换算为秒）。
 
@@ -268,8 +272,11 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
   例如金麦面粉的配方 ID 是 400101。
   优质金麦面粉的生产行 ID 是 400102，物品 ID 是 1400102。
   磨坊每次产出 1 份，金麦面包的一组原料需要 6 份面粉。
-- `ForgingRecipe.possible_products` 只记录可能掉落的产物。定向锻造的 `targeting_cost`
-  和日常锻造所需的 `ingredients` 分开计算。
+- `ForgingRecipe` 保存套装卡面 `icon`，`possible_products` 只记录可能掉落的装备。
+  定向锻造的 `targeting_cost` 和日常锻造所需的 `ingredients` 分开计算；
+  加载时两张配方表共用 `(item_type, item_id)` 单例，原料、元素微粒、定向材料与掉落装备的
+  `Item.icon` 均可直接读取。`FORGING_RECIPES_BY_ID` 不进入 `RECIPES_BY_BUILDING`
+  与家园终端的 `ITEM_RECIPES`。
 
 代码中统一用 `HomeBuilding` 指代已知家园建筑。`HomeBuilding.from_id(20231)` 和
 `HomeBuilding("workshop")` 都返回 `HomeBuilding.WORKSHOP`。界面显示名取自
@@ -279,14 +286,19 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 ##### 家园订单和背包
 
 - `orders/orders.json` 从 `home_exchange_order`、`home_exchange_item`、
-  `common_item` 和本轮配方生成，保留订单等级与需求、背包物品 ID、分类、星级、品质和图标。
-  背包物品复用同版本配方和矿场预览图标，其余物品图标补充到 `items/`。
+  `common_item` 以及本轮普通与锻造配方生成，一并收录锻造原料与定向材料等可入包常规物品
+  （如织造图谱），保留订单等级与需求、背包物品 ID、分类、星级、品质和图标。
+  背包物品复用同版本配方、锻造和矿场预览图标，其余物品图标补充到 `items/`。
   更新数据时运行家园订单回归，检查所有中高级需求的产物和图标。
 - 一次性任务和家园终端的「更新背包库存」共用 `HomeInventoryTask`，一键收集后扫描背包，核对入包量、应用补货规则并继续制作。
-- `HomeInventory(task).scan()` 从菜单打开背包，返回以常规物品 ID 为键的 `Counter`。
+- `HomeInventory(task).scan()` 从菜单打开背包，返回以常规物品 ID 为键的 `Counter`，不会访问「装备」分类。
   未持有的物品查得 0。默认扫描配方、订单、家园出售涉及的可入包物品，以及材料和食材分类（含种子）。
   传入 ID 集合时只访问相关分类，只对命中格子的数量做批量识别。
   滚动重叠按 ID 去重，同图的作物和食材按星级或品质条区分，两个相同图标的罗盘通过详情标题区分。
+- `HomeInventory(task).count_equipment(target)` 独立进入背包「装备」分类，
+  仅打开目标装备所属的单个部位子页签（武器、上装、下装、头饰、手饰，无「全部」子页签），
+  用 `94×94` 双掩码仅匹配该目标装备单张图标，并按相邻页网格局部块最大差跳过滚动重叠行，
+  统计不可堆叠的同名装备总件数。
 - 看板每行最多四张。首次查看缺料的中高级订单时，按等级、数量和图标确定所需物品。普通订单只检查可提交状态。交单后先确认总数减少，再继续下一单。
 - `HomeOrderTask` 开始时调用 `claim_home(task)`。`BoardScan` 只返回缺料订单和提交数。需要补产、处理待办或检查补货规则时，共用这次收集并扫描一次背包。按能完成的整单预留已有物品，向家园终端请求净缺口。回看板时复核提交按钮，达到计划单数即停。
 - `TerminalState.snapshot` 只接收完整背包扫描结果。物品变化取相邻快照的有符号差值。预留、点击开工、读到完成槽位和交单均不改写库存。交单使快照过期，下一次需要使用时再更新。元素微粒属于货币，在元素石炉选料页单独核对。
@@ -306,7 +318,7 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 实机截图、遮挡物干扰和模板完整性测试始终使用仓库中的资源。
 
 家园的 `Page` 导航只保留家园主页和订单。
-领取已孵化的奇波、自动孵蛋、家园订单和家园终端
+领取已孵化的奇波、自动孵蛋、家园订单、家园终端和装备制作
 都通过 `BuildingNavigator` 进入建筑管理。
 从家园主页点击管理按钮，已在列表时直接扫描，停在生产详情时按一次返回。
 详情面板尚未完全消失时，列表页签可能已经出现。等卡片间的纸面露出后再识别和点击。
@@ -320,13 +332,38 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 风铜、闪锡、镜铁、空铁矿场也共用贴图，列表只能定位候选格，详情页还要核对采集清单的首项。
 收获图标有时显示副产物，无法据此判断矿种。
 
-终端指定星级时按背包物品 ID 下单。`ITEM_RECIPES` 关联可生产的常规物品和配方，不同星级各占一项。
+终端「道具」页指定星级时按常规背包物品 ID 下单。`ITEM_RECIPES` 关联可生产的常规物品和配方，不同星级各占一项。
 `TERMINAL_RECIPES` 另为多星级配方提供高、低品质优先两种请求。
 `FOOD_PRIORITIES` 记录游戏选料方向，`output_ids` 将请求映射到可核销的实际成品。
 不限星级的请求键不进入背包、库存差值或看板。选料和核销规则见[家园终端](home_refactor.md#食物星级与选料)。
 `CRAFTS_BY_BUILDING` 按建筑和配方 ID 去重，供生产面板核对候选卡片。
 从 `RECIPES_BY_ID` 提取配方时请检查建筑映射、页签、品质控件、每次产量和物品译名。
-同图物品需要额外核对星级或原料。锻造掉落和建筑等其他类型不进入终端。
+同图物品需要额外核对星级或原料。锻造掉落和建筑等其他类型不进入 `ITEM_RECIPES`。
+
+终端「装备」页使用 `src/data/home_forging.py` 的
+`EQUIPMENT_TARGETS_BY_ID`、`EQUIPMENT_OPTION_GROUPS` 与 `FORGING_RECIPES`
+（不并入 `RECIPES_BY_BUILDING`，常规 `HomeInventory.scan()` 也不扫描装备页；
+递归级联下拉编辑器 `GroupedDropDownEditor` 仍保留在
+`src/patches/cascade_dropdown_patch.py` 供通用多级分组配置使用），
+提供全部 132 件可锻造装备的部位与套装/品质联动筛选、拼音搜索和
+新增制作数量 `+N` 下单。
+点击终端「制作」启动 `HomeProductionTask` → `TerminalRunner.run()` 后，
+若仅存在装备请求则直接跳过常规五页签背包扫描进入装备锻造阶段
+（超级队列的 `TerminalRunner.advance()` 仅处理常规道具波次）。
+`ForgeRunner`（`src/home/forge.py`）先调用 `claim_home` 在家园主界面一键收取已完成建筑产物，
+再调用 `HomeInventory.count_equipment` 盘点背包对应部位子页签中的件数，
+锁定起始基准 `baseline`；
+新增入包量 `done` 已满请求数量 `quantity` 时直接完成并从 `equip_requests`
+移除（全程不进入建筑管理或锻造铺）；
+未满时进入锻造铺核验空闲槽位稳定，按候选配方优先级
+（掉率降序、元素微粒消耗升序、难度升序）选择配方。
+`ForgePanel` 针对锻造铺 206 像素竖卡网格、左对齐难度胶囊、左多选一右固定的 4 格原料槽及数量控件防呆
+（拦截未解锁时的「前往委托」且不消耗定向织造图谱；配方未解锁或缺料时自动回退下一候选配方），
+每波按空闲槽位排产后先按半程预计耗时休眠，再在面板只读观察槽位完成态
+（适配奇波工作加速，绝不在锻造铺内点篮子领奖），
+本波全部就绪后立即退回 `page_home` 经 `claim_home` 一键收取并回背包对应部位重数，
+通过 `on_progress` 实时写回 `TerminalStore` 的 `equip_stock` 与 `equip_requests`（支持中途停止后续跑保留基准与进度），
+不做获得弹窗图标识别。
 
 配方和矿场预览图统一为 252×252 RGBA 无损 WebP。提取时启用 `exact=True`，
 并用 OpenCV 与源图逐像素比对，确保全透明像素的 RGB 也不会改变。

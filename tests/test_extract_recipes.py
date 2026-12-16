@@ -152,16 +152,49 @@ class RecipeDataTests(unittest.TestCase):
         forge = self.data["forging_recipes"][0]
         self.assertEqual(forge["buildings"][0]["name"], "锻造铺")
         self.assertEqual(forge["seconds"], 60)
+        self.assertEqual(forge["icon"], "tex_icon_item_dungeon_accessory_05.webp")
         self.assertEqual(forge["targeting_cost"][0]["name"], "织造图谱")
+        self.assertEqual(forge["targeting_cost"][0]["icon"], "tex_icon_item_accessory_material_01.webp")
         self.assertTrue(all(r["type"] == 33 for r in forge["possible_outputs"]))
+        all_equip_ids: set[int] = set()
+        for forging_recipe in self.data["forging_recipes"]:
+            outputs = forging_recipe["possible_outputs"]
+            self.assertEqual(sum(out["weight_bps"] for out in outputs), 10000)
+            for out in outputs:
+                self.assertIn(out["slot"], (1, 2, 3, 4, 5))
+                self.assertIn(out["rarity"], (2, 3, 4))
+                self.assertIn(out["set_id"], {0, *range(7, 17)})
+                self.assertEqual(bool(out["set_name"]), out["set_id"] > 0)
+                self.assertGreater(out["weight_bps"], 0)
+                all_equip_ids.add(out["id"])
+        self.assertEqual(all_equip_ids, set(range(50016, 50148)))
 
     def test_icon_directory_contains_only_the_referenced_source_textures(self):
         self.assertCountEqual([r["id"] for r in self.recipes.values() if "icon" in r], RECIPE_IDS.values())
+        for recipe in self.recipes.values():
+            for slot in recipe["ingredients"]:
+                for option in slot.get("options", (slot,)):
+                    self.assertNotIn("icon", option)
+            for output in recipe["outputs"]:
+                self.assertNotIn("icon", output)
         recipes = {self.recipes[ident]["icon"] for ident in RECIPE_IDS.values()}
         self.assertEqual(len(recipes), 106)
+        forging = set()
+        for recipe in self.data["forging_recipes"]:
+            self.assertTrue(recipe["icon"].endswith(".webp"))
+            forging.add(recipe["icon"])
+            for slot in recipe["ingredients"]:
+                for option in slot.get("options", (slot,)):
+                    self.assertTrue(option["icon"].endswith(".webp"))
+                    forging.add(option["icon"])
+            for entry in (*recipe["targeting_cost"], *recipe["possible_outputs"]):
+                self.assertTrue(entry["icon"].endswith(".webp"))
+                forging.add(entry["icon"])
         previews = {r["preview_icon"] for r in self.building_data["buildings"].values() if "preview_icon" in r}
         items = json.loads((HOME_DIR / "orders/orders.json").read_text(encoding="utf-8"))["items"]
-        expected = recipes | previews | {r["icon"] for r in items.values()}
+        self.assertEqual(items["605111"]["name"], "织造图谱")
+        self.assertEqual(items["605111"]["icon"], "tex_icon_item_accessory_material_01.webp")
+        expected = recipes | forging | previews | {r["icon"] for r in items.values()}
         self.assertEqual(ITEM_DIR, HOME_DIR / "items")
         self.assertEqual({p.name for p in ITEM_DIR.iterdir()}, expected)
         self.assertEqual(set(HOME_DIR.rglob("*.webp")), {ITEM_DIR / name for name in expected})
@@ -280,19 +313,68 @@ class RecipeExtractorTests(unittest.TestCase):
     def test_nested_drop_tables_and_recursion_guard(self):
         tables = {
             "reward_type": [{"id": 27, "tableName": "drop"}, {"id": 33, "tableName": "accessory_customed"}],
+            "accessory_customed": [
+                {"id": 123, "accessoryId": 1001},
+                {"id": 124, "accessoryId": 1002},
+            ],
+            "accessory": [
+                {"id": 1001, "type": 1, "rarity": 4, "setId": 0},
+                {"id": 1002, "type": 2, "rarity": 3, "setId": 8},
+            ],
+            "accessory_set": [{"id": 8}],
             "drop": [
-                {"dropId": 1, "type": 27, "itemId": 2},
-                {"dropId": 2, "type": 33, "itemId": 123, "minValue": 1, "maxValue": 2},
+                {"dropId": 1, "type": 27, "itemId": 2, "weight": 4000},
+                {"dropId": 1, "type": 33, "itemId": 124, "minValue": 1, "maxValue": 1, "weight": 6000},
+                {"dropId": 2, "type": 33, "itemId": 123, "minValue": 1, "maxValue": 2, "weight": 2500},
+                {"dropId": 2, "type": 33, "itemId": 124, "minValue": 1, "maxValue": 1, "weight": 7500},
             ],
         }
         source = HomeTables(Mock(), "chs")
         with (
             patch.object(source, "rows", side_effect=lambda name: tables.get(name, [])),
-            patch.object(source, "item", return_value={"id": 123, "count": 1}),
+            patch.object(source, "name", side_effect=lambda table, ident: f"{table}_{ident}"),
         ):
             catalog = RecipeCatalog(source, {})
-            self.assertEqual(list(catalog.drop_items(1)), [{"id": 123, "count": 1, "max_count": 2}])
-        catalog.drops[2] = [{"type": 27, "itemId": 1}]
+            self.assertEqual(
+                list(catalog.drop_items(1)),
+                [
+                    {
+                        "type": 33,
+                        "id": 123,
+                        "name": "accessory_1001",
+                        "count": 1,
+                        "max_count": 2,
+                        "slot": 1,
+                        "rarity": 4,
+                        "set_id": 0,
+                        "set_name": "",
+                        "weight_bps": 1000,
+                    },
+                    {
+                        "type": 33,
+                        "id": 124,
+                        "name": "accessory_1002",
+                        "count": 1,
+                        "slot": 2,
+                        "rarity": 3,
+                        "set_id": 8,
+                        "set_name": "accessory_set_8",
+                        "weight_bps": 3000,
+                    },
+                    {
+                        "type": 33,
+                        "id": 124,
+                        "name": "accessory_1002",
+                        "count": 1,
+                        "slot": 2,
+                        "rarity": 3,
+                        "set_id": 8,
+                        "set_name": "accessory_set_8",
+                        "weight_bps": 6000,
+                    },
+                ],
+            )
+        catalog.drops[2] = [{"type": 27, "itemId": 1, "weight": 10000}]
         with self.assertRaisesRegex(ValueError, "循环"):
             list(catalog.drop_items(1))
 
@@ -300,7 +382,15 @@ class RecipeExtractorTests(unittest.TestCase):
         base: dict[str, object] = {"group": "21", "type": 1, "tabId": 1, "material": "3#1#1", "materialSelect": ""}
         first = {**base, "id": 101, "rewardId": "3#1#1", "time": 20}
         second = {**base, "id": 102, "rewardId": "3#2#1", "time": 20}
-        forging = {**base, "id": 5, "difficulty": 2, "locateCost": "", "dropId": 1, "time": 3}
+        forging = {
+            **base,
+            "id": 5,
+            "difficulty": 2,
+            "locateCost": "",
+            "dropId": 1,
+            "time": 3,
+            "pic": "UI/Icon/Item/forge.png,UI/Texture/AccessoryProduct/forge_bg.png",
+        }
         tables = {
             "reward_type": [{"id": 3, "tableName": "common_item"}, {"id": 33, "tableName": "accessory_customed"}],
             "products_multi_quality": [
@@ -320,11 +410,21 @@ class RecipeExtractorTests(unittest.TestCase):
         with (
             patch.object(source, "rows", side_effect=lambda name: tables.get(name, [])),
             patch.object(source, "name", return_value="示例"),
-            patch.object(source, "row", return_value={"accessoryId": 1, "icon": "item.png"}),
+            patch.object(
+                source,
+                "row",
+                return_value={
+                    "accessoryId": 1,
+                    "icon": "UI/Icon/Item/item.png",
+                    "texture": "UI/Icon/EquipmentItem/eq.png,UI/Icon/EquipmentUI/eq_ui.png",
+                },
+            ),
         ):
             built = RecipeCatalog(source, groups).build()
             self.assertEqual(built["recipes"][0]["seconds"], 20)
             self.assertEqual(built["forging_recipes"][0]["seconds"], 180)
+            self.assertEqual(built["forging_recipes"][0]["icon"], "UI/Icon/Item/forge.png")
+            self.assertEqual(built["forging_recipes"][0]["possible_outputs"][0]["icon"], "UI/Icon/EquipmentItem/eq.png")
 
             second["time"] = 25
             with self.assertRaisesRegex(ValueError, "不同品质的配方结构不一致"):

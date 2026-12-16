@@ -9,29 +9,54 @@ from types import SimpleNamespace
 from unittest.mock import ANY, Mock, call, patch
 
 import cv2
+import polib
 from ok import og
 from ok.core.start_controller import StartController
 from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.dialogs import Dialog
 from ok.ui.qt.kit.inputs import NumberBox
+from ok.ui.qt.kit.table import Table
 from ok.ui.qt.tasks.tasks_page import task_status, visible_tasks
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
-from PySide6.QtWidgets import QApplication, QLineEdit
+from PySide6.QtWidgets import QApplication, QLineEdit, QMenu
 
 from src.config import config
+from src.data.home_forging import (
+    EQUIPMENT_OPTION_GROUPS,
+    EQUIPMENT_OPTION_LABELS,
+    EQUIPMENT_SLOTS,
+    EQUIPMENT_TARGETS,
+    EQUIPMENT_TARGETS_BY_ID,
+    FORGING_OPTION_GROUPS,
+    FORGING_OPTION_LABELS,
+    UNSET_EQUIPMENT_GROUPS,
+    EquipmentTarget,
+)
 from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, ITEM_RECIPES, TERMINAL_RECIPES, output_ids
-from src.gui.home_item_grid import KEY, matches_item
+from src.gui.home_item_grid import KEY, item_icon, matches_item
 from src.gui.home_terminal_tab import HomeTerminalTab
+from src.home.forge import ForgeRunner, ForgeRunResult, ForgeStatus
 from src.home.orders.board import BoardScan
 from src.home.planner import Batch, Order, plan_items
 from src.home.production import BatchUnconfirmed
 from src.home.reading import HomeReadError
 from src.home.scheduler import TerminalRunner
-from src.home.terminal import Rule, TerminalState, TerminalStore, terminal_store
+from src.home.terminal import (
+    MAX_EQUIP_QUANTITY,
+    EquipRequest,
+    Rule,
+    TerminalState,
+    TerminalStore,
+    terminal_store,
+)
 from src.home.workshop import Running, Workshop
 from src.image.home_recipes import product_grade
+from src.patches.cascade_dropdown_patch import GroupedDropDownEditor
+from src.super_queue.model import Member, Plan
+from src.super_queue.scheduler import Scheduler, State
 from src.tasks.onetime.home_inventory_task import HomeInventoryTask, HomeProductionTask
 from src.tasks.onetime.home_order_task import HomeOrderTask
+from src.tasks.queue_members import MemberSession
 
 WOOD, BOARD, CARVING = 300000, 350000, 1200001
 STONE, BRICK = 301000, 351000
@@ -39,6 +64,7 @@ MEATBALLS = 9004201
 HIGH, LOW = (
     next(k for k, v in FOOD_PRIORITIES.items() if v == mode and MEATBALLS in output_ids(k)) for mode in ("high", "low")
 )
+SWORD, CLOUD_RING, GOLD_BLADE = 50016, 50045, 50144
 
 
 class TerminalPlanningTests(unittest.TestCase):
@@ -261,6 +287,45 @@ class TerminalPlanningTests(unittest.TestCase):
         self.assertTrue(matches_item("Golden Wheat", "WHE", chinese=False))
         self.assertFalse(matches_item("软木板", "rmz", chinese=True))
 
+    def test_equipment_requests_preserve_progress_decouple_snapshots_and_guard_rebind(self):
+        state = TerminalState()
+        state.equip_stock[CLOUD_RING] = 15
+        state.request_equipment(CLOUD_RING, 2)
+        self.assertEqual(len(state.equip_requests), 1)
+        req = state.equip_requests[0]
+        self.assertEqual(
+            (req.item, req.quantity, req.done, req.baseline, req.current, req.checked),
+            (CLOUD_RING, 2, 0, None, 15, True),
+        )
+        self.assertEqual(req.remaining, 2)
+
+        # Regular backpack snapshot never clears or overwrites equip_stock / equip_requests
+        state.snapshot({BOARD: 3})
+        self.assertEqual(state.equip_stock[CLOUD_RING], 15)
+        self.assertEqual(len(state.equip_requests), 1)
+
+        # Updating quantity > done preserves baseline & done; quantity <= done starts a fresh +N cycle
+        req.baseline = 15
+        req.done = 1
+        req.in_flight = 2
+        req.status = "原材料不足"
+        state.request_equipment(CLOUD_RING, 4)
+        self.assertEqual((req.quantity, req.done, req.baseline, req.in_flight, req.status), (4, 1, 15, 0, ""))
+        state.request_equipment(CLOUD_RING, 1)
+        self.assertEqual((req.quantity, req.done, req.baseline), (1, 0, None))
+
+        # Pending equipment requests block account rebind
+        with self.assertRaisesRegex(ValueError, "Unsettled home requests"):
+            state.rebind("account_b")
+
+        # Cancel clears equip_requests while keeping observed equip_stock; rebind clears equip_stock
+        state.cancel_pending()
+        self.assertEqual(state.equip_requests, [])
+        self.assertEqual(state.equip_stock, {CLOUD_RING: 15})
+        state.rebind("account_b")
+        self.assertEqual(state.equip_stock, {})
+        self.assertEqual(state.account, "account_b")
+
 
 class StoreTests(unittest.TestCase):
     def test_priority_is_a_request_only_never_inventory_or_a_board_item(self):
@@ -340,11 +405,50 @@ class StoreTests(unittest.TestCase):
             {"delta": {BOARD: "5"}},
             {"rules": {BOARD: {"threshold": 5, "quantity": 4, "enabled": "false"}}},
             {"updated": -1},
+            {"equip_stock": {str(BOARD): 1}},
+            {"equip_stock": {str(CLOUD_RING): -1}},
+            {"equip_requests": [{"item": CLOUD_RING, "quantity": 0}]},
+            {"equip_requests": [{"item": CLOUD_RING, "quantity": MAX_EQUIP_QUANTITY + 1}]},
+            {"equip_requests": [{"item": CLOUD_RING, "quantity": 2, "done": 3}]},
+            {"equip_requests": [{"item": CLOUD_RING, "quantity": 2, "baseline": -1}]},
+            {"equip_requests": [{"item": CLOUD_RING, "quantity": 2, "in_flight": 5}]},
+            {
+                "equip_requests": [
+                    {"item": CLOUD_RING, "quantity": 1},
+                    {"item": CLOUD_RING, "quantity": 2},
+                ]
+            },
         ):
             with self.subTest(invalid=invalid):
                 self.store.path.write_text(json.dumps(valid | invalid), encoding="utf8")
                 with self.assertRaises(ValueError):
                     self.store.read()
+
+    def test_equipment_roundtrip_and_legacy_file_compatibility(self):
+        with self.store.edit() as state:
+            state.snapshot({WOOD: 10})
+            state.equip_stock[SWORD] = 3
+            state.request_equipment(CLOUD_RING, 2)
+            state.equip_requests[0].baseline = 15
+            state.equip_requests[0].done = 1
+            state.equip_requests[0].current = 16
+            state.equip_requests[0].checked = True
+            state.equip_requests[0].recipe = "blazing_flame_guard_3"
+        loaded = self.store.read()
+        self.assertEqual(loaded.equip_stock, {SWORD: 3})
+        self.assertEqual(len(loaded.equip_requests), 1)
+        self.assertEqual(loaded.equip_requests[0].baseline, 15)
+        self.assertEqual(loaded.equip_requests[0].done, 1)
+        self.assertEqual(loaded.equip_requests[0].remaining, 1)
+
+        # Legacy v2 file without equip_stock / equip_requests keys loads cleanly
+        raw = json.loads(self.store.path.read_text(encoding="utf8"))
+        raw.pop("equip_stock")
+        raw.pop("equip_requests")
+        self.store.path.write_text(json.dumps(raw), encoding="utf8")
+        legacy = self.store.read()
+        self.assertEqual(legacy.equip_stock, {})
+        self.assertEqual(legacy.equip_requests, [])
 
 
 class RunnerTests(unittest.TestCase):
@@ -624,6 +728,124 @@ class RunnerTests(unittest.TestCase):
         self.scan.assert_not_called()
         self.assertEqual(self.store.read().pending[0].remaining, 1)
 
+    def test_pure_equipment_run_skips_regular_scan_tracks_progress_and_removes_completed(self):
+        with self.store.edit() as state:
+            state.equip_requests.append(
+                EquipRequest(item=CLOUD_RING, quantity=2, baseline=15, done=0, current=15, checked=True)
+            )
+            state.request_equipment(SWORD, 3)
+
+        def fake_forge_run(
+            _forge_self: ForgeRunner,
+            target_equip: EquipmentTarget,
+            _target_count: int = 0,
+            *,
+            additional: int | None = None,
+            baseline: int | None = None,
+            done: int = 0,
+            on_progress: object = None,
+        ) -> ForgeRunResult:
+            assert callable(on_progress)
+            cand = target_equip.candidates[0]
+            if target_equip.item.item_id == CLOUD_RING:
+                self.assertEqual((additional, baseline, done), (2, 15, 0))
+                res = ForgeRunResult(
+                    equipment=target_equip,
+                    target=17,
+                    current_count=17,
+                    checked=True,
+                    baseline=15,
+                    done=2,
+                    active_recipe_key=cand.recipe_key,
+                    active_recipe=cand.recipe,
+                    status=ForgeStatus.COMPLETED,
+                )
+                on_progress(res)
+                return res
+            self.assertEqual((target_equip.item.item_id, additional, baseline, done), (SWORD, 3, None, 0))
+            mid = ForgeRunResult(
+                equipment=target_equip,
+                target=5,
+                current_count=2,
+                checked=True,
+                baseline=2,
+                done=0,
+                started=4,
+                in_flight=4,
+                active_recipe_key=cand.recipe_key,
+                active_recipe=cand.recipe,
+                status=ForgeStatus.IN_PROGRESS,
+            )
+            on_progress(mid)
+            mid_state = self.store.read()
+            self.assertEqual(mid_state.equip_requests[0].in_flight, 4)
+            self.assertEqual(mid_state.equip_requests[0].baseline, 2)
+            out = ForgeRunResult(
+                equipment=target_equip,
+                target=5,
+                current_count=3,
+                checked=True,
+                baseline=2,
+                done=1,
+                started=4,
+                in_flight=0,
+                active_recipe_key=cand.recipe_key,
+                active_recipe=cand.recipe,
+                status=ForgeStatus.OUT_OF_MATERIALS,
+            )
+            on_progress(out)
+            return out
+
+        with patch.object(ForgeRunner, "run", autospec=True, side_effect=fake_forge_run):
+            self.runner.run()
+
+        self.scan.assert_not_called()
+        self.claim.assert_not_called()
+        after = self.store.read()
+        self.assertEqual(after.equip_stock, {CLOUD_RING: 17, SWORD: 3})
+        self.assertEqual(len(after.equip_requests), 1)
+        remaining_req = after.equip_requests[0]
+        self.assertEqual(
+            (
+                remaining_req.item,
+                remaining_req.quantity,
+                remaining_req.done,
+                remaining_req.baseline,
+                remaining_req.in_flight,
+                remaining_req.status,
+            ),
+            (SWORD, 3, 1, 2, 0, ForgeStatus.OUT_OF_MATERIALS.value),
+        )
+
+    def test_mixed_queue_runs_equipment_even_when_regular_item_is_blocked(self):
+        with self.store.edit() as state:
+            state.snapshot({WOOD: 0})
+            state.request(BOARD, 2)
+            state.request_equipment(GOLD_BLADE, 1)
+
+        target_blade = EQUIPMENT_TARGETS_BY_ID[GOLD_BLADE]
+        cand = target_blade.candidates[0]
+        done_res = ForgeRunResult(
+            equipment=target_blade,
+            target=1,
+            current_count=1,
+            checked=True,
+            baseline=0,
+            done=1,
+            started=2,
+            active_recipe_key=cand.recipe_key,
+            active_recipe=cand.recipe,
+            status=ForgeStatus.COMPLETED,
+        )
+        with patch.object(ForgeRunner, "run", return_value=done_res) as forge_mock:
+            self.runner.run()
+
+        forge_mock.assert_called_once()
+        after = self.store.read()
+        self.assertEqual(len(after.pending), 1)
+        self.assertEqual(after.equip_requests, [])
+        self.assertEqual(after.equip_stock[GOLD_BLADE], 1)
+
 
 class TerminalGuiTests(unittest.TestCase):
     @classmethod
@@ -731,7 +953,11 @@ class TerminalGuiTests(unittest.TestCase):
     def test_registered_editor_grid_and_pinyin(self):
         self.assertIn(["src.gui.home_terminal_tab", "HomeTerminalTab"], config["custom_tabs"])
         self.assertIn("HomeProductionTask", [task[1] for task in config["onetime_tasks"]])
-        self.assertEqual(self.tab.tabs.keys(), ["inventory", "details", "rules"])
+        self.assertEqual(self.tab.tabs.keys(), ["inventory", "equipment", "details", "rules"])
+        self.assertEqual(
+            [self.tab.tabs.item(k).text() for k in ("inventory", "equipment", "details", "rules")],
+            ["道具", "装备", "制作详情", "请求管理"],
+        )
         grid = self.tab.grid
         self.assertEqual(grid.count(), len(BACKPACK_ITEMS) + len(FOOD_PRIORITIES))
         self.assertGreaterEqual(grid.visualItemRect(grid.item(0)).height(), 100)
@@ -762,9 +988,18 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertEqual(self.tab.rules.item(0, 1).text(), "3")
 
     def test_terminal_preserves_tab_and_text_cursors(self):
-        for key in ("inventory", "details", "rules"):
+        for key in ("inventory", "equipment", "details", "rules"):
             self.assertEqual(self.tab.tabs.item(key).cursor().shape(), Qt.CursorShape.PointingHandCursor)
-        for widget in (self.tab.grid, self.tab.grid.viewport(), self.tab.mode, self.tab.refresh):
+        for widget in (
+            self.tab.grid,
+            self.tab.grid.viewport(),
+            self.tab.equip_grid,
+            self.tab.equip_grid.viewport(),
+            self.tab.mode,
+            self.tab.equip_slot,
+            self.tab.equip_group,
+            self.tab.refresh,
+        ):
             self.assertEqual(widget.cursor().shape(), Qt.CursorShape.ArrowCursor)
         self.assertEqual(self.tab.search.cursor().shape(), Qt.CursorShape.IBeamCursor)
 
@@ -917,3 +1152,320 @@ class TerminalGuiTests(unittest.TestCase):
         with patch.object(Dialog, "exec", autospec=True, side_effect=delete):
             self.tab._rule_dialog(BOARD)
         self.assertEqual(self.store.read().rules, {})
+
+    def test_equipment_tab_filters_pinyin_and_hides_regular_refresh(self):
+        self.tab.tabs.set_current("equipment")
+        self.app.processEvents()
+        self.assertFalse(self.tab.refresh.isVisible())
+        self.assertFalse(self.tab.mode.isVisible())
+        self.assertTrue(self.tab.search.isVisible())
+        self.assertTrue(self.tab.equip_slot.isVisible())
+        self.assertTrue(self.tab.equip_group.isVisible())
+        self.assertIn("装备", self.tab.search.placeholderText())
+
+        egrid = self.tab.equip_grid
+        self.assertEqual(egrid.count(), 132)
+        self.assertFalse(item_icon(CLOUD_RING).isNull())
+
+        # Select set group "陷阵勇志", then switch slot to "手饰" (5) -> keeps "陷阵勇志"; switch to "武器" (1) -> resets to ""
+        valor_idx = next(
+            i for i in range(self.tab.equip_group.count()) if self.tab.equip_group.itemData(i) == "陷阵勇志"
+        )
+        self.tab.equip_group.setCurrentIndex(valor_idx)
+        hand_idx = next(i for i in range(self.tab.equip_slot.count()) if self.tab.equip_slot.itemData(i) == 5)
+        self.tab.equip_slot.setCurrentIndex(hand_idx)
+        self.assertEqual(self.tab.equip_group.currentData(), "陷阵勇志")
+        visible_hand = {egrid.item(i).data(KEY) for i in range(egrid.count()) if not egrid.item(i).isHidden()}
+        self.assertIn(CLOUD_RING, visible_hand)
+        self.assertTrue(
+            all(
+                EQUIPMENT_TARGETS_BY_ID[k].slot == 5 and EQUIPMENT_TARGETS_BY_ID[k].group_name == "陷阵勇志"
+                for k in visible_hand
+            )
+        )
+
+        weapon_idx = next(i for i in range(self.tab.equip_slot.count()) if self.tab.equip_slot.itemData(i) == 1)
+        self.tab.equip_slot.setCurrentIndex(weapon_idx)
+        self.assertEqual(self.tab.equip_group.currentData(), "")
+
+        # Reset slot to All and test pinyin initials for both item name ("yxy" -> 云霞涌) and set name ("jswq" -> 金色武器)
+        self.tab.equip_slot.setCurrentIndex(0)
+        self.tab.search.setText("yxy")
+        found_item = {egrid.item(i).data(KEY) for i in range(egrid.count()) if not egrid.item(i).isHidden()}
+        self.assertIn(CLOUD_RING, found_item)
+        self.tab.search.setText("jswq")
+        found_group = {egrid.item(i).data(KEY) for i in range(egrid.count()) if not egrid.item(i).isHidden()}
+        self.assertIn(GOLD_BLADE, found_group)
+        self.assertTrue(all(EQUIPMENT_TARGETS_BY_ID[k].group_name == "金色武器" for k in found_group))
+
+    def test_equipment_order_edit_delete_details_and_cancel(self):
+        self.tab.tabs.set_current("equipment")
+        card = next(
+            self.tab.equip_grid.item(i)
+            for i in range(self.tab.equip_grid.count())
+            if self.tab.equip_grid.item(i).data(KEY) == CLOUD_RING
+        )
+
+        def place_order(dialog: Dialog) -> bool:
+            box = dialog.findChild(NumberBox)
+            assert box is not None
+            self.assertEqual(box.value(), 1)
+            next(btn for btn in dialog.findChildren(Button) if btn.text() == "+5").click()
+            self.assertEqual(box.value(), 6)
+            recipe_table = dialog.findChild(Table)
+            assert recipe_table is not None
+            self.assertEqual(recipe_table.rowCount(), len(EQUIPMENT_TARGETS_BY_ID[CLOUD_RING].candidates))
+            rate_cell = recipe_table.item(0, 1)
+            assert rate_cell is not None
+            self.assertTrue(rate_cell.text().endswith("%"))
+            return True
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=place_order):
+            self.tab.equip_grid.itemClicked.emit(card)
+
+        self.assertEqual(self.tab.tabs.current_key(), "details")
+        self.assertEqual(self.tab.tabs.item("details").count_label.text(), "1")
+        self.assertTrue(self.tab.continue_button.isEnabled())
+        self.assertTrue(self.tab.cancel_button.isVisible())
+        self.assertEqual(self.tab.details.rowCount(), 1)
+        self.assertEqual(self.tab.details.item(0, 1).text(), "—")
+        self.assertEqual(self.tab.details.item(0, 3).text(), "6")
+        self.assertEqual(self.tab.history.rowCount(), 1)
+        self.assertEqual(self.tab.history.item(0, 1).text(), "装备锻造")
+        self.assertEqual(self.tab.history.item(0, 2).text(), "0 / 6")
+
+        # Simulate mid-run progress persisted to store
+        with self.store.edit() as state:
+            req = state.equip_requests[0]
+            req.baseline = 15
+            req.current = 17
+            req.checked = True
+            req.done = 2
+            req.in_flight = 3
+            req.recipe = EQUIPMENT_TARGETS_BY_ID[CLOUD_RING].candidates[0].recipe_key
+            req.status = ForgeStatus.IN_PROGRESS.value
+            state.equip_stock[CLOUD_RING] = 17
+        self.tab._tick()
+        self.assertEqual(self.tab.details.item(0, 1).text(), "17")
+        self.assertEqual(self.tab.details.item(0, 2).text(), "3")
+        self.assertEqual(self.tab.details.item(0, 3).text(), "1")
+        self.assertIn("制作中", self.tab.details.item(0, 4).text())
+        self.assertEqual(self.tab.history.item(0, 2).text(), "2 / 6")
+
+        # Double-click in details to edit quantity from 6 -> 4 (preserving done=2)
+        def edit_order(dialog: Dialog) -> bool:
+            box = dialog.findChild(NumberBox)
+            assert box is not None
+            self.assertEqual(box.value(), 6)
+            box.setValue(4)
+            return True
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=edit_order):
+            self.tab.details.cellDoubleClicked.emit(0, 0)
+        self.assertEqual(self.store.read().equip_requests[0].quantity, 4)
+        self.assertEqual(self.store.read().equip_requests[0].done, 2)
+        self.assertEqual(self.tab.history.item(0, 2).text(), "2 / 4")
+
+        # Double-click in history to delete request -> card retains counted stock "17"
+        def delete_order(dialog: Dialog) -> bool:
+            dialog.choice = "delete"
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=delete_order):
+            self.tab.history.cellDoubleClicked.emit(0, 0)
+        self.assertEqual(self.store.read().equip_requests, [])
+        self.assertEqual(self.tab.details.rowCount(), 0)
+        self.assertFalse(self.tab.continue_button.isEnabled())
+        updated_card = next(
+            self.tab.equip_grid.item(i)
+            for i in range(self.tab.equip_grid.count())
+            if self.tab.equip_grid.item(i).data(KEY) == CLOUD_RING
+        )
+        self.assertEqual(updated_card.data(KEY + 1)[0], 17)
+        self.assertEqual(updated_card.data(KEY + 1)[4], "17")
+
+
+class ForgeCascadeAndLocaleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication(["terminal-test", "-platform", "offscreen"])
+
+    def test_cascading_dropdown_supports_two_three_and_four_levels(self):
+        three_cfg: dict[str, object] = {"equip": "equip_50016"}
+        three_editor = GroupedDropDownEditor(
+            {"equip": "desc"},
+            three_cfg,
+            "equip",
+            EQUIPMENT_OPTION_GROUPS,
+            EQUIPMENT_OPTION_LABELS,
+        )
+        self.addCleanup(three_editor.deleteLater)
+        self.assertEqual(three_editor.button.text(), "历战勇士之剑")
+        root_menu = three_editor.button.menu()
+        assert isinstance(root_menu, QMenu)
+        slot_menus = {action.text(): action.menu() for action in root_menu.actions()}
+        self.assertEqual(list(slot_menus), ["武器", "上装", "下装", "头饰", "手饰"])
+        leaf_actions = []
+        for slot_name, slot_menu in slot_menus.items():
+            assert isinstance(slot_menu, QMenu)
+            group_menus = {action.text(): action.menu() for action in slot_menu.actions()}
+            self.assertEqual(list(group_menus), list(EQUIPMENT_OPTION_GROUPS[slot_name]))
+            for group_menu in group_menus.values():
+                assert isinstance(group_menu, QMenu)
+                leaf_actions.extend(group_menu.actions())
+        self.assertEqual(len(leaf_actions), 132)
+        self.assertEqual([action.data() for action in leaf_actions], list(EQUIPMENT_TARGETS))
+
+        handwear_menu = slot_menus["手饰"]
+        assert isinstance(handwear_menu, QMenu)
+        valor_menu = next(a.menu() for a in handwear_menu.actions() if a.text() == "陷阵勇志")
+        assert isinstance(valor_menu, QMenu)
+        cloud_action = next(a for a in valor_menu.actions() if a.text() == "云霞涌")
+        cloud_action.trigger()
+        self.assertEqual(three_cfg["equip"], "equip_50045")
+        self.assertEqual(three_editor.button.text(), "云霞涌")
+
+        two_cfg: dict[str, object] = {"recipe": "azure_thunder_guard_1"}
+        two_editor = GroupedDropDownEditor(
+            {"recipe": "desc"},
+            two_cfg,
+            "recipe",
+            FORGING_OPTION_GROUPS,
+            FORGING_OPTION_LABELS,
+        )
+        self.addCleanup(two_editor.deleteLater)
+        two_menu = two_editor.button.menu()
+        assert isinstance(two_menu, QMenu)
+        gale_sub = next(a.menu() for a in two_menu.actions() if a.text() == "长风之护")
+        assert isinstance(gale_sub, QMenu)
+        gale_sub.actions()[0].trigger()
+        self.assertEqual(two_cfg["recipe"], "gale_guard_4")
+        self.assertEqual(two_editor.button.text(), "长风之护 IV")
+
+        four_cfg: dict[str, object] = {"k": "v1"}
+        four_editor = GroupedDropDownEditor(
+            None,
+            four_cfg,
+            "k",
+            {"L1": {"L2": {"L3": ["v1", "v2"]}}},
+            {"v1": "选项一", "v2": "选项二"},
+        )
+        self.addCleanup(four_editor.deleteLater)
+        four_menu = four_editor.button.menu()
+        assert isinstance(four_menu, QMenu)
+        l1 = four_menu.actions()[0].menu()
+        assert isinstance(l1, QMenu)
+        l2 = l1.actions()[0].menu()
+        assert isinstance(l2, QMenu)
+        l3 = l2.actions()[0].menu()
+        assert isinstance(l3, QMenu)
+        l3.actions()[1].trigger()
+        self.assertEqual(four_cfg["k"], "v2")
+        self.assertEqual(four_editor.button.text(), "选项二")
+
+    def test_forge_runner_notifies_super_queue_session_progress(self):
+        member = Member("task", "dummy", stall_timeout=900)
+        queue = Scheduler(State(Plan((member,), production=False)))
+        run = queue.acquire(member.id, 10.0)
+        clock = 0.0
+        host = Mock(active_time=lambda: clock)
+        session = MemberSession(host, queue, run)
+        clock = 500.0
+        session.check()
+        self.assertEqual(run.idle, 500.0)
+        task = HomeInventoryTask(Mock(), SimpleNamespace(tr=str))
+        task.__dict__["queue_context"] = session
+        ForgeRunner(task)._notify_queue_progress()
+        self.assertEqual(run.idle, 0.0)
+        self.assertEqual(run.active, 500.0)
+
+    def test_all_six_locales_translate_terminal_equipment_ui_slots_groups_statuses_and_132_items(self):
+        second_level_groups = {group for sub in EQUIPMENT_OPTION_GROUPS.values() for group in sub}
+        required_msgids = (
+            {
+                "道具",
+                "装备",
+                "全部部位",
+                "全部套装",
+                "搜索装备、套装、全拼或首字母",
+                "搜索装备或套装",
+                "共 {count} 件装备",
+                "没有匹配的装备",
+                "制作时按目标部位自动盘点",
+                "上次盘点",
+                "上次盘点 {count}",
+                "首选配方",
+                "装备制作",
+                "编辑装备请求",
+                "已入包 {done} / {quantity}",
+                "在开工盘点的起始件数基础上新增制作，新入包满设定件数即停，不消耗织造图谱。",
+                "配方",
+                "掉率",
+                "微粒消耗",
+                "装备锻造",
+                "正在盘点并锻造目标装备…",
+                "正在锻造目标装备…",
+                "已停止。未完成的装备请求已保留。",
+                "{status}，已保留装备请求。",
+                "部分装备未能完成，已保留请求。",
+                "部分请求原料不足或未解锁，已保留请求。",
+                "道具按背包净增量确认；装备在开工盘点的起始件数基础上按新增入包件数核销。",
+                "装备在开工盘点的起始件数基础上按新增入包件数核销。双击装备行可修改数量或删除。",
+                "还没有制作请求。请在道具或装备页选择目标。",
+                "锻造铺",
+            }
+            | {status.value for status in ForgeStatus}
+            | set(EQUIPMENT_SLOTS.values())
+            | set(UNSET_EQUIPMENT_GROUPS.values())
+            | second_level_groups
+            | set(FORGING_OPTION_LABELS.values())
+            | set(EQUIPMENT_OPTION_LABELS.values())
+        )
+        for locale in ("zh_CN", "zh_TW", "en_US", "es_ES", "ja_JP", "ko_KR"):
+            with self.subTest(locale=locale):
+                po = polib.pofile(f"i18n/{locale}/LC_MESSAGES/ok.po")
+                catalog = {entry.msgid: entry.msgstr for entry in po if entry.msgid}
+                missing = sorted(msgid for msgid in required_msgids if not catalog.get(msgid))
+                self.assertEqual(missing, [], f"Missing or empty translations in {locale}: {missing[:5]}")
+
+        ja_po = polib.pofile("i18n/ja_JP/LC_MESSAGES/ok.po")
+        ja_catalog = {entry.msgid: entry.msgstr for entry in ja_po if entry.msgid}
+        self.assertEqual(
+            {slot: ja_catalog[slot] for slot in ("武器", "上装", "下装", "头饰", "手饰")},
+            {
+                "武器": "武器",
+                "上装": "トップス",
+                "下装": "ボトムス",
+                "头饰": "ヘッドアクセサリー",
+                "手饰": "腕飾り",
+            },
+        )
+        self.assertEqual(
+            {
+                name: ja_catalog[name]
+                for name in (
+                    "长空协奏",
+                    "星月齐音",
+                    "藏锋破势",
+                    "昂扬巡礼",
+                    "行旅磨锋",
+                    "陷阵勇志",
+                    "摧锋",
+                    "隙间锐影",
+                    "愈伤的慈悲",
+                    "复奏之章",
+                )
+            },
+            {
+                "长空协奏": "大空の調べ",
+                "星月齐音": "星月の和音",
+                "藏锋破势": "秘刃の破勢",
+                "昂扬巡礼": "反復の楽章",
+                "行旅磨锋": "旅路の錬磨",
+                "陷阵勇志": "破陣の勇志",
+                "摧锋": "鋒砕き",
+                "隙间锐影": "隙をつく影",
+                "愈伤的慈悲": "慈悲の光",
+                "复奏之章": "反復の奏で",
+            },
+        )

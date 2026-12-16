@@ -1,28 +1,44 @@
-"""Bulk backpack reads shared by home orders and other home tasks."""
+"""Bulk backpack reads shared by home orders, terminal planning, and equipment counting."""
 
 from collections import Counter
+from collections.abc import Callable, Mapping
 
 import cv2
+from cv2.typing import MatLike
 
+from src.data.home_forging import EQUIPMENT_TARGETS, EquipmentTarget
 from src.data.home_orders import BACKPACK_ITEMS
+from src.data.home_recipes import Item
 from src.data.page import page_menu
 from src.home.reading import HomeReadError, item_name, recognize
-from src.image.home_inventory import TABS, active_tab, backpack_tab, grid
+from src.image.home_inventory import (
+    EQUIP_TABS,
+    TABS,
+    active_equip_tab,
+    active_tab,
+    backpack_tab,
+    detect_overlap_rows,
+    equip_rows,
+    equip_scroll_ticks,
+    equip_viewport_signature,
+    grid,
+    match_equip_cells,
+)
 from src.image.home_items import reference_frame
 
 COMPASS_NAMES = {1830001: "praise_compass", 1830002: "fertility_compass"}
 
 
 class HomeInventory:
-    def __init__(self, task):
+    def __init__(self, task) -> None:
         self.task = task
 
-    def _open(self):
+    def _open(self) -> int | None:
         if not self.task.ui_ensure(page_menu):
             raise HomeReadError("Game menu did not open")
         # The icon appears before the menu accepts input when leaving home.
         # Only click again if the same entry is still visible in a fresh frame.
-        next_click = 0
+        next_click = 0.0
         for frame in self.task.loop(5, raise_if_time_out=False):
             if frame is None:
                 continue
@@ -30,41 +46,92 @@ class HomeInventory:
                 if self.task.active_time() >= next_click:
                     self.task.click(0.598, 0.902, after_sleep=0.25)
                     next_click = self.task.active_time() + 0.75
-            elif tab := active_tab(reference_frame(frame)):
-                return tab
+            else:
+                ref = reference_frame(frame)
+                if (tab := active_tab(ref)) is not None:
+                    return tab
+                if active_equip_tab(ref) is not None:
+                    return None
             self.task.sleep(0.05)
         raise HomeReadError("Backpack did not open")
 
-    def _wait(self, tab, *, select=False):
-        x, y = TABS[tab]
-        next_click = 0
-        baseline = None
-        stable_since = 0
-        for frame in self.task.loop(4, raise_if_time_out=False):
+    def _wait_tab_settled(
+        self,
+        *,
+        target_id: int,
+        tabs: Mapping[int, tuple[int, int]],
+        other_tabs: Mapping[int, tuple[int, int]],
+        detect_active: Callable[[MatLike], int | None],
+        detect_other: Callable[[MatLike], int | None],
+        sample_bottom: int,
+        timeout: float,
+        select: bool,
+        error_label: str,
+    ) -> MatLike:
+        x, y = tabs[target_id]
+        next_click = 0.0
+        last_target: tuple[int, int] | None = None
+        baseline: MatLike | None = None
+        stable_since = 0.0
+        for frame in self.task.loop(timeout, raise_if_time_out=False):
             if frame is None:
                 baseline = None
                 continue
             image = reference_frame(frame)
-            current = active_tab(image)
+            current = detect_active(image)
+            other = detect_other(image) if current is None else None
             now = self.task.active_time()
-            if current != tab:
+            if current != target_id:
                 baseline = None
-                if select and current and now >= next_click:
-                    # Only switch categories from a recognized backpack tab.
-                    target = (187, y) if TABS[current][1] != y else (x, 190)
-                    self.task.click(target[0] / 1920, target[1] / 1080, after_sleep=0.23)
-                    next_click = now + 0.75
+                current_y: int | None = None
+                if current is not None:
+                    current_y = tabs[current][1]
+                elif other is not None:
+                    current_y = other_tabs[other][1]
+                if select and current_y is not None:
+                    # Only switch categories from a recognized backpack tab (including equipment tabs).
+                    target = (187, y) if current_y != y else (x, 190)
+                    if target != last_target or now >= next_click:
+                        self.task.click(target[0] / 1920, target[1] / 1080, after_sleep=0.23)
+                        last_target = target
+                        next_click = now + 0.75
             else:
                 # Two consecutive captures may show the same animation frame.
                 # Compare against a fixed sample throughout the settling interval.
-                sample = image[241:912:8, 265:1310:8]
+                sample = image[241:sample_bottom:8, 265:1310:8]
                 if baseline is None or cv2.absdiff(baseline, sample).mean() >= 1.0:
                     baseline = sample.copy()
                     stable_since = now
                 elif now - stable_since >= 0.18:
                     return image
             self.task.sleep(0.05)
-        raise HomeReadError(f"Backpack tab did not open: {tab}")
+        raise HomeReadError(error_label)
+
+    def _wait(self, tab: int, *, select: bool = False) -> MatLike:
+        return self._wait_tab_settled(
+            target_id=tab,
+            tabs=TABS,
+            other_tabs=EQUIP_TABS,
+            detect_active=active_tab,
+            detect_other=active_equip_tab,
+            sample_bottom=912,
+            timeout=5 if select else 4,
+            select=select,
+            error_label=f"Backpack tab did not open: {tab}",
+        )
+
+    def _wait_equip_tab(self, slot: int, *, select: bool = False) -> MatLike:
+        return self._wait_tab_settled(
+            target_id=slot,
+            tabs=EQUIP_TABS,
+            other_tabs=TABS,
+            detect_active=active_equip_tab,
+            detect_other=active_tab,
+            sample_bottom=865,
+            timeout=6 if select else 4,
+            select=select,
+            error_label=f"Backpack equipment tab did not open: {slot}",
+        )
 
     def _inspect(self, cell):
         """Only identical artwork (the two compasses) or a bad number needs a click."""
@@ -119,11 +186,50 @@ class HomeInventory:
             image = self._wait(tab)
         raise HomeReadError(f"Backpack tab {tab} did not settle")
 
+    def _read_equip_tab(self, slot: int, image: MatLike, icon: str) -> int:
+        total = 0
+        prev_sig: MatLike | None = None
+        prev_image: MatLike | None = None
+        prev_rows: list[int] = []
+        for page, _ in enumerate(self.task.loop(60, yield_frame=False, raise_if_time_out=False)):
+            sig = equip_viewport_signature(image)
+            if prev_sig is not None and cv2.absdiff(prev_sig, sig).mean() < 1.5:
+                return total
+            rows = equip_rows(image)
+            if not rows:
+                return total
+            overlap_k = (
+                detect_overlap_rows(prev_image, prev_rows, image, rows) if prev_image is not None and prev_rows else 0
+            )
+            new_rows = rows[overlap_k:]
+            hits = match_equip_cells(image, icon, rows=new_rows)
+            total += len(hits)
+            self.task.log_debug(
+                f"Backpack equip slot {slot}, page {page + 1}: "
+                f"{len(rows)} rows (overlap {overlap_k}), +{len(hits)} hits (total {total})"
+            )
+            ticks = equip_scroll_ticks(image, rows)
+            if not ticks:
+                return total
+            prev_sig = sig
+            prev_image = image
+            prev_rows = rows
+            self.task.scroll_relative(0.42, 0.65, -ticks, after_sleep=0.19)
+            image = self._wait_equip_tab(slot)
+        raise HomeReadError(f"Backpack equipment tab {slot} did not settle")
+
+    def _close_backpack(self) -> None:
+        self.task.send_key("esc", after_sleep=0.25)
+        for frame in self.task.loop(2.5, raise_if_time_out=False):
+            if frame is not None and self.task._ui_page_appear_in_frame(page_menu, frame):
+                return
+            self.task.sleep(0.08)
+
     def scan(self, items=None) -> Counter[int]:
-        """Read all catalogued home items by default. Missing keys have count zero."""
+        """Read all catalogued home items by default. Never visits equipment tabs."""
         wanted = set(BACKPACK_ITEMS if items is None else items)
         tabs = {backpack_tab(i) for i in wanted}
-        stock = Counter()
+        stock: Counter[int] = Counter()
         if not tabs:
             return stock
         self._open()
@@ -135,3 +241,34 @@ class HomeInventory:
         finally:
             self.task.send_key("esc", after_sleep=0.18)
         return stock
+
+    def count_equipment(
+        self,
+        target: EquipmentTarget | Item,
+        *,
+        slot: int | None = None,
+    ) -> int:
+        """Open the backpack, switch only to ``target``'s equipment slot tab, count matching pieces, and exit."""
+        if isinstance(target, EquipmentTarget):
+            item = target.item
+            resolved_slot = target.slot if slot is None else slot
+        else:
+            item = target
+            if slot is not None:
+                resolved_slot = slot
+            elif (known := EQUIPMENT_TARGETS.get(f"equip_{item.item_id}")) is not None:
+                resolved_slot = known.slot
+            else:
+                raise ValueError(f"Equipment slot is required for unindexed item: {item}")
+
+        if resolved_slot not in EQUIP_TABS:
+            raise ValueError(f"Invalid equipment slot: {resolved_slot}")
+        if not item.icon:
+            raise ValueError(f"Equipment item has no icon: {item}")
+
+        self._open()
+        try:
+            image = self._wait_equip_tab(resolved_slot, select=True)
+            return self._read_equip_tab(resolved_slot, image, item.icon)
+        finally:
+            self._close_backpack()

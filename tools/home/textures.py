@@ -13,6 +13,9 @@ from tools.game_cdn import GameResources
 from tools.home.output import ITEMS, TEMPLATES
 
 ICON_DIRECTORY = "UI/Icon/Item/"
+EQUIPMENT_ICON_DIRECTORY = "UI/Icon/EquipmentItem/"
+CURRENCY_ICON_DIRECTORY = "UI/Icon/Currency/"
+ICON_DIRECTORIES = (ICON_DIRECTORY, EQUIPMENT_ICON_DIRECTORY, CURRENCY_ICON_DIRECTORY)
 BUILDING_DIRECTORY = "UI/Icon/HomeBuilding/"
 ANIMATION_DIRECTORY = "UI/Texture/FrameTexture/"
 ICON_SIZE = 252
@@ -25,11 +28,12 @@ class HomeTextures:
         self.resources = resources
         self.unity = configure_unitypy()
         self.roots = {
-            ICON_DIRECTORY: "Assets/Arts/",
+            **dict.fromkeys(ICON_DIRECTORIES, "Assets/Arts/"),
             BUILDING_DIRECTORY: "Assets/Arts/",
             ANIMATION_DIRECTORY: "Assets/ResourcesAssets/",
         }
         self.assets = {}
+        self.item_sources: dict[Path, str] = {}
 
     @contextmanager
     def _image(self, name, prefix):
@@ -45,9 +49,14 @@ class HomeTextures:
             yield image
 
     def item(self, name: str, folder: Path) -> str:
+        prefix = next((p for p in ICON_DIRECTORIES if name.startswith(p)), ICON_DIRECTORY)
+        if not re.fullmatch(prefix + r"[\w-]+\.png", name):
+            raise ValueError(f"未知的家园纹理路径 {name}")
         file = folder / Path(name).with_suffix(".webp").name
+        if (previous := self.item_sources.get(file)) is not None and previous != name:
+            raise ValueError(f"物品图标文件名冲突 {file.name}: {previous} vs {name}")
         if not file.exists():
-            with self._image(name, ICON_DIRECTORY) as image:
+            with self._image(name, prefix) as image:
                 if image.size != (ICON_SIZE, ICON_SIZE):
                     raise ValueError(f"物品图标尺寸变化 {name} {image.size}")
                 # Keep RGB values under zero alpha. The matcher resizes before applying the alpha mask.
@@ -55,6 +64,7 @@ class HomeTextures:
                 decoded = cv2.imdecode(np.fromfile(file, np.uint8), cv2.IMREAD_UNCHANGED)
                 if decoded is None or not np.array_equal(decoded, cv2.cvtColor(np.asarray(image), cv2.COLOR_RGBA2BGRA)):
                     raise ValueError(f"物品图标无损校验失败 {name}")
+        self.item_sources[file] = name
         return file.name
 
     def sprites(self, icon, animation):
@@ -79,8 +89,16 @@ class HomeTextures:
             frames.append(cell)
         return frames
 
-    def export(self, stage: Path, recipes: list[dict], buildings: dict, items: dict) -> None:
-        """三张表共用暂存目录。将源纹理路径替换为已校验的图标或模板文件名。"""
+    def export(
+        self,
+        stage: Path,
+        recipes: list[dict],
+        buildings: dict,
+        items: dict,
+        forging_recipes: list[dict] | tuple[dict, ...] = (),
+    ) -> None:
+        """各表共用暂存目录。将源纹理路径替换为已校验的图标或模板文件名。"""
+        self.item_sources.clear()
         icons = stage / ITEMS
         templates = stage / TEMPLATES
         for folder in (icons, templates):
@@ -88,6 +106,16 @@ class HomeTextures:
         for recipe in recipes:
             if icon := recipe.get("icon"):
                 recipe["icon"] = self.item(icon, icons)
+        for recipe in forging_recipes:
+            if icon := recipe.get("icon"):
+                recipe["icon"] = self.item(icon, icons)
+            for slot in recipe.get("ingredients", ()):
+                for option in slot.get("options", (slot,)):
+                    if icon := option.get("icon"):
+                        option["icon"] = self.item(icon, icons)
+            for entry in (*recipe.get("targeting_cost", ()), *recipe.get("possible_outputs", ())):
+                if icon := entry.get("icon"):
+                    entry["icon"] = self.item(icon, icons)
 
         compiled = {}
         for building in buildings.values():

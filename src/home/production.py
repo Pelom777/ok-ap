@@ -1,13 +1,14 @@
 """Recipe and queue controls for one building."""
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 
 import cv2
 from cv2.typing import MatLike
 from ok import WaitFailedException
 
+from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.home_buildings import HomeBuilding
 from src.data.home_orders import CRAFTS_BY_BUILDING
@@ -24,6 +25,8 @@ IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
 QUALITY_SWITCH = (0.636, 0.483, 0.827, 0.546)
 UPGRADE_CHANCE = (0.758, 0.348, 0.877, 0.409)
 QUANTITY_ROW_Y = 0.762
+PICKER_USE_POS: tuple[float, float] = (0.729, 0.694)
+PICKER_CLOSE_POS: tuple[float, float] = (0.822, 0.264)
 QUEUE_CLAIM_BOX = (0.210, 0.490, 0.248, 0.883)
 QUEUE_SLOT_CENTERS = tuple(0.540 + index * 0.092 for index in range(QUEUE_CAPACITY))
 MAX_RECIPE_SCROLLS = 18
@@ -77,6 +80,45 @@ def count_idle_slots(task, frame: MatLike) -> int:
     )
 
 
+def wait_view(
+    task: BaseGameTask,
+    check: Callable[[MatLike], object],
+    label: str,
+    timeout: float = 5.0,
+) -> MatLike:
+    """Poll frames on ``task`` until ``check(frame)`` returns truthy, preserving the last read error."""
+    reason: Exception | None = None
+    for frame in task.loop(timeout, raise_if_time_out=False):
+        if frame is None:
+            continue
+        try:
+            if check(frame):
+                return frame
+        except HomeReadError as exc:
+            reason = exc
+        task.sleep(0.10)
+    raise HomeReadError(f"Timed out waiting for {label}") from reason
+
+
+def scroll_views(
+    next_frame: Callable[[], MatLike],
+    region: tuple[float, float, float, float],
+    scroll: Callable[[], None],
+    limit: int,
+) -> Generator[MatLike, None, None]:
+    """Yield the initial view and each perceptually changed view, stopping at the scroll boundary."""
+    previous: int | None = None
+    for index in range(limit + 1):
+        frame = next_frame()
+        fingerprint = perceptual_hash(crop(frame, *region))
+        if previous is not None and hamming_distance(previous, fingerprint) <= 2:
+            return
+        yield frame
+        previous = fingerprint
+        if index < limit:
+            scroll()
+
+
 class ProductionPanel:
     def __init__(self, nav: BuildingNavigator, building: HomeBuilding):
         if building not in CRAFTS_BY_BUILDING:
@@ -125,17 +167,7 @@ class ProductionPanel:
         return clean("".join(word for word, _, _ in words))
 
     def wait_view(self, check, label, timeout=5):
-        reason = None
-        for frame in self.task.loop(timeout, raise_if_time_out=False):
-            if frame is None:
-                continue
-            try:
-                if check(frame):
-                    return frame
-            except HomeReadError as exc:
-                reason = exc
-            self.task.sleep(0.10)
-        raise HomeReadError(f"Timed out waiting for {label}") from reason
+        return wait_view(self.task, check, label, timeout)
 
     def _production_match(self, key, text):
         original = clean(text).casefold()
@@ -160,16 +192,7 @@ class ProductionPanel:
 
     def _scroll_views(self, region, scroll, limit):
         """Yield the initial view and each changed view, including the last page."""
-        previous = None
-        for index in range(limit + 1):
-            frame = self.next_frame()
-            fingerprint = perceptual_hash(crop(frame, *region))
-            if previous is not None and hamming_distance(previous, fingerprint) <= 2:
-                return
-            yield frame
-            previous = fingerprint
-            if index < limit:
-                scroll()
+        return scroll_views(self.next_frame, region, scroll, limit)
 
     def _select_visible_recipe(self, frame, recipe: HomeRecipe):
         for card in find_recipe_cards(frame, recipe, self.building):

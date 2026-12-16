@@ -6,9 +6,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 
 from src.data.home_buildings import HomeBuilding
+from src.data.home_forging import EQUIPMENT_TARGETS_BY_ID
 from src.data.home_orders import FOOD_PRIORITIES, output_ids
 from src.data.page import page_home
 from src.home.buildings import BuildingNavigator
+from src.home.forge import ForgeRunner, ForgeRunResult, ForgeStatus
 from src.home.harvest import claim_home
 from src.home.inventory import HomeInventory
 from src.home.planner import PARTICLES, Batch, plan_orders
@@ -304,10 +306,100 @@ class TerminalRunner:
                 update.issued.clear()
         return Visit(progressed=True)
 
-    def run(self, *, refresh=False):
-        for _ in self.task.loop(float("inf"), yield_frame=False):
+    def _run_equipment(self) -> None:
+        item_ids = [r.item for r in self.store.read().equip_requests]
+        for item_id in item_ids:
             self.task.executor.check_enabled()
-            visit = self.advance(refresh=refresh)
-            refresh = False
-            if not visit.progressed:
-                return
+            req = next((r for r in self.store.read().equip_requests if r.item == item_id), None)
+            if req is None:
+                continue
+            target_equip = EQUIPMENT_TARGETS_BY_ID[item_id]
+            prior_started = req.started
+            initial_target = (req.baseline + req.quantity) if req.baseline is not None else req.quantity
+
+            def on_progress(
+                res: ForgeRunResult,
+                current_id: int = item_id,
+                started_offset: int = prior_started,
+            ) -> None:
+                with self.store.edit() as s:
+                    if res.checked:
+                        s.equip_stock[current_id] = res.current_count
+                    for entry in s.equip_requests:
+                        if entry.item == current_id:
+                            if res.baseline is not None:
+                                entry.baseline = res.baseline
+                            entry.done = min(entry.quantity, max(0, res.done))
+                            if res.checked:
+                                entry.current = res.current_count
+                            entry.checked = entry.checked or res.checked
+                            entry.started = started_offset + res.started
+                            entry.in_flight = res.in_flight
+                            entry.recipe = res.active_recipe_key or ""
+                            entry.status = res.status.value
+                            break
+
+            res: ForgeRunResult | None = None
+            try:
+                res = ForgeRunner(self.task).run(
+                    target_equip,
+                    initial_target,
+                    additional=req.quantity,
+                    baseline=req.baseline,
+                    done=req.done,
+                    on_progress=on_progress,
+                )
+            finally:
+                if res is None:
+                    with self.store.edit() as s:
+                        for entry in s.equip_requests:
+                            if entry.item == item_id:
+                                entry.in_flight = 0
+                                if entry.status == ForgeStatus.IN_PROGRESS.value:
+                                    entry.status = ""
+                                break
+
+            if res.status is ForgeStatus.COMPLETED:
+                with self.store.edit() as s:
+                    s.equip_stock[item_id] = res.current_count
+                    s.remove_equipment_request(item_id)
+                continue
+
+            with self.store.edit() as s:
+                if res.checked:
+                    s.equip_stock[item_id] = res.current_count
+                for entry in s.equip_requests:
+                    if entry.item == item_id:
+                        if res.baseline is not None:
+                            entry.baseline = res.baseline
+                        entry.done = min(entry.quantity, max(0, res.done))
+                        if res.checked:
+                            entry.current = res.current_count
+                        entry.checked = entry.checked or res.checked
+                        entry.started = prior_started + res.started
+                        entry.in_flight = 0
+                        if res.active_recipe_key:
+                            entry.recipe = res.active_recipe_key
+                        entry.status = res.status.value
+                        break
+
+            if res.status in (
+                ForgeStatus.OUT_OF_MATERIALS,
+                ForgeStatus.RECIPE_LOCKED,
+                ForgeStatus.RECIPE_NOT_FOUND,
+            ):
+                self.task.log_warning(f"{target_equip.item.name}: {self.task.tr(res.status.value)}")
+                continue
+
+            raise HomeReadError(self.task.tr(res.status.value))
+
+    def run(self, *, refresh=False):
+        state = self.store.read()
+        if refresh or state.pending or state.running or state.slots or state.uncertain or state.deliver_after:
+            for _ in self.task.loop(float("inf"), yield_frame=False):
+                self.task.executor.check_enabled()
+                visit = self.advance(refresh=refresh)
+                refresh = False
+                if not visit.progressed:
+                    break
+        self._run_equipment()

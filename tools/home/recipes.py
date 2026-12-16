@@ -41,7 +41,7 @@ class RecipeCatalog:
         for group in ids(row["materialSelect"]):
             if not self.choices[group]:
                 raise ValueError(f"找不到可选原料组 {group}")
-            ingredients.append({"material_group": group, "options": self.choices[group]})
+            ingredients.append({"material_group": group, "options": [dict(item) for item in self.choices[group]]})
         if quality:
             for field in ("calculateNeedMaterial", "uncalculateNeedMaterial"):
                 for group, count in parts(quality[field]):
@@ -95,7 +95,7 @@ class RecipeCatalog:
                 if quality:
                     recipe["quality_id"] = quality["id"]
                 if output["type"] == 3 and row["id"] in SUPPORTED_RECIPE_IDS:
-                    recipe["icon"] = self.tables.row("common_item", output["id"])["icon"]
+                    recipe["icon"] = self.tables.icon(output["type"], output["id"])
                 recipe["outputs"] = []
                 recipes[key] = recipe
             recipe = recipes[key]
@@ -105,7 +105,7 @@ class RecipeCatalog:
                     or recipe["tab_id"] != row["tabId"]
                     or recipe["portable"] != bool(row.get("isQuickProduct"))
                     or recipe["seconds"] != row["time"]
-                    or ("icon" in recipe and recipe["icon"] != self.tables.row("common_item", output["id"])["icon"])
+                    or ("icon" in recipe and recipe["icon"] != self.tables.icon(output["type"], output["id"]))
                     or recipe["ingredients"] != self.ingredients(row, quality)
                 ):
                     raise ValueError(f"不同品质的配方结构不一致 {row['id']}")
@@ -117,28 +117,53 @@ class RecipeCatalog:
             raise ValueError("配方 ID 重复或品质配方缺失")
         return list(recipes.values()), skipped
 
-    def drop_items(self, drop_id, parents=()):
-        if drop_id in parents or not self.drops[drop_id]:
+    def drop_items(self, drop_id, parents=(), weight_num: int = 1, weight_den: int = 1):
+        rows = self.drops[drop_id]
+        if drop_id in parents or not rows:
             raise ValueError(f"锻造掉落表缺失或循环引用 {drop_id}")
-        for row in self.drops[drop_id]:
+        weights = [int(row.get("weight", 1)) for row in rows]
+        total_weight = sum(weights)
+        if total_weight <= 0:
+            raise ValueError(f"锻造掉落表权重无效 {drop_id}")
+        for row, weight in zip(rows, weights, strict=True):
+            if weight <= 0:
+                continue
+            next_num = weight_num * weight
+            next_den = weight_den * total_weight
             if self.tables.reward_tables[row["type"]] == "drop":
-                yield from self.drop_items(row["itemId"], (*parents, drop_id))
+                yield from self.drop_items(row["itemId"], (*parents, drop_id), next_num, next_den)
             else:
                 item = self.tables.item(row["type"], row["itemId"], row["minValue"])
                 if row["minValue"] != row["maxValue"]:
                     item["max_count"] = row["maxValue"]
+                item.update(self.tables.accessory_metadata(row["type"], row["itemId"]))
+                item["weight_bps"] = round(next_num * 10000 / next_den)
                 yield item
+
+    def _with_icon(self, item: dict) -> dict:
+        return {**item, "icon": self.tables.icon(item["type"], item["id"])}
+
+    def _slot_with_icons(self, slot: dict) -> dict:
+        if "options" in slot:
+            return {**slot, "options": [self._with_icon(option) for option in slot["options"]]}
+        return self._with_icon(slot)
 
     def forging_recipes(self):
         for row in self.tables.rows("accessory_product"):
+            icon = (row.get("pic") or "").split(",")[0].strip()
+            if not icon:
+                raise ValueError(f"锻造配方 {row['id']} 缺少图标")
+            base = self._base(row, row["time"] * 60)
             # accessory_product.time records crafting duration in minutes.
             yield {
-                **self._base(row, row["time"] * 60),
+                **base,
+                "ingredients": [self._slot_with_icons(slot) for slot in base["ingredients"]],
                 "name": self.tables.name("accessory_product", row["id"]),
+                "icon": icon,
                 "difficulty": row["difficulty"],
-                "targeting_cost": self.tables.items(row["locateCost"]),
+                "targeting_cost": [self._with_icon(item) for item in self.tables.items(row["locateCost"])],
                 "drop_id": row["dropId"],
-                "possible_outputs": list(self.drop_items(row["dropId"])),
+                "possible_outputs": [self._with_icon(item) for item in self.drop_items(row["dropId"])],
             }
 
 

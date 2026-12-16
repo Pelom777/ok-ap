@@ -85,7 +85,11 @@ class BuildingNavigator:
             raise WaitFailedException("Missing frame while opening Building Management")
         if self.list_visible(frame):
             return
-        if self.queue_visible(frame) or any(matches_building_detail(frame, b) for b in CRAFTS_BY_BUILDING):
+        if (
+            self.queue_visible(frame)
+            or matches_building_detail(frame, HomeBuilding.FORGE)
+            or any(matches_building_detail(frame, b) for b in CRAFTS_BY_BUILDING)
+        ):
             self.close()
             return
         if not self.task.ui_ensure(page_home):

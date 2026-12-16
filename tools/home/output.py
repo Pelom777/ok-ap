@@ -28,9 +28,20 @@ def _referenced_files(documents: Documents, *, legacy: bool = False) -> set[Path
         if legacy:
             files.add(Path(old_folder) / filename)
 
-    for recipe in documents.get(RECIPES, {}).get("recipes", []):
+    recipe_doc = documents.get(RECIPES, {})
+    for recipe in recipe_doc.get("recipes", []):
         if icon := recipe.get("icon"):
             item(icon, "recipes/icons")
+    for recipe in recipe_doc.get("forging_recipes", []):
+        if icon := recipe.get("icon"):
+            item(icon, "recipes/icons")
+        for slot in recipe.get("ingredients", ()):
+            for option in slot.get("options", (slot,)):
+                if icon := option.get("icon"):
+                    item(icon, "recipes/icons")
+        for entry in (*recipe.get("targeting_cost", ()), *recipe.get("possible_outputs", ())):
+            if icon := entry.get("icon"):
+                item(icon, "recipes/icons")
     for record in documents.get(BUILDINGS, {}).get("buildings", {}).values():
         if template := record.get("template"):
             files.add(TEMPLATES / Path(template).name)

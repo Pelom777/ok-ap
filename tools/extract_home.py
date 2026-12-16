@@ -28,7 +28,7 @@ def extract_home(resources: GameResources, output: Path, csv_path: Path | None =
     tables = HomeTables(archive, archive.languages[0])
     buildings = BuildingCatalog(tables)
     recipes = RecipeCatalog(tables, buildings.production_groups).build()
-    orders = build_orders(tables, recipes["recipes"])
+    orders = build_orders(tables, recipes["recipes"], recipes["forging_recipes"])
 
     release = {"server": resources.server, "version": resources.version}
     metadata = {**release, "language": tables.lang}
@@ -36,7 +36,7 @@ def extract_home(resources: GameResources, output: Path, csv_path: Path | None =
     output.mkdir(parents=True, exist_ok=True)
     with ExitStack() as temp:
         stage = Path(temp.enter_context(TemporaryDirectory(dir=output)))
-        textures.export(stage, recipes["recipes"], buildings.records, orders["items"])
+        textures.export(stage, recipes["recipes"], buildings.records, orders["items"], recipes["forging_recipes"])
         documents = {
             RECIPES: {**metadata, "icon_size": ICON_SIZE, **recipes},
             BUILDINGS: {**metadata, "buildings": buildings.records},

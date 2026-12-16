@@ -16,10 +16,15 @@ from PySide6.QtCore import QLockFile
 
 from src.core.user_data import HOME_TERMINAL_FILE
 from src.data.home_buildings import HomeBuilding
+from src.data.home_forging import EQUIPMENT_TARGETS_BY_ID
 from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, output_ids, stock_count
 from src.home.planner import PARTICLES, Order, Plan, plan_items
 
 MAX_QUANTITY = 99999
+MIN_EQUIP_QUANTITY = 1
+MAX_EQUIP_QUANTITY = 999
+MIN_EQUIP_TARGET = MIN_EQUIP_QUANTITY
+MAX_EQUIP_TARGET = MAX_EQUIP_QUANTITY
 
 
 @dataclass(slots=True)
@@ -43,6 +48,24 @@ class Request:
     @property
     def remaining(self):
         return self.quantity - self.done
+
+
+@dataclass(slots=True)
+class EquipRequest:
+    item: int
+    quantity: int
+    done: int = 0
+    baseline: int | None = None
+    current: int = 0
+    checked: bool = False
+    started: int = 0
+    in_flight: int = 0
+    recipe: str = ""
+    status: str = ""
+
+    @property
+    def remaining(self) -> int:
+        return max(0, self.quantity - self.done)
 
 
 @dataclass(slots=True)
@@ -76,11 +99,21 @@ class TerminalState:
     account: str = ""
     deliver_after: int = 0
     delivery_orders: list[Order] = field(default_factory=list)
+    equip_stock: dict[int, int] = field(default_factory=dict)
+    equip_requests: list[EquipRequest] = field(default_factory=list)
 
     def rebind(self, account):
         if account == self.account:
             return
-        if self.pending or self.running or self.slots or self.uncertain or self.delivery or self.deliver_after:
+        if (
+            self.pending
+            or self.running
+            or self.slots
+            or self.uncertain
+            or self.delivery
+            or self.deliver_after
+            or self.equip_requests
+        ):
             raise ValueError("Unsettled home requests")
         self.account = account
         self.updated = 0
@@ -88,6 +121,8 @@ class TerminalState:
         self.stock.clear()
         self.delta.clear()
         self.requests.clear()
+        self.equip_stock.clear()
+        self.equip_requests.clear()
         self.issued.clear()
         self.receipts.clear()
         self.next_check = 0
@@ -115,6 +150,40 @@ class TerminalState:
         ):
             raise ValueError("Invalid crafting request")
         self.requests.append(Request(item, quantity, source, kiln=kiln))
+
+    def request_equipment(self, item: int, quantity: int) -> None:
+        if (
+            type(item) is not int
+            or item not in EQUIPMENT_TARGETS_BY_ID
+            or type(quantity) is not int
+            or not (MIN_EQUIP_QUANTITY <= quantity <= MAX_EQUIP_QUANTITY)
+        ):
+            raise ValueError("Invalid equipment request")
+        known = self.equip_stock.get(item)
+        for req in self.equip_requests:
+            if req.item == item:
+                req.quantity = quantity
+                if req.done >= quantity:
+                    req.done = 0
+                    req.baseline = None
+                req.status = ""
+                req.in_flight = 0
+                if known is not None:
+                    req.current = known
+                    req.checked = True
+                return
+        self.equip_requests.append(
+            EquipRequest(
+                item=item,
+                quantity=quantity,
+                baseline=None,
+                current=known if known is not None else 0,
+                checked=known is not None,
+            )
+        )
+
+    def remove_equipment_request(self, item: int) -> None:
+        self.equip_requests = [r for r in self.equip_requests if r.item != item]
 
     def snapshot(self, counts, *, verified_only=False):
         if any(k not in BACKPACK_ITEMS or type(v) is not int or v < 0 for k, v in counts.items()):
@@ -231,6 +300,7 @@ class TerminalState:
 
     def cancel_pending(self):
         self.requests.clear()
+        self.equip_requests.clear()
         self.running.clear()
         self.uncertain.clear()
         self.delivery.clear()
@@ -265,6 +335,17 @@ class TerminalStore:
                 return TerminalState()
             if not isinstance(data, dict) or data.get("version") not in (1, 2):
                 raise ValueError("Invalid terminal file")
+            raw_equip_stock = data.get("equip_stock", {})
+            raw_equip_requests = data.get("equip_requests", [])
+            if not isinstance(raw_equip_stock, dict) or not isinstance(raw_equip_requests, list):
+                raise ValueError("Invalid terminal data")
+            try:
+                equip_stock = {int(k): v for k, v in raw_equip_stock.items()}
+                equip_requests = [EquipRequest(**r) for r in raw_equip_requests if isinstance(r, dict)]
+            except (TypeError, ValueError) as error:
+                raise ValueError("Invalid terminal data") from error
+            if len(equip_requests) != len(raw_equip_requests) or len(equip_stock) != len(raw_equip_stock):
+                raise ValueError("Invalid terminal data")
             state = TerminalState(
                 updated=data["updated"],
                 slots=[Slot(**row) for row in data.get("slots", [])],
@@ -274,6 +355,8 @@ class TerminalStore:
                 account=data.get("account", ""),
                 deliver_after=data.get("deliver_after", 0),
                 delivery_orders=[Order(**row) for row in data.get("delivery_orders", [])],
+                equip_stock=equip_stock,
+                equip_requests=equip_requests,
                 stale=data["stale"],
                 rules={int(key): Rule(**value) for key, value in data["rules"].items()},
                 requests=[Request(**r) for r in data["requests"]],
@@ -361,6 +444,30 @@ class TerminalStore:
                     )
                     for k, v in table.items()
                 )
+                or any(
+                    type(k) is not int or k not in EQUIPMENT_TARGETS_BY_ID or type(v) is not int or v < 0
+                    for k, v in state.equip_stock.items()
+                )
+                or len({r.item for r in state.equip_requests}) != len(state.equip_requests)
+                or any(
+                    type(r.item) is not int
+                    or r.item not in EQUIPMENT_TARGETS_BY_ID
+                    or type(r.quantity) is not int
+                    or not (MIN_EQUIP_QUANTITY <= r.quantity <= MAX_EQUIP_QUANTITY)
+                    or type(r.done) is not int
+                    or not (0 <= r.done <= r.quantity)
+                    or not (r.baseline is None or (type(r.baseline) is int and r.baseline >= 0))
+                    or type(r.current) is not int
+                    or r.current < 0
+                    or type(r.checked) is not bool
+                    or type(r.started) is not int
+                    or r.started < 0
+                    or type(r.in_flight) is not int
+                    or not (0 <= r.in_flight <= 4)
+                    or not isinstance(r.recipe, str)
+                    or not isinstance(r.status, str)
+                    for r in state.equip_requests
+                )
             ):
                 raise ValueError("Invalid terminal data")
             # Older files also stored completed requests. Drop them after validation.
@@ -406,6 +513,8 @@ class TerminalStore:
                 "running": state.running,
                 "uncertain": state.uncertain,
                 "delivery": state.delivery,
+                "equip_stock": state.equip_stock,
+                "equip_requests": [asdict(r) for r in state.equip_requests],
             }
             temp = None
             try:

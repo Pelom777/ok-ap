@@ -6644,6 +6644,13 @@
       "rarity": 0,
       "icon": "tex_icon_item_fruit02.webp"
     },
+    "605111": {
+      "name": "织造图谱",
+      "tab": 32,
+      "grade": 0,
+      "rarity": 4,
+      "icon": "tex_icon_item_accessory_material_01.webp"
+    },
     "900011": {
       "name": "皮质藏宝图",
       "tab": 33,

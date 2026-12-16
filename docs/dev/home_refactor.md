@@ -1,8 +1,11 @@
 # 家园操作与调度
 
-[家园终端](../../src/gui/home_terminal_tab.py)是原生 Qt 页面。手动制作、低库存补货和家园订单共用一个物品请求列表。
-终端工具栏和生产计划弹窗的「更新背包库存」都通过 ok-script 的
-`start_task` 启动一次性任务 `HomeInventoryTask`。
+[家园终端](../../src/gui/home_terminal_tab.py)是原生 Qt 页面，包含
+「道具」「装备」「制作详情」「请求管理」四个页签。
+常规道具制作、低库存补货、家园订单与目标装备锻造统一在此排队，
+由顶部「制作」按钮启动 `HomeProductionTask` 执行。
+终端工具栏（在「装备」页隐藏）和生产计划弹窗的「更新背包库存」都通过 ok-script 的
+`start_task` 启动一次性任务 `HomeInventoryTask`（仅扫描常规背包，不访问装备页）。
 两个页面共用同一个任务实例，等待游戏启动时也能停止。
 普通的界面刷新只读本地文件。
 
@@ -10,7 +13,7 @@
 
 ```mermaid
 flowchart TD
-    GUI[家园终端] --> Store[库存、请求与规则]
+    GUI[家园终端] --> Store[库存、装备请求与规则]
     GUI -->|更新背包库存| Inventory[HomeInventoryTask]
     GUI -->|确认下单| Store
     GUI -->|制作| Manual[HomeProductionTask]
@@ -22,12 +25,18 @@ flowchart TD
     Order --> Board[看板读取与提交]
     Order --> Runner
     Runner --> Harvest
-    Runner --> Scan[扫描背包]
+    Runner --> Scan[扫描常规背包]
     Runner --> Store
     Runner --> Planner[物品规划]
     Runner --> Workshop[选料与批次核对]
     Workshop --> Panel[生产面板]
     Panel --> Nav[建筑导航]
+    Runner -->|_run_equipment| ForgeRunner[装备锻造调度]
+    ForgeRunner --> Harvest
+    ForgeRunner --> EquipCount[背包装备部位计数]
+    ForgeRunner --> ForgePanel[锻造面板]
+    ForgeRunner --> Nav
+    ForgePanel --> Nav
     Daily[HomeDailyTask] --> Harvest
     Daily -.-> Hatch[HomeHatchTask]
     Daily -.-> Incubate[HomeIncubateTask]
@@ -41,20 +50,21 @@ flowchart TD
 
 | 模块 | 职责 |
 |---|---|
-| [home_item_grid.py](../../src/gui/home_item_grid.py) | 按物品 ID 显示库存、上次变化和可制作标记。中文界面按每个字的读音前缀匹配，允许混合汉字、全拼和首字母 |
-| [home_terminal_tab.py](../../src/gui/home_terminal_tab.py) | 三个页面、数量和生产计划弹窗、提交前复核、规则管理及停止操作 |
-| [home_inventory_task.py](../../src/tasks/onetime/home_inventory_task.py) | `HomeInventoryTask` 只调用 `refresh()`。隐藏的 `HomeProductionTask` 由制作按钮启动，持有运行锁后调用 `run()` |
-| [terminal.py](../../src/home/terminal.py) | `TerminalState` 记录快照、请求进度和补货规则。`TerminalStore` 用短事务和临时文件替换保存到 `user_data/home/terminal.json` |
-| [planner.py](../../src/home/planner.py) | `plan_items` 递归计算缺口，`plan_orders` 选择可完整交付的订单组合。只依赖静态数据和标准库 |
-| [scheduler.py](../../src/home/scheduler.py) | `TerminalRunner` 合并收集和扫描、索引建筑、安排并行批次、等待产物并重新规划 |
+| [home_item_grid.py](../../src/gui/home_item_grid.py) | `ItemGrid` 按常规物品 ID 显示库存、变化和可制作标记；`EquipmentGrid` 按装备 ID 展示 132 件可锻造装备、部位/待办角标与上次盘点数。中文界面支持混合汉字、全拼和首字母搜索 |
+| [home_terminal_tab.py](../../src/gui/home_terminal_tab.py) | 「道具 / 装备 / 制作详情 / 请求管理」四页签、道具数量与生产计划弹窗、装备新增数量与候选配方弹窗、规则管理及启动/停止操作 |
+| [home_inventory_task.py](../../src/tasks/onetime/home_inventory_task.py) | `HomeInventoryTask` 只调用 `refresh()` 扫描常规背包。隐藏的 `HomeProductionTask` 由终端「制作」按钮启动，持有运行锁后调用 `TerminalRunner.run()` 依次执行道具波次与装备锻造 |
+| [terminal.py](../../src/home/terminal.py) | `TerminalState` 记录常规库存快照、道具请求、已盘点装备 `equip_stock`、装备新增请求 `equip_requests` 和补货规则。`TerminalStore` 用短事务原子保存到 `user_data/home/terminal.json` |
+| [planner.py](../../src/home/planner.py) | `plan_items` 递归计算常规物品缺口，`plan_orders` 选择可完整交付的订单组合。只依赖静态数据和标准库 |
+| [scheduler.py](../../src/home/scheduler.py) | `TerminalRunner.advance()` 处理单轮常规道具并行批次（供超级队列随队制作复用）；`run()` 先在存在常规工作时完成道具波次，再由 `_run_equipment()` 逐条调度装备请求 |
 | [workshop.py](../../src/home/workshop.py) | `Workshop` 核对木材、草药、微粒、星级和指定槽位的生产进度 |
 | [buildings.py](../../src/home/buildings.py) | `BuildingNavigator` 进入列表、检查遮挡、识别可见建筑、双向翻页、打开和关闭详情 |
 | [production.py](../../src/home/production.py) | `ProductionPanel` 绑定导航器与目标建筑，查找配方、切换页签和品质、读槽位、设置数量、核对开工结果 |
-| [harvest.py](../../src/home/harvest.py) | `claim_home(task)` 退出建筑列表、关闭升级弹窗、收取建筑和牧场产物。终端、家园每日和订单共用 |
+| [forge.py](../../src/home/forge.py) | `ForgePanel` 与 `ForgeRunner` 先复用 `claim_home` 一键收集并盘点背包目标部位锁定起始基准 `baseline`，未满新增件数时按候选配方优先级排产、只读观察槽位完成后退回 `page_home` 经 `claim_home` 收取并回背包重数直至新增入包满 `quantity` 件 |
+| [harvest.py](../../src/home/harvest.py) | `claim_home(task)` 退出建筑列表、关闭升级弹窗、收取建筑和牧场产物。终端、家园每日、订单和装备锻造共用 |
 | [hatch.py](../../src/home/hatch.py) | `HatchCollector` 遍历孵化柱、避开通知遮挡、处理误入讨伐后的恢复。领取结果无法核实时抛出 `HatchClaimFailed` |
 | [incubate.py](../../src/home/incubate.py) | `HatchIncubator` 复用领取流程，在离开每座桩之前按顺序补蛋，处理星结卡提示并核实入队 |
 | [reading.py](../../src/home/reading.py) | 批量 OCR、简繁与空白归一化、比例解析、画面读取异常 `HomeReadError` |
-| [inventory.py](../../src/home/inventory.py) | `HomeInventory.scan(items)` 只访问所需分类，跨页按物品 ID 去重，返回库存计数 |
+| [inventory.py](../../src/home/inventory.py) | `HomeInventory.scan(items)` 只访问常规堆叠分类并按物品 ID 去重；`count_equipment(target)` 独立访问装备页单部位子页签，单图标匹配并跳过滚动重叠行计数 |
 | [orders/board.py](../../src/home/orders/board.py) | 读取订单、复核提交按钮，按看板剩余数量确认交单 |
 
 ## 库存与请求
@@ -109,8 +119,8 @@ flowchart TD
 等待用宿主的 `loop` 和 `active_time`。
 用户停止后，游戏中已开工的批次继续运行。
 
-[超级队列](super_queue.md)每次调用 `advance()` 最多处理一轮并行批次。
-v2 账本兼容读取 v1。每个已确认批次记录建筑、槽位、数量、开工时间、库存基准时间与最近观察的完成量。
+[超级队列](super_queue.md)每次调用 `advance()` 最多处理一轮常规道具并行批次（不调度装备锻造）。
+v2 账本兼容读取 v1，并可选持久化 `equip_stock` 与 `equip_requests`。每个已确认批次记录建筑、槽位、数量、开工时间、库存基准时间与最近观察的完成量。
 同一建筑按槽位顺序估算，多个建筑取最晚完成时间。超过阈值退出面板，保存一个回访时刻。
 恢复时重新索引建筑和槽位。遇到多座同类建筑时，逐座打开详情，在稳定画面中核对本批全部槽位的物品图标和数量。
 只有一座完全匹配时才继续观察。没有匹配、存在多个匹配或无法读清待核对的数量时，保留批次并停止本次回访。
@@ -120,7 +130,7 @@ v2 账本兼容读取 v1。每个已确认批次记录建筑、槽位、数量�
 启用随队制作时，`delivery_orders` 逐单保存物品和需求数量，`delivery` 保存汇总预留。
 回访前将 `deliver_after` 置零并标记库存过期，避免异常退出后自动重交。每次点击前用新帧核对可提交按钮、图标和需求数量。
 只有订单数按预期减少才从账本移除一张匹配的订单。部分成功时保留其余预留并停止派发，等待用户核对。
-旧账本若只有回访数量，保留预留供人工处理。换绑账号要求所有待办、批次和预留已处理，换绑后必须重新扫描库存。
+旧账本若只有回访数量，保留预留供人工处理。换绑账号要求所有道具与装备待办、批次和预留已处理，换绑后必须重新扫描库存。
 
 家园每日通过 `DailyFeature` 选择只领取或领取后补蛋，再按需买种子。孵化桩从当前屏向下按行列倒序检查，误退到外层时丢弃旧坐标，只重扫一次。买种子、地图传送和页面拓扑仍由原模块负责。
 
@@ -133,6 +143,45 @@ v2 账本兼容读取 v1。每个已确认批次记录建筑、槽位、数量�
 
 只有点击开始后，任务才检查弹窗的孵化和星结卡消耗文字。先勾选「本次登录不再提示」，在新帧看到已勾选才确认。
 连续两帧确认空位恰好减少一格后，再从重排后的列表取下一颗。超时后保留现场，不重复提交。
+
+### 装备制作与新增件数达标闭环
+
+锻造铺产出随机掉落且不可堆叠的装备，在家园终端「装备」页按新增制作数量
+`+N`（`EquipRequest.quantity`）下单，与常规 `HomeInventory.scan()` 解耦，
+由 `TerminalRunner._run_equipment()`、`HomeInventory.count_equipment`、
+`ForgePanel` 与 `ForgeRunner` 形成达标闭环：
+
+1. 背包装备页与常规 `HomeInventory.scan()` 完全隔离：常规「更新背包库存」
+   不访问装备页，也不清空 `equip_stock` 或 `equip_requests`；
+   若仅下装备单并点击「制作」，`TerminalRunner.run()` 直接跳过常规五页签扫描。
+   `count_equipment(target)` 仅切入目标装备所属的单个部位子页签
+   （武器、上装、下装、头饰、手饰，无「全部」页签），
+   使用避开元素标、锁标与穿戴角色头像的 `94×94` 双掩码仅匹配目标装备单张图标，
+   按 5 行整页自适应步进翻页（与容器 5 行页高对齐避免越界回弹），
+   并结合 `y = 865` 视口底界与相邻页局部块及右上品阶端帽色差跳过滚动重叠行，精确统计当前持有件数。
+2. 开工先调用 `claim_home(task)` 在家园外层一键收取已完成建筑产物，再查背包目标部位：
+   首次盘点现场锁定起始基准 `baseline = have`（续跑时复用已持久化的
+   `baseline` 与 `done`；若停机期间熔炼过旧装备导致 `have < baseline + done`，
+   自动下调 `baseline = max(0, have - done)` 保证已确认进度不倒退）；
+   新增入包数 `done` 达到 `quantity` 时直接完成，更新 `equip_stock` 并从
+   `equip_requests` 自动移除请求，全程不进入建筑管理或锻造铺。
+   未达标时进入锻造铺连续多帧只读核验空闲槽与完成篮子数量稳定（若 4 槽均被先前在途任务占满，
+   在面板只读观察至出现完成篮子后退回 `page_home` 经 `claim_home` 收取并重数，连续等待仍无空槽则返回队列占用）。
+3. 未达标时按 `EquipmentTarget.candidates`（按掉率降序、元素微粒消耗升序、难度升序）
+   依次尝试候选配方：选定套装竖卡与左对齐难度胶囊后，校验 `-`/`+` 数量控件存在且定向槽为空，
+   拦截未解锁状态下的「前往委托」按钮且绝不消耗织造图谱；
+   多选一原料红字不足时在选料弹窗切换替代原料，当前配方未解锁或原料不足时自动回退下一候选配方。
+4. 每波按空闲槽位点击 `MAX`（或 `MIN` 加 `+`）排产，确认空槽减少后计入在途批次，
+   超时抛出 `BatchUnconfirmed` 且绝不重复点击开始；
+   排产后参考 `TerminalRunner._wait_for_wave` 先按半程预计耗时暂停感知休眠，
+   再在锻造铺面板只读观察槽位至在途批次全部变为完成篮子
+   （适配奇波工作加速，绝不在建筑内点击篮子，也不以面板篮子记入持有进度），
+   立即退出到 `page_home` 调用 `claim_home(task)` 一键收取，
+   并回背包对应部位重数核验新增入包件数。
+   `TerminalRunner._run_equipment()` 通过 `on_progress` 将最新盘点数、基准、
+   已完成数、在途槽位、当前配方与状态实时写回 `TerminalStore`，供终端
+   「制作详情」与「装备」网格即时展示；缺料或未解锁的请求保留在列表中，
+   并继续尝试下一条独立装备请求。
 
 ## 扩展与回归
 

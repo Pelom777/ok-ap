@@ -5,7 +5,13 @@ from dataclasses import dataclass, replace
 from src.data.feature_list import FeatureList
 from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, output_ids
 from src.home.planner import PARTICLES, Batch
-from src.home.production import QUEUE_CAPACITY, QUEUE_SLOT_CENTERS, ProductionPanel
+from src.home.production import (
+    PICKER_CLOSE_POS,
+    PICKER_USE_POS,
+    QUEUE_CAPACITY,
+    QUEUE_SLOT_CENTERS,
+    ProductionPanel,
+)
 from src.home.reading import HomeReadError, ratio, recognize
 from src.image.home_items import detail_area, item_score, reference_frame
 from src.image.home_recipes import ingredient_grade, material_choice_info, material_slot_selected, product_grade
@@ -52,7 +58,7 @@ class Workshop:
             return False
 
         self.panel.wait_view(selected, "selected ingredient")
-        self.task.click(0.729, 0.694, after_sleep=0.15)
+        self.task.click(*PICKER_USE_POS, after_sleep=0.15)
         self.panel.wait_view(lambda f: self.panel.on_recipe(f, recipe), recipe.name)
 
     @staticmethod
@@ -108,7 +114,7 @@ class Workshop:
     def particle_stock(self, recipe, required):
         self.panel.open_recipe(self.panel.next_frame(), recipe)
         first, last = self._particle_options(required)
-        self.task.click(0.822, 0.264, after_sleep=0.15)
+        self.task.click(*PICKER_CLOSE_POS, after_sleep=0.15)
         self.panel.wait_view(lambda f: self.panel.on_recipe(f, recipe), recipe.name)
         return sum(q for q, _ in first + last)
 
@@ -116,7 +122,7 @@ class Workshop:
         first, last = self._particle_options(job.quantity)
         quantity, x = max(first + last)
         if last and (quantity, x) in first:
-            self.task.click(0.822, 0.264, after_sleep=0.2)
+            self.task.click(*PICKER_CLOSE_POS, after_sleep=0.2)
             self.panel.wait_view(lambda f: self.panel.on_recipe(f, job.recipe), job.recipe.name)
             self._picker()
         if not quantity:

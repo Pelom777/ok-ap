@@ -3,7 +3,7 @@
 from tools.home.tables import HomeTables, parts
 
 
-def build_orders(tables: HomeTables, recipes: list[dict]) -> dict:
+def build_orders(tables: HomeTables, recipes: list[dict], forging_recipes: list[dict] | tuple[dict, ...] = ()) -> dict:
     orders = {}
     common = {row["itemId"] for row in tables.rows("home_exchange_item") if row["type"] == 3}
     # Include seeds and wild ingredients even when they cannot be sold.
@@ -20,6 +20,12 @@ def build_orders(tables: HomeTables, recipes: list[dict]) -> dict:
         common.update(product["id"] for product in recipe["outputs"] if product["type"] == 3)
         for slot in recipe["ingredients"]:
             common.update(opt["id"] for opt in slot.get("options", [slot]) if opt["type"] == 3)
+
+    for recipe in forging_recipes:
+        for slot in recipe.get("ingredients", ()):
+            common.update(opt["id"] for opt in slot.get("options", (slot,)) if opt.get("type") == 3)
+        common.update(item["id"] for item in recipe.get("targeting_cost", ()) if item.get("type") == 3)
+        common.update(product["id"] for product in recipe.get("possible_outputs", ()) if product.get("type") == 3)
 
     items = {}
     for ident in sorted(common):

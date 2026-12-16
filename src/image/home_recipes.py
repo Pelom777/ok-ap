@@ -1,7 +1,10 @@
 """Match transparent item textures in the production list and the selected recipe pane."""
 
+from pathlib import Path
+
 import cv2
 import numpy as np
+from cv2.typing import MatLike
 from ok.feature.Box import Box
 
 from src.data.home_buildings import ITEM_DIR, HomeBuilding
@@ -17,7 +20,7 @@ _DETAIL = (1573, 311, 144)
 _INGREDIENTS = ((1298, 361, 66), (1349, 466, 66))
 
 
-def _card_scores(gray, icon, side, *, ignore_center):
+def card_scores(gray: np.ndarray, icon: Path, side: int, *, ignore_center: bool) -> np.ndarray:
     template, mask = item_template(icon, side, gray=True, ignore_center=ignore_center)
     # Masked correlation with a minimum contrast. Plain normalized matching also
     # reports very high scores on the almost uniform backgrounds of other cards.
@@ -29,8 +32,10 @@ def _card_scores(gray, icon, side, *, ignore_center):
     squares = cv2.matchTemplate(gray * gray, weights, cv2.TM_CCORR)
     energy = squares - total * total / count
     scores = cv2.matchTemplate(gray, centered, cv2.TM_CCORR)
-    scores /= np.sqrt(np.maximum(energy, count * 8**2))
-    return scores
+    return scores / np.sqrt(np.maximum(energy, count * 8**2))
+
+
+_card_scores = card_scores
 
 
 def _recipe_icon(recipe):
@@ -185,21 +190,26 @@ def ingredient_grade(frame, index: int) -> int:
     return grade if all(abs(x - (first + i * 9.3)) <= 2.5 for i, x in enumerate(centers)) else 0
 
 
-def has_red_ingredient_count(frame):
+def has_red_digits(frame: MatLike, number: MatLike) -> bool:
+    """Return True when ``number`` contains red marks matching digit dimensions on ``frame``."""
+    if number.size == 0:
+        return False
     height, width = frame.shape[:2]
-    for x, y in INGREDIENT_COUNTS:
-        number = crop(frame, x - 0.035, y - 0.012, x + 0.035, y + 0.012)
-        hue, saturation, brightness = cv2.split(cv2.cvtColor(number, cv2.COLOR_BGR2HSV))
-        red = ((hue <= 9) | (hue >= 173)) & (saturation >= 108) & (brightness >= 175)
-        _, _, glyphs, _ = cv2.connectedComponentsWithStats(red.astype("uint8"))
-        # Only count red marks with the size of a digit. Nearby ingredient artwork can also be red.
-        if any(
-            top > 0
-            and top + h < number.shape[0]
-            and width * 0.001 <= w <= width * 0.013
-            and height * 0.007 <= h <= height * 0.021
-            and area >= 0.16 * w * h
-            for _, top, w, h, area in glyphs[1:]
-        ):
-            return True
-    return False
+    hue, saturation, brightness = cv2.split(cv2.cvtColor(number, cv2.COLOR_BGR2HSV))
+    red = ((hue <= 9) | (hue >= 173)) & (saturation >= 108) & (brightness >= 175)
+    _, _, glyphs, _ = cv2.connectedComponentsWithStats(red.astype(np.uint8))
+    # Only count red marks with the size of a digit. Nearby ingredient artwork can also be red.
+    return any(
+        top > 0
+        and top + h < number.shape[0]
+        and width * 0.001 <= w <= width * 0.013
+        and height * 0.007 <= h <= height * 0.021
+        and area >= 0.16 * w * h
+        for _, top, w, h, area in glyphs[1:]
+    )
+
+
+def has_red_ingredient_count(frame):
+    return any(
+        has_red_digits(frame, crop(frame, x - 0.035, y - 0.012, x + 0.035, y + 0.012)) for x, y in INGREDIENT_COUNTS
+    )

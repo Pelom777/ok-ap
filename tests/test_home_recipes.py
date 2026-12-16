@@ -6,7 +6,9 @@ import cv2
 import numpy as np
 
 from src.data.home_buildings import ITEM_DIR, HomeBuilding
+from src.data.home_orders import BACKPACK_ITEMS
 from src.data.home_recipes import (
+    EQUIPMENT_SLOTS,
     FORGING_RECIPES_BY_ID,
     HOME_RECIPES,
     RECIPES_BY_BUILDING,
@@ -16,6 +18,7 @@ from src.data.home_recipes import (
     Ingredient,
     Item,
     Product,
+    _RecipeLoader,
 )
 from src.image.home_recipes import find_recipe_cards, matches_recipe_detail
 from tests.test_home_fixtures import fixture_frame
@@ -67,15 +70,91 @@ class RecipeModelTests(unittest.TestCase):
         self.assertIsInstance(forge, ForgingRecipe)
         self.assertEqual(forge.buildings, (HomeBuilding.FORGE,))
         self.assertEqual(forge.seconds, 60)
+        self.assertEqual(forge.icon, "tex_icon_item_dungeon_accessory_05.webp")
         (extra,) = forge.targeting_cost
         self.assertIsInstance(extra, Ingredient)
         self.assertEqual(extra.item.name, "织造图谱")
+        self.assertEqual(extra.item.icon, "tex_icon_item_accessory_material_01.webp")
         self.assertFalse(any(extra in slot.options for slot in forge.ingredients))
         self.assertTrue(forge.possible_products)
-        for drop in forge.possible_products:
-            self.assertIsInstance(drop, Product)
-            self.assertIsNone(drop.product_id)
+        self.assertEqual(EQUIPMENT_SLOTS, {1: "武器", 2: "上装", 3: "下装", 4: "头饰", 5: "手饰"})
+        for recipe in FORGING_RECIPES_BY_ID.values():
+            self.assertEqual(sum(p.weight_bps or 0 for p in recipe.possible_products), 10000)
+            for drop in recipe.possible_products:
+                self.assertIsInstance(drop, Product)
+                self.assertIsNone(drop.product_id)
+                self.assertIn(drop.slot, EQUIPMENT_SLOTS)
+                self.assertIn(drop.rarity, (2, 3, 4))
+                self.assertEqual(bool(drop.set_name), (drop.set_id or 0) > 0)
+                self.assertIsNotNone(drop.weight_bps)
+        self.assertIsNone(HOME_RECIPES["charcoal"].products[0].slot)
+        self.assertIsNone(HOME_RECIPES["charcoal"].products[0].weight_bps)
         self.assertNotIn(HomeBuilding.FORGE, RECIPES_BY_BUILDING)
+
+    def test_forging_icons_backpack_blueprint_and_shared_items(self):
+        for recipe in FORGING_RECIPES_BY_ID.values():
+            self.assertTrue(recipe.icon)
+            assert recipe.icon is not None
+            self.assertTrue((ITEM_DIR / recipe.icon).is_file())
+            self.assertTrue(recipe.ingredients)
+            for slot in recipe.ingredients:
+                self.assertTrue(slot.options)
+                for option in slot.options:
+                    self.assertTrue(option.item.icon)
+                    assert option.item.icon is not None
+                    self.assertTrue((ITEM_DIR / option.item.icon).is_file())
+            self.assertTrue(recipe.targeting_cost)
+            for cost in recipe.targeting_cost:
+                self.assertTrue(cost.item.icon)
+                assert cost.item.icon is not None
+                self.assertTrue((ITEM_DIR / cost.item.icon).is_file())
+            self.assertTrue(recipe.possible_products)
+            for product in recipe.possible_products:
+                self.assertTrue(product.item.icon)
+                assert product.item.icon is not None
+                self.assertTrue((ITEM_DIR / product.item.icon).is_file())
+
+        self.assertIn(605111, BACKPACK_ITEMS)
+        blueprint = BACKPACK_ITEMS[605111]
+        self.assertEqual(blueprint.name, "织造图谱")
+        self.assertTrue(blueprint.icon.is_file())
+        self.assertEqual(blueprint.icon.name, FORGING_RECIPES_BY_ID[1].targeting_cost[0].item.icon)
+
+        forge_items = {
+            (o.item.item_type, o.item.item_id): o.item for s in FORGING_RECIPES_BY_ID[1].ingredients for o in s.options
+        }
+        self.assertIs(HOME_RECIPES["bronze_ingot"].products[0].item, forge_items[3, 353016])
+        thunder_particle = next(
+            p.item
+            for r in RECIPES_BY_ID.values()
+            for p in r.products
+            if (p.item.item_type, p.item.item_id) == (10, 705)
+        )
+        self.assertIs(thunder_particle, forge_items[10, 705])
+        self.assertEqual(thunder_particle.icon, "tex_icon_currency_particle07.webp")
+
+        with self.assertRaisesRegex(ValueError, "Conflicting item icon"):
+            _RecipeLoader(
+                [{"icon": "a.webp", "outputs": [{"type": 3, "id": 1}]}],
+                [{"ingredients": [{"type": 3, "id": 1, "icon": "b.webp"}]}],
+            )
+        legacy = _RecipeLoader([]).forging_recipe(
+            {
+                "id": 99,
+                "name": "旧锻造",
+                "buildings": [{"id": 20241}],
+                "groups": [21],
+                "portable": False,
+                "seconds": 60,
+                "ingredients": [{"type": 3, "id": 1, "name": "原料", "count": 1}],
+                "difficulty": 1,
+                "drop_id": 1,
+                "possible_outputs": [{"type": 33, "id": 2, "name": "装备", "count": 1}],
+                "targeting_cost": [],
+            }
+        )
+        self.assertIsNone(legacy.icon)
+        self.assertIsNone(legacy.ingredients[0].options[0].item.icon)
 
     def test_recipe_and_item_identity_use_different_keys(self):
         first, second = RECIPES_BY_ID[600007], RECIPES_BY_ID[600017]

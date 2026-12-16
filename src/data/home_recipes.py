@@ -1,6 +1,7 @@
 """Home recipes, ingredient requirements and the products they can yield."""
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -8,6 +9,14 @@ from src.data.home_buildings import HOME_DIR, HomeBuilding
 from src.data.home_recipe_ids import RECIPE_IDS
 
 RECIPE_DIR = HOME_DIR / "recipes"
+
+EQUIPMENT_SLOTS: dict[int, str] = {
+    1: "武器",
+    2: "上装",
+    3: "下装",
+    4: "头饰",
+    5: "手饰",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +63,11 @@ class Product:
     product_id: int | None
     grade: int | None
     max_count: int | None
+    slot: int | None = None
+    rarity: int | None = None
+    set_id: int | None = None
+    set_name: str = ""
+    weight_bps: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,17 +107,31 @@ class ForgingRecipe(_Recipe):
     drop_id: int
     possible_products: tuple[Product, ...]
     targeting_cost: tuple[Ingredient, ...]
+    icon: str | None = None
 
 
 class _RecipeLoader:
-    def __init__(self, rows: list[dict]):
+    def __init__(self, rows: Sequence[dict], forging_rows: Sequence[dict] = ()):
         self._items: dict[tuple[int, int], Item] = {}
-        self._icons = {
-            (output["type"], output["id"]): Path(row["icon"]).name
-            for row in rows
-            if "icon" in row
-            for output in row["outputs"]
-        }
+        self._icons: dict[tuple[int, int], str] = {}
+        for row in rows:
+            if icon := row.get("icon"):
+                for output in row["outputs"]:
+                    self._register_icon((output["type"], output["id"]), icon)
+        for row in forging_rows:
+            for slot in row.get("ingredients", ()):
+                for option in slot.get("options", (slot,)):
+                    if icon := option.get("icon"):
+                        self._register_icon((option["type"], option["id"]), icon)
+            for entry in (*row.get("targeting_cost", ()), *row.get("possible_outputs", ())):
+                if icon := entry.get("icon"):
+                    self._register_icon((entry["type"], entry["id"]), icon)
+
+    def _register_icon(self, key: tuple[int, int], raw_icon: str) -> None:
+        name = Path(raw_icon).name
+        if (previous := self._icons.get(key)) is not None and previous != name:
+            raise ValueError(f"Conflicting item icon for {key}: {previous} vs {name}")
+        self._icons[key] = name
 
     def item(self, row: dict) -> Item:
         key = row["type"], row["id"]
@@ -121,7 +149,18 @@ class _RecipeLoader:
         return IngredientSlot(options, row.get("material_group"), row.get("food_group"), row.get("affects_quality"))
 
     def product(self, row: dict) -> Product:
-        return Product(self.item(row), row["count"], row.get("product_id"), row.get("grade"), row.get("max_count"))
+        return Product(
+            self.item(row),
+            row["count"],
+            row.get("product_id"),
+            row.get("grade"),
+            row.get("max_count"),
+            slot=row.get("slot"),
+            rarity=row.get("rarity"),
+            set_id=row.get("set_id"),
+            set_name=row.get("set_name", ""),
+            weight_bps=row.get("weight_bps"),
+        )
 
     def common_fields(self, row: dict) -> dict:
         return {
@@ -149,15 +188,17 @@ class _RecipeLoader:
             drop_id=row["drop_id"],
             possible_products=tuple(self.product(output) for output in row["possible_outputs"]),
             targeting_cost=tuple(self.ingredient(cost) for cost in row["targeting_cost"]),
+            icon=Path(icon).name if (icon := row.get("icon")) else None,
         )
 
 
 def _load_recipes() -> tuple[dict[int, HomeRecipe], dict[int, ForgingRecipe]]:
     data = json.loads((RECIPE_DIR / "recipes.json").read_text(encoding="utf-8"))
-    loader = _RecipeLoader(data["recipes"])
+    forging_rows = data.get("forging_recipes", ())
+    loader = _RecipeLoader(data["recipes"], forging_rows)
     # These IDs come from different game tables and have independent namespaces.
     recipes = {row["id"]: loader.recipe(row) for row in data["recipes"]}
-    forging = {row["id"]: loader.forging_recipe(row) for row in data["forging_recipes"]}
+    forging = {row["id"]: loader.forging_recipe(row) for row in forging_rows}
     return recipes, forging
 
 

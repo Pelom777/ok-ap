@@ -16228,35 +16228,41 @@
           "type": 3,
           "id": 353007,
           "name": "黄玉",
-          "count": 3
+          "count": 3,
+          "icon": "tex_icon_item_metal09.webp"
         },
         {
           "type": 3,
           "id": 313001,
           "name": "粗糙皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather01.webp"
         },
         {
           "type": 3,
           "id": 353016,
           "name": "青铜锭",
-          "count": 10
+          "count": 10,
+          "icon": "tex_icon_item_metal07.webp"
         },
         {
           "type": 10,
           "id": 705,
           "name": "雷元素微粒",
-          "count": 50
+          "count": 50,
+          "icon": "tex_icon_currency_particle07.webp"
         }
       ],
       "name": "苍雷之卫",
+      "icon": "tex_icon_item_dungeon_accessory_05.webp",
       "difficulty": 1,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660001,
@@ -16265,31 +16271,61 @@
           "type": 33,
           "id": 50017,
           "name": "历战勇士之铠",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_suit5_4.webp"
         },
         {
           "type": 33,
           "id": 50018,
           "name": "历战勇士之裳",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_suit5_5.webp"
         },
         {
           "type": 33,
           "id": 50019,
           "name": "历战勇士耳饰",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_suit5_6.webp"
         },
         {
           "type": 33,
           "id": 50020,
           "name": "历战勇士之戒",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_suit5_7.webp"
         },
         {
           "type": 33,
           "id": 50016,
           "name": "历战勇士之剑",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 2000,
+          "icon": "tex_icon_equipment_item_suit5_1.webp"
         }
       ]
     },
@@ -16311,19 +16347,22 @@
           "type": 3,
           "id": 313013,
           "name": "月麻布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile03.webp"
         },
         {
           "type": 3,
           "id": 353016,
           "name": "青铜锭",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_metal07.webp"
         },
         {
           "type": 10,
           "id": 705,
           "name": "雷元素微粒",
-          "count": 50
+          "count": 50,
+          "icon": "tex_icon_currency_particle07.webp"
         },
         {
           "material_group": 10013,
@@ -16332,25 +16371,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 4
+              "count": 4,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "苍雷之卫",
+      "icon": "tex_icon_item_dungeon_accessory_05.webp",
       "difficulty": 2,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660002,
@@ -16359,67 +16402,133 @@
           "type": 33,
           "id": 50017,
           "name": "历战勇士之铠",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit5_4.webp"
         },
         {
           "type": 33,
           "id": 50018,
           "name": "历战勇士之裳",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit5_5.webp"
         },
         {
           "type": 33,
           "id": 50019,
           "name": "历战勇士耳饰",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit5_6.webp"
         },
         {
           "type": 33,
           "id": 50020,
           "name": "历战勇士之戒",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit5_7.webp"
         },
         {
           "type": 33,
           "id": 50016,
           "name": "历战勇士之剑",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_suit5_1.webp"
         },
         {
           "type": 33,
           "id": 50032,
           "name": "出征者的决意",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_angyangxunli_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50039,
           "name": "夜幕终曲",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_cuifeng_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50040,
           "name": "断空印记",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_cuifeng_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50035,
           "name": "断河劲",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_angyangxunli_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50030,
           "name": "裂空之击",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_7.webp"
         },
         {
           "type": 33,
           "id": 50031,
           "name": "逐风惊岚",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_8.webp"
         }
       ]
     },
@@ -16441,19 +16550,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 353002,
           "name": "镜铁锭",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_metal02.webp"
         },
         {
           "type": 10,
           "id": 705,
           "name": "雷元素微粒",
-          "count": 200
+          "count": 200,
+          "icon": "tex_icon_currency_particle07.webp"
         },
         {
           "material_group": 10063,
@@ -16462,25 +16574,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 16
+              "count": 16,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "苍雷之卫",
+      "icon": "tex_icon_item_dungeon_accessory_05.webp",
       "difficulty": 3,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660003,
@@ -16489,37 +16605,73 @@
           "type": 33,
           "id": 50032,
           "name": "出征者的决意",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_angyangxunli_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50039,
           "name": "夜幕终曲",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_cuifeng_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50040,
           "name": "断空印记",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_cuifeng_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50035,
           "name": "断河劲",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_angyangxunli_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50030,
           "name": "裂空之击",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_7.webp"
         },
         {
           "type": 33,
           "id": 50031,
           "name": "逐风惊岚",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_8.webp"
         }
       ]
     },
@@ -16541,19 +16693,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 313002,
           "name": "精鞣皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather02.webp"
         },
         {
           "type": 10,
           "id": 705,
           "name": "雷元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle07.webp"
         },
         {
           "material_group": 10113,
@@ -16562,31 +16717,36 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         }
       ],
       "name": "苍雷之卫",
+      "icon": "tex_icon_item_dungeon_accessory_05.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660004,
@@ -16595,97 +16755,193 @@
           "type": 33,
           "id": 50032,
           "name": "出征者的决意",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_angyangxunli_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50039,
           "name": "夜幕终曲",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_cuifeng_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50040,
           "name": "断空印记",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_cuifeng_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50035,
           "name": "断河劲",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_angyangxunli_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50030,
           "name": "裂空之击",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_7.webp"
         },
         {
           "type": 33,
           "id": 50031,
           "name": "逐风惊岚",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_8.webp"
         },
         {
           "type": 33,
           "id": 50068,
           "name": "勇者的锐意",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 9,
+          "set_name": "藏锋破势",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_cangfengposhi_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50085,
           "name": "破风之锋",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_cuifeng_bottoms_4_1.webp"
         },
         {
           "type": 33,
           "id": 50086,
           "name": "乘风巡空",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cuifeng_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50087,
           "name": "冥夜碎魂",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cuifeng_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50088,
           "name": "落雷的裁决",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cuifeng_earring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50073,
           "name": "晨星将升",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 9,
+          "set_name": "藏锋破势",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cangfengposhi_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50074,
           "name": "散月之华",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 9,
+          "set_name": "藏锋破势",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cangfengposhi_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50075,
           "name": "灼热的长路",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 9,
+          "set_name": "藏锋破势",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cangfengposhi_ring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50136,
           "name": "雷殛",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_7.webp"
         },
         {
           "type": 33,
           "id": 50132,
           "name": "旷野烈阳",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_3.webp"
         }
       ]
     },
@@ -16707,35 +16963,41 @@
           "type": 3,
           "id": 353007,
           "name": "黄玉",
-          "count": 3
+          "count": 3,
+          "icon": "tex_icon_item_metal09.webp"
         },
         {
           "type": 3,
           "id": 313013,
           "name": "月麻布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile03.webp"
         },
         {
           "type": 3,
           "id": 353016,
           "name": "青铜锭",
-          "count": 10
+          "count": 10,
+          "icon": "tex_icon_item_metal07.webp"
         },
         {
           "type": 10,
           "id": 702,
           "name": "火元素微粒",
-          "count": 50
+          "count": 50,
+          "icon": "tex_icon_currency_particle04.webp"
         }
       ],
       "name": "烈炎之佑",
+      "icon": "tex_icon_item_dungeon_accessory_02.webp",
       "difficulty": 1,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660022,
@@ -16744,31 +17006,61 @@
           "type": 33,
           "id": 50022,
           "name": "卓行先锋之披",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_suit6_4.webp"
         },
         {
           "type": 33,
           "id": 50023,
           "name": "卓行先锋之裳",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_suit6_5.webp"
         },
         {
           "type": 33,
           "id": 50024,
           "name": "卓行先锋耳饰",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_suit6_6.webp"
         },
         {
           "type": 33,
           "id": 50025,
           "name": "卓行先锋之戒",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_suit6_7.webp"
         },
         {
           "type": 33,
           "id": 50021,
           "name": "卓行先锋之匕",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 2000,
+          "icon": "tex_icon_equipment_item_suit5_8.webp"
         }
       ]
     },
@@ -16790,19 +17082,22 @@
           "type": 3,
           "id": 313013,
           "name": "月麻布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile03.webp"
         },
         {
           "type": 3,
           "id": 353016,
           "name": "青铜锭",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_metal07.webp"
         },
         {
           "type": 10,
           "id": 702,
           "name": "火元素微粒",
-          "count": 50
+          "count": 50,
+          "icon": "tex_icon_currency_particle04.webp"
         },
         {
           "material_group": 10013,
@@ -16811,25 +17106,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 4
+              "count": 4,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "烈炎之佑",
+      "icon": "tex_icon_item_dungeon_accessory_02.webp",
       "difficulty": 2,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660023,
@@ -16838,67 +17137,133 @@
           "type": 33,
           "id": 50022,
           "name": "卓行先锋之披",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit6_4.webp"
         },
         {
           "type": 33,
           "id": 50023,
           "name": "卓行先锋之裳",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit6_5.webp"
         },
         {
           "type": 33,
           "id": 50024,
           "name": "卓行先锋耳饰",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit6_6.webp"
         },
         {
           "type": 33,
           "id": 50025,
           "name": "卓行先锋之戒",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit6_7.webp"
         },
         {
           "type": 33,
           "id": 50021,
           "name": "卓行先锋之匕",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_suit5_8.webp"
         },
         {
           "type": 33,
           "id": 50042,
           "name": "先驱之旗",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50027,
           "name": "流光和鸣",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_changkongxiezou_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50028,
           "name": "望月之芳",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_changkongxiezou_earring_3_3.webp"
         },
         {
           "type": 33,
           "id": 50045,
           "name": "云霞涌",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_ring_3_2.webp"
         },
         {
           "type": 33,
           "id": 50050,
           "name": "深庭箴言",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_12.webp"
         },
         {
           "type": 33,
           "id": 50051,
           "name": "洪流之怒",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_14.webp"
         }
       ]
     },
@@ -16920,19 +17285,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 353002,
           "name": "镜铁锭",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_metal02.webp"
         },
         {
           "type": 10,
           "id": 702,
           "name": "火元素微粒",
-          "count": 200
+          "count": 200,
+          "icon": "tex_icon_currency_particle04.webp"
         },
         {
           "material_group": 10063,
@@ -16941,25 +17309,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 16
+              "count": 16,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "烈炎之佑",
+      "icon": "tex_icon_item_dungeon_accessory_02.webp",
       "difficulty": 3,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660024,
@@ -16968,37 +17340,73 @@
           "type": 33,
           "id": 50042,
           "name": "先驱之旗",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50027,
           "name": "流光和鸣",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_changkongxiezou_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50028,
           "name": "望月之芳",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_changkongxiezou_earring_3_3.webp"
         },
         {
           "type": 33,
           "id": 50045,
           "name": "云霞涌",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_ring_3_2.webp"
         },
         {
           "type": 33,
           "id": 50050,
           "name": "深庭箴言",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_12.webp"
         },
         {
           "type": 33,
           "id": 50051,
           "name": "洪流之怒",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_14.webp"
         }
       ]
     },
@@ -17020,19 +17428,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 313002,
           "name": "精鞣皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather02.webp"
         },
         {
           "type": 10,
           "id": 702,
           "name": "火元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle04.webp"
         },
         {
           "material_group": 10113,
@@ -17041,31 +17452,36 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         }
       ],
       "name": "烈炎之佑",
+      "icon": "tex_icon_item_dungeon_accessory_02.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660025,
@@ -17074,91 +17490,181 @@
           "type": 33,
           "id": 50042,
           "name": "先驱之旗",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50027,
           "name": "流光和鸣",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_changkongxiezou_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50028,
           "name": "望月之芳",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_changkongxiezou_earring_3_3.webp"
         },
         {
           "type": 33,
           "id": 50045,
           "name": "云霞涌",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_ring_3_2.webp"
         },
         {
           "type": 33,
           "id": 50050,
           "name": "深庭箴言",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_12.webp"
         },
         {
           "type": 33,
           "id": 50051,
           "name": "洪流之怒",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_14.webp"
         },
         {
           "type": 33,
           "id": 50110,
           "name": "树海之荫",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 15,
+          "set_name": "愈伤的慈悲",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_yushangdecibei_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50053,
           "name": "心之回响",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_changkongxiezou_bottoms_4_1.webp"
         },
         {
           "type": 33,
           "id": 50055,
           "name": "赤焰融星",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 120,
+          "icon": "tex_icon_equipment_item_changkongxiezou_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50056,
           "name": "翠华响",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 120,
+          "icon": "tex_icon_equipment_item_changkongxiezou_earring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50115,
           "name": "涟漪不息",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 15,
+          "set_name": "愈伤的慈悲",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_yushangdecibei_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50116,
           "name": "青藤礼赞",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 15,
+          "set_name": "愈伤的慈悲",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_yushangdecibei_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50117,
           "name": "圣辉恩祝",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 15,
+          "set_name": "愈伤的慈悲",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_yushangdecibei_ring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50143,
           "name": "潮汐圣典",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_14.webp"
         },
         {
           "type": 33,
           "id": 50142,
           "name": "辉光裂痕",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_13.webp"
         }
       ]
     },
@@ -17180,13 +17686,15 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 10,
           "id": 703,
           "name": "风元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle05.webp"
         },
         {
           "material_group": 10113,
@@ -17195,19 +17703,22 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         },
@@ -17218,25 +17729,29 @@
               "type": 3,
               "id": 353002,
               "name": "镜铁锭",
-              "count": 20
+              "count": 20,
+              "icon": "tex_icon_item_metal02.webp"
             },
             {
               "type": 3,
               "id": 353005,
               "name": "空铁锭",
-              "count": 10
+              "count": 10,
+              "icon": "tex_icon_item_metal_kongtieding.webp"
             }
           ]
         }
       ],
       "name": "长风之护",
+      "icon": "tex_icon_item_dungeon_accessory_07.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660012,
@@ -17245,97 +17760,193 @@
           "type": 33,
           "id": 50032,
           "name": "出征者的决意",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_angyangxunli_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50039,
           "name": "夜幕终曲",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_cuifeng_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50040,
           "name": "断空印记",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_cuifeng_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50035,
           "name": "断河劲",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_angyangxunli_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50050,
           "name": "深庭箴言",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_12.webp"
         },
         {
           "type": 33,
           "id": 50051,
           "name": "洪流之怒",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_14.webp"
         },
         {
           "type": 33,
           "id": 50076,
           "name": "扬戈之意",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_angyangxunli_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50093,
           "name": "青霄奏鸣",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 14,
+          "set_name": "隙间锐影",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_xijianruiying_bottoms_4_1.webp"
         },
         {
           "type": 33,
           "id": 50094,
           "name": "深葬之渊",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 14,
+          "set_name": "隙间锐影",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xijianruiying_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50095,
           "name": "幽月印",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 14,
+          "set_name": "隙间锐影",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xijianruiying_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50096,
           "name": "日灼荒路",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 14,
+          "set_name": "隙间锐影",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xijianruiying_earring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50081,
           "name": "山骨",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_angyangxunli_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50082,
           "name": "宵时见月",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_angyangxunli_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50083,
           "name": "震霆击日",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_angyangxunli_ring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50137,
           "name": "云啸风吟",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_8.webp"
         },
         {
           "type": 33,
           "id": 50142,
           "name": "辉光裂痕",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_13.webp"
         }
       ]
     },
@@ -17357,19 +17968,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 313002,
           "name": "精鞣皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather02.webp"
         },
         {
           "type": 10,
           "id": 700,
           "name": "地元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle02.webp"
         },
         {
           "material_group": 10113,
@@ -17378,31 +17992,36 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         }
       ],
       "name": "厚岩之盾",
+      "icon": "tex_icon_item_dungeon_accessory_01.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660020,
@@ -17411,91 +18030,181 @@
           "type": 33,
           "id": 50026,
           "name": "流光之音",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_changkongxiezou_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50043,
           "name": "决战之心",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50044,
           "name": "朝雾蒸",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_earring_3_2.webp"
         },
         {
           "type": 33,
           "id": 50029,
           "name": "青流华",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_changkongxiezou_ring_3_3.webp"
         },
         {
           "type": 33,
           "id": 50036,
           "name": "承启黎明",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_1.webp"
         },
         {
           "type": 33,
           "id": 50037,
           "name": "燃铁之响",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_3.webp"
         },
         {
           "type": 33,
           "id": 50052,
           "name": "星云同声",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_changkongxiezou_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50111,
           "name": "朝露之嬉",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 15,
+          "set_name": "愈伤的慈悲",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_yushangdecibei_bottoms_4_1.webp"
         },
         {
           "type": 33,
           "id": 50112,
           "name": "涌泉之礼",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 15,
+          "set_name": "愈伤的慈悲",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_yushangdecibei_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50113,
           "name": "树海同契",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 15,
+          "set_name": "愈伤的慈悲",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_yushangdecibei_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50114,
           "name": "圣辉回响",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 15,
+          "set_name": "愈伤的慈悲",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_yushangdecibei_earring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50058,
           "name": "火华之绽",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 120,
+          "icon": "tex_icon_equipment_item_changkongxiezou_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50059,
           "name": "琉璃卷云",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 120,
+          "icon": "tex_icon_equipment_item_changkongxiezou_ring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50144,
           "name": "无瑕重刃",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_21.webp"
         },
         {
           "type": 33,
           "id": 50135,
           "name": "迅霆断岳",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_6.webp"
         }
       ]
     },
@@ -17517,19 +18226,22 @@
           "type": 3,
           "id": 313013,
           "name": "月麻布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile03.webp"
         },
         {
           "type": 3,
           "id": 353016,
           "name": "青铜锭",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_metal07.webp"
         },
         {
           "type": 10,
           "id": 706,
           "name": "木元素微粒",
-          "count": 50
+          "count": 50,
+          "icon": "tex_icon_currency_particle08.webp"
         },
         {
           "material_group": 10013,
@@ -17538,25 +18250,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 4
+              "count": 4,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "常青之庇",
+      "icon": "tex_icon_item_dungeon_accessory_06.webp",
       "difficulty": 2,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660006,
@@ -17565,67 +18281,133 @@
           "type": 33,
           "id": 50017,
           "name": "历战勇士之铠",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit5_4.webp"
         },
         {
           "type": 33,
           "id": 50018,
           "name": "历战勇士之裳",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit5_5.webp"
         },
         {
           "type": 33,
           "id": 50019,
           "name": "历战勇士耳饰",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit5_6.webp"
         },
         {
           "type": 33,
           "id": 50020,
           "name": "历战勇士之戒",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit5_7.webp"
         },
         {
           "type": 33,
           "id": 50016,
           "name": "历战勇士之剑",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_suit5_1.webp"
         },
         {
           "type": 33,
           "id": 50038,
           "name": "破晓序曲",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_cuifeng_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50033,
           "name": "出征者的战歌",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_angyangxunli_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50034,
           "name": "截岳力",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_angyangxunli_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50041,
           "name": "鸣霆余烬",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_cuifeng_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50036,
           "name": "承启黎明",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_1.webp"
         },
         {
           "type": 33,
           "id": 50037,
           "name": "燃铁之响",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_3.webp"
         }
       ]
     },
@@ -17647,19 +18429,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 353002,
           "name": "镜铁锭",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_metal02.webp"
         },
         {
           "type": 10,
           "id": 706,
           "name": "木元素微粒",
-          "count": 200
+          "count": 200,
+          "icon": "tex_icon_currency_particle08.webp"
         },
         {
           "material_group": 10063,
@@ -17668,25 +18453,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 16
+              "count": 16,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "常青之庇",
+      "icon": "tex_icon_item_dungeon_accessory_06.webp",
       "difficulty": 3,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660007,
@@ -17695,37 +18484,73 @@
           "type": 33,
           "id": 50038,
           "name": "破晓序曲",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_cuifeng_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50033,
           "name": "出征者的战歌",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_angyangxunli_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50034,
           "name": "截岳力",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_angyangxunli_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50041,
           "name": "鸣霆余烬",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_cuifeng_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50036,
           "name": "承启黎明",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_1.webp"
         },
         {
           "type": 33,
           "id": 50037,
           "name": "燃铁之响",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_3.webp"
         }
       ]
     },
@@ -17747,13 +18572,15 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 10,
           "id": 706,
           "name": "木元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle08.webp"
         },
         {
           "material_group": 10113,
@@ -17762,19 +18589,22 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         },
@@ -17785,25 +18615,29 @@
               "type": 3,
               "id": 353002,
               "name": "镜铁锭",
-              "count": 20
+              "count": 20,
+              "icon": "tex_icon_item_metal02.webp"
             },
             {
               "type": 3,
               "id": 353005,
               "name": "空铁锭",
-              "count": 10
+              "count": 10,
+              "icon": "tex_icon_item_metal_kongtieding.webp"
             }
           ]
         }
       ],
       "name": "常青之庇",
+      "icon": "tex_icon_item_dungeon_accessory_06.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660008,
@@ -17812,97 +18646,193 @@
           "type": 33,
           "id": 50038,
           "name": "破晓序曲",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_cuifeng_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50033,
           "name": "出征者的战歌",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_angyangxunli_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50034,
           "name": "截岳力",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_angyangxunli_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50041,
           "name": "鸣霆余烬",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_cuifeng_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50036,
           "name": "承启黎明",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_1.webp"
         },
         {
           "type": 33,
           "id": 50037,
           "name": "燃铁之响",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_3.webp"
         },
         {
           "type": 33,
           "id": 50084,
           "name": "破阻长歌",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_cuifeng_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50069,
           "name": "勇者的篇章",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 9,
+          "set_name": "藏锋破势",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_cangfengposhi_bottoms_4_1.webp"
         },
         {
           "type": 33,
           "id": 50070,
           "name": "曙光坠临",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 9,
+          "set_name": "藏锋破势",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cangfengposhi_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50071,
           "name": "彼岸之影",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 9,
+          "set_name": "藏锋破势",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cangfengposhi_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50072,
           "name": "耀阳的征途",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 9,
+          "set_name": "藏锋破势",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cangfengposhi_earring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50089,
           "name": "乘风长行",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cuifeng_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50090,
           "name": "惊霆的判罚",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cuifeng_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50091,
           "name": "冥夜摧心",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_cuifeng_ring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50141,
           "name": "古木之谕",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_12.webp"
         },
         {
           "type": 33,
           "id": 50147,
           "name": "凌空",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_22.webp"
         }
       ]
     },
@@ -17924,19 +18854,22 @@
           "type": 3,
           "id": 313013,
           "name": "月麻布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile03.webp"
         },
         {
           "type": 3,
           "id": 313001,
           "name": "粗糙皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather01.webp"
         },
         {
           "type": 10,
           "id": 701,
           "name": "水元素微粒",
-          "count": 50
+          "count": 50,
+          "icon": "tex_icon_currency_particle03.webp"
         },
         {
           "material_group": 10013,
@@ -17945,25 +18878,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 4
+              "count": 4,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "湍流之守",
+      "icon": "tex_icon_item_dungeon_accessory_03.webp",
       "difficulty": 2,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660027,
@@ -17972,67 +18909,133 @@
           "type": 33,
           "id": 50022,
           "name": "卓行先锋之披",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit6_4.webp"
         },
         {
           "type": 33,
           "id": 50023,
           "name": "卓行先锋之裳",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit6_5.webp"
         },
         {
           "type": 33,
           "id": 50024,
           "name": "卓行先锋耳饰",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit6_6.webp"
         },
         {
           "type": 33,
           "id": 50025,
           "name": "卓行先锋之戒",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit6_7.webp"
         },
         {
           "type": 33,
           "id": 50021,
           "name": "卓行先锋之匕",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_suit5_8.webp"
         },
         {
           "type": 33,
           "id": 50026,
           "name": "流光之音",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_changkongxiezou_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50047,
           "name": "未尽的荒路",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_bottoms_3_2.webp"
         },
         {
           "type": 33,
           "id": 50048,
           "name": "激流",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50029,
           "name": "青流华",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_changkongxiezou_ring_3_3.webp"
         },
         {
           "type": 33,
           "id": 50030,
           "name": "裂空之击",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_7.webp"
         },
         {
           "type": 33,
           "id": 50031,
           "name": "逐风惊岚",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_8.webp"
         }
       ]
     },
@@ -18054,19 +19057,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 313002,
           "name": "精鞣皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather02.webp"
         },
         {
           "type": 10,
           "id": 701,
           "name": "水元素微粒",
-          "count": 200
+          "count": 200,
+          "icon": "tex_icon_currency_particle03.webp"
         },
         {
           "material_group": 10063,
@@ -18075,25 +19081,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 16
+              "count": 16,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "湍流之守",
+      "icon": "tex_icon_item_dungeon_accessory_03.webp",
       "difficulty": 3,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660028,
@@ -18102,37 +19112,73 @@
           "type": 33,
           "id": 50026,
           "name": "流光之音",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_changkongxiezou_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50047,
           "name": "未尽的荒路",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_bottoms_3_2.webp"
         },
         {
           "type": 33,
           "id": 50048,
           "name": "激流",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50029,
           "name": "青流华",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_changkongxiezou_ring_3_3.webp"
         },
         {
           "type": 33,
           "id": 50030,
           "name": "裂空之击",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_7.webp"
         },
         {
           "type": 33,
           "id": 50031,
           "name": "逐风惊岚",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_8.webp"
         }
       ]
     },
@@ -18154,13 +19200,15 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 10,
           "id": 701,
           "name": "水元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle03.webp"
         },
         {
           "material_group": 10113,
@@ -18169,19 +19217,22 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         },
@@ -18192,25 +19243,29 @@
               "type": 3,
               "id": 353002,
               "name": "镜铁锭",
-              "count": 20
+              "count": 20,
+              "icon": "tex_icon_item_metal02.webp"
             },
             {
               "type": 3,
               "id": 353005,
               "name": "空铁锭",
-              "count": 10
+              "count": 10,
+              "icon": "tex_icon_item_metal_kongtieding.webp"
             }
           ]
         }
       ],
       "name": "湍流之守",
+      "icon": "tex_icon_item_dungeon_accessory_03.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660029,
@@ -18219,91 +19274,181 @@
           "type": 33,
           "id": 50026,
           "name": "流光之音",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_changkongxiezou_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50047,
           "name": "未尽的荒路",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_bottoms_3_2.webp"
         },
         {
           "type": 33,
           "id": 50048,
           "name": "激流",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50029,
           "name": "青流华",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_changkongxiezou_ring_3_3.webp"
         },
         {
           "type": 33,
           "id": 50030,
           "name": "裂空之击",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_7.webp"
         },
         {
           "type": 33,
           "id": 50031,
           "name": "逐风惊岚",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_8.webp"
         },
         {
           "type": 33,
           "id": 50060,
           "name": "巡星之风",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 8,
+          "set_name": "星月齐音",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_xingyueqiyin_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50119,
           "name": "星息之光",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 16,
+          "set_name": "复奏之章",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_fuzouzhizhang_bottoms_4_1.webp"
         },
         {
           "type": 33,
           "id": 50120,
           "name": "翠之息",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 16,
+          "set_name": "复奏之章",
+          "weight_bps": 120,
+          "icon": "tex_icon_equipment_item_fuzouzhizhang_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50121,
           "name": "日月轮转",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 16,
+          "set_name": "复奏之章",
+          "weight_bps": 120,
+          "icon": "tex_icon_equipment_item_fuzouzhizhang_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50065,
           "name": "雷羽疾歌",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 8,
+          "set_name": "星月齐音",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xingyueqiyin_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50066,
           "name": "冰河骤断",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 8,
+          "set_name": "星月齐音",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xingyueqiyin_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50067,
           "name": "绿野风吟",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 8,
+          "set_name": "星月齐音",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xingyueqiyin_ring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50132,
           "name": "旷野烈阳",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_3.webp"
         },
         {
           "type": 33,
           "id": 50133,
           "name": "峰折川断",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_4.webp"
         }
       ]
     },
@@ -18325,19 +19470,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 313002,
           "name": "精鞣皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather02.webp"
         },
         {
           "type": 10,
           "id": 704,
           "name": "冰元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle06.webp"
         },
         {
           "material_group": 10113,
@@ -18346,31 +19494,36 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         }
       ],
       "name": "严寒之屏",
+      "icon": "tex_icon_item_dungeon_accessory_04.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660033,
@@ -18379,91 +19532,181 @@
           "type": 33,
           "id": 50046,
           "name": "未竟的征途",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50027,
           "name": "流光和鸣",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_changkongxiezou_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50028,
           "name": "望月之芳",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 7,
+          "set_name": "长空协奏",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_changkongxiezou_earring_3_3.webp"
         },
         {
           "type": 33,
           "id": 50049,
           "name": "汹潮",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50036,
           "name": "承启黎明",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_1.webp"
         },
         {
           "type": 33,
           "id": 50037,
           "name": "燃铁之响",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_3.webp"
         },
         {
           "type": 33,
           "id": 50118,
           "name": "星息流转",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 16,
+          "set_name": "复奏之章",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_fuzouzhizhang_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50061,
           "name": "齐律之履",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 8,
+          "set_name": "星月齐音",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_xingyueqiyin_bottoms_4_1.webp"
         },
         {
           "type": 33,
           "id": 50062,
           "name": "逐霆猎响",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 8,
+          "set_name": "星月齐音",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xingyueqiyin_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50063,
           "name": "寒月坠枝",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 8,
+          "set_name": "星月齐音",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xingyueqiyin_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50064,
           "name": "静聆森音",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 8,
+          "set_name": "星月齐音",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xingyueqiyin_earring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50122,
           "name": "青之生",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 16,
+          "set_name": "复奏之章",
+          "weight_bps": 120,
+          "icon": "tex_icon_equipment_item_fuzouzhizhang_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50123,
           "name": "星河回澜",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 16,
+          "set_name": "复奏之章",
+          "weight_bps": 120,
+          "icon": "tex_icon_equipment_item_fuzouzhizhang_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50139,
           "name": "霜雪万年",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_10.webp"
         },
         {
           "type": 33,
           "id": 50138,
           "name": "不熄的炎光",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_9.webp"
         }
       ]
     },
@@ -18485,13 +19728,15 @@
           "type": 3,
           "id": 313002,
           "name": "精鞣皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather02.webp"
         },
         {
           "type": 10,
           "id": 706,
           "name": "木元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle08.webp"
         },
         {
           "material_group": 10113,
@@ -18500,19 +19745,22 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         },
@@ -18523,25 +19771,29 @@
               "type": 3,
               "id": 353002,
               "name": "镜铁锭",
-              "count": 20
+              "count": 20,
+              "icon": "tex_icon_item_metal02.webp"
             },
             {
               "type": 3,
               "id": 353005,
               "name": "空铁锭",
-              "count": 10
+              "count": 10,
+              "icon": "tex_icon_item_metal_kongtieding.webp"
             }
           ]
         }
       ],
       "name": "日月之捍",
+      "icon": "tex_icon_item_dungeon_accessory_08.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660016,
@@ -18550,97 +19802,193 @@
           "type": 33,
           "id": 50038,
           "name": "破晓序曲",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_cuifeng_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50033,
           "name": "出征者的战歌",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_angyangxunli_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50034,
           "name": "截岳力",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_angyangxunli_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50041,
           "name": "鸣霆余烬",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 13,
+          "set_name": "摧锋",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_cuifeng_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50030,
           "name": "裂空之击",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_7.webp"
         },
         {
           "type": 33,
           "id": 50031,
           "name": "逐风惊岚",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_8.webp"
         },
         {
           "type": 33,
           "id": 50092,
           "name": "青霄决意",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 14,
+          "set_name": "隙间锐影",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_xijianruiying_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50077,
           "name": "凯行之声",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_angyangxunli_bottoms_4_1.webp"
         },
         {
           "type": 33,
           "id": 50078,
           "name": "石心",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_angyangxunli_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50079,
           "name": "宵时见花",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_angyangxunli_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50080,
           "name": "雷唳九霄",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 10,
+          "set_name": "昂扬巡礼",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_angyangxunli_earring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50097,
           "name": "沉溺之崖",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 14,
+          "set_name": "隙间锐影",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xijianruiying_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50098,
           "name": "寒日照",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 14,
+          "set_name": "隙间锐影",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xijianruiying_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50099,
           "name": "赤痕余烬",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 14,
+          "set_name": "隙间锐影",
+          "weight_bps": 80,
+          "icon": "tex_icon_equipment_item_xijianruiying_ring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50143,
           "name": "潮汐圣典",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_14.webp"
         },
         {
           "type": 33,
           "id": 50140,
           "name": "无光低语",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_11.webp"
         }
       ]
     },
@@ -18662,19 +20010,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 313002,
           "name": "精鞣皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather02.webp"
         },
         {
           "type": 10,
           "id": 702,
           "name": "火元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle04.webp"
         },
         {
           "material_group": 10113,
@@ -18683,31 +20034,36 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         }
       ],
       "name": "急炽之御",
+      "icon": "tex_icon_item_dungeon_accessory_09.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660037,
@@ -18716,109 +20072,217 @@
           "type": 33,
           "id": 50042,
           "name": "先驱之旗",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50047,
           "name": "未尽的荒路",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_bottoms_3_2.webp"
         },
         {
           "type": 33,
           "id": 50048,
           "name": "激流",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_earring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50045,
           "name": "云霞涌",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_ring_3_2.webp"
         },
         {
           "type": 33,
           "id": 50050,
           "name": "深庭箴言",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_12.webp"
         },
         {
           "type": 33,
           "id": 50051,
           "name": "洪流之怒",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_14.webp"
         },
         {
           "type": 33,
           "id": 50100,
           "name": "归律之诗",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50125,
           "name": "战意征痕",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_bottoms_4_2.webp"
         },
         {
           "type": 33,
           "id": 50126,
           "name": "惊涛拍壁",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50127,
           "name": "负岳之印",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50054,
           "name": "裂隙",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_changkongxiezou_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50145,
           "name": "锐利之心",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_earring_4_5.webp"
         },
         {
           "type": 33,
           "id": 50106,
           "name": "碎雪之晶",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50107,
           "name": "炽天穹",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50108,
           "name": "光之祷告",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_ring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50109,
           "name": "林间祈语",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_ring_4_4.webp"
         },
         {
           "type": 33,
           "id": 50131,
           "name": "暗华缭乱",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_2.webp"
         },
         {
           "type": 33,
           "id": 50130,
           "name": "破晓之光",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_1.webp"
         }
       ]
     },
@@ -18840,19 +20304,22 @@
           "type": 3,
           "id": 313013,
           "name": "月麻布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile03.webp"
         },
         {
           "type": 3,
           "id": 313001,
           "name": "粗糙皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather01.webp"
         },
         {
           "type": 10,
           "id": 700,
           "name": "地元素微粒",
-          "count": 50
+          "count": 50,
+          "icon": "tex_icon_currency_particle02.webp"
         },
         {
           "material_group": 10013,
@@ -18861,25 +20328,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 4
+              "count": 4,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "丘薮之陲",
+      "icon": "tex_icon_item_dungeon_accessory_10.webp",
       "difficulty": 2,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660039,
@@ -18888,67 +20359,133 @@
           "type": 33,
           "id": 50022,
           "name": "卓行先锋之披",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit6_4.webp"
         },
         {
           "type": 33,
           "id": 50023,
           "name": "卓行先锋之裳",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_suit6_5.webp"
         },
         {
           "type": 33,
           "id": 50024,
           "name": "卓行先锋耳饰",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit6_6.webp"
         },
         {
           "type": 33,
           "id": 50025,
           "name": "卓行先锋之戒",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_suit6_7.webp"
         },
         {
           "type": 33,
           "id": 50021,
           "name": "卓行先锋之匕",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 2,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_suit5_8.webp"
         },
         {
           "type": 33,
           "id": 50046,
           "name": "未竟的征途",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50043,
           "name": "决战之心",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 1250,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50044,
           "name": "朝雾蒸",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_earring_3_2.webp"
         },
         {
           "type": 33,
           "id": 50049,
           "name": "汹潮",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 750,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50050,
           "name": "深庭箴言",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_12.webp"
         },
         {
           "type": 33,
           "id": 50051,
           "name": "洪流之怒",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 500,
+          "icon": "tex_icon_equipment_item_weapon_3_14.webp"
         }
       ]
     },
@@ -18970,19 +20507,22 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 3,
           "id": 313002,
           "name": "精鞣皮革",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_leather02.webp"
         },
         {
           "type": 10,
           "id": 700,
           "name": "地元素微粒",
-          "count": 200
+          "count": 200,
+          "icon": "tex_icon_currency_particle02.webp"
         },
         {
           "material_group": 10063,
@@ -18991,25 +20531,29 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 16
+              "count": 16,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 8
+              "count": 8,
+              "icon": "tex_icon_item_metal16.webp"
             }
           ]
         }
       ],
       "name": "丘薮之陲",
+      "icon": "tex_icon_item_dungeon_accessory_10.webp",
       "difficulty": 3,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660040,
@@ -19018,37 +20562,73 @@
           "type": 33,
           "id": 50046,
           "name": "未竟的征途",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50043,
           "name": "决战之心",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 2500,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50044,
           "name": "朝雾蒸",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_earring_3_2.webp"
         },
         {
           "type": 33,
           "id": 50049,
           "name": "汹潮",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 1500,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50050,
           "name": "深庭箴言",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_12.webp"
         },
         {
           "type": 33,
           "id": 50051,
           "name": "洪流之怒",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 1000,
+          "icon": "tex_icon_equipment_item_weapon_3_14.webp"
         }
       ]
     },
@@ -19070,13 +20650,15 @@
           "type": 3,
           "id": 313011,
           "name": "云棉布",
-          "count": 5
+          "count": 5,
+          "icon": "tex_icon_item_textile01.webp"
         },
         {
           "type": 10,
           "id": 700,
           "name": "地元素微粒",
-          "count": 400
+          "count": 400,
+          "icon": "tex_icon_currency_particle02.webp"
         },
         {
           "material_group": 10113,
@@ -19085,19 +20667,22 @@
               "type": 3,
               "id": 353007,
               "name": "黄玉",
-              "count": 24
+              "count": 24,
+              "icon": "tex_icon_item_metal09.webp"
             },
             {
               "type": 3,
               "id": 353012,
               "name": "蓝晶",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_metal16.webp"
             },
             {
               "type": 3,
               "id": 303018,
               "name": "白银",
-              "count": 12
+              "count": 12,
+              "icon": "tex_icon_item_ore06.webp"
             }
           ]
         },
@@ -19108,25 +20693,29 @@
               "type": 3,
               "id": 353002,
               "name": "镜铁锭",
-              "count": 20
+              "count": 20,
+              "icon": "tex_icon_item_metal02.webp"
             },
             {
               "type": 3,
               "id": 353005,
               "name": "空铁锭",
-              "count": 10
+              "count": 10,
+              "icon": "tex_icon_item_metal_kongtieding.webp"
             }
           ]
         }
       ],
       "name": "丘薮之陲",
+      "icon": "tex_icon_item_dungeon_accessory_10.webp",
       "difficulty": 4,
       "targeting_cost": [
         {
           "type": 3,
           "id": 605111,
           "name": "织造图谱",
-          "count": 1
+          "count": 1,
+          "icon": "tex_icon_item_accessory_material_01.webp"
         }
       ],
       "drop_id": 660041,
@@ -19135,109 +20724,217 @@
           "type": 33,
           "id": 50046,
           "name": "未竟的征途",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_armor_3_1.webp"
         },
         {
           "type": 33,
           "id": 50043,
           "name": "决战之心",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 2100,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_bottoms_3_1.webp"
         },
         {
           "type": 33,
           "id": 50044,
           "name": "朝雾蒸",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 3,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_earring_3_2.webp"
         },
         {
           "type": 33,
           "id": 50049,
           "name": "汹潮",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 3,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 1260,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_ring_3_1.webp"
         },
         {
           "type": 33,
           "id": 50050,
           "name": "深庭箴言",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_12.webp"
         },
         {
           "type": 33,
           "id": 50051,
           "name": "洪流之怒",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 3,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 840,
+          "icon": "tex_icon_equipment_item_weapon_3_14.webp"
         },
         {
           "type": 33,
           "id": 50124,
           "name": "战风盈身",
-          "count": 1
+          "count": 1,
+          "slot": 2,
+          "rarity": 4,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_armor_4_1.webp"
         },
         {
           "type": 33,
           "id": 50101,
           "name": "归律之音",
-          "count": 1
+          "count": 1,
+          "slot": 3,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 400,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_bottoms_4_1.webp"
         },
         {
           "type": 33,
           "id": 50102,
           "name": "陨霜之花",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_earring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50103,
           "name": "灼长空",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_earring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50104,
           "name": "光之颂歌",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_earring_4_3.webp"
         },
         {
           "type": 33,
           "id": 50105,
           "name": "森与风的盟约",
-          "count": 1
+          "count": 1,
+          "slot": 4,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_earring_4_4.webp"
         },
         {
           "type": 33,
           "id": 50128,
           "name": "巨浪击天",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50129,
           "name": "磐途遗痕",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 11,
+          "set_name": "行旅磨锋",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xinglvmofeng_ring_4_2.webp"
         },
         {
           "type": 33,
           "id": 50057,
           "name": "碎星",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_changkongxiezou_ring_4_1.webp"
         },
         {
           "type": 33,
           "id": 50146,
           "name": "英勇守望",
-          "count": 1
+          "count": 1,
+          "slot": 5,
+          "rarity": 4,
+          "set_id": 12,
+          "set_name": "陷阵勇志",
+          "weight_bps": 60,
+          "icon": "tex_icon_equipment_item_xianzhenzhiyong_ring_4_5.webp"
         },
         {
           "type": 33,
           "id": 50141,
           "name": "古木之谕",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_12.webp"
         },
         {
           "type": 33,
           "id": 50134,
           "name": "潮鸣之声",
-          "count": 1
+          "count": 1,
+          "slot": 1,
+          "rarity": 4,
+          "set_id": 0,
+          "set_name": "",
+          "weight_bps": 160,
+          "icon": "tex_icon_equipment_item_weapon_4_5.webp"
         }
       ]
     }

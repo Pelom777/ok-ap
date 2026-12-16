@@ -585,7 +585,6 @@ msgstr "路線佇列"
 msgid "循环运行"
 msgstr "循環執行"
 
-
 msgid "全部路线完成后，从第一条重新开始。"
 msgstr "所有路線完成後，從第一條重新開始。"
 
@@ -1239,8 +1238,12 @@ msgid "中断时的任务:"
 msgstr "中斷時的任務:"
 
 #: src/tasks/daily/daily_summary.py
-msgid "清单任务总数: {total} | 成功: {success} | 失败: {failed} | 已中止: {aborted} | 跳过: {skipped} | 未处理: {pending}"
-msgstr "清單任務總數: {total} | 成功: {success} | 失敗: {failed} | 已中止: {aborted} | 略過: {skipped} | 未處理: {pending}"
+msgid ""
+"清单任务总数: {total} | 成功: {success} | 失败: {failed} | 已中止: {aborted} | 跳过: "
+"{skipped} | 未处理: {pending}"
+msgstr ""
+"清單任務總數: {total} | 成功: {success} | 失敗: {failed} | 已中止: {aborted} | 略過: "
+"{skipped} | 未處理: {pending}"
 
 #: src/tasks/daily/daily_summary.py
 msgid "已中止任务:"
@@ -1255,8 +1258,12 @@ msgid "按键映射"
 msgstr "按鍵對應"
 
 #: src/gui/key_mapping_settings.py
-msgid "添加映射后，依次按下程序默认键和游戏中的实际键。例如将 F 改为 G，就先按 F，再按 G。点击已有按键可重新录入，修改自动保存。请避开启动和停止等全局快捷键。"
-msgstr "新增對應後，依序按下程式預設鍵和遊戲中的實際按鍵。例如要將 F 改為 G，就先按 F，再按 G。點選已有的按鍵可重新設定，變更會自動儲存。請避開啟動和停止等全域快速鍵。"
+msgid ""
+"添加映射后，依次按下程序默认键和游戏中的实际键。例如将 F 改为 G，就先按 F，再按 "
+"G。点击已有按键可重新录入，修改自动保存。请避开启动和停止等全局快捷键。"
+msgstr ""
+"新增對應後，依序按下程式預設鍵和遊戲中的實際按鍵。例如要將 F 改為 G，就先按 F，再按 "
+"G。點選已有的按鍵可重新設定，變更會自動儲存。請避開啟動和停止等全域快速鍵。"
 
 #: src/gui/key_mapping_settings.py
 msgid "程序按键"
@@ -1741,16 +1748,11 @@ msgstr "偵測到黃光招式提示時自動按下彈反鍵。"
 msgid "官方云游戏"
 msgstr "官方雲端遊戲"
 
-
-
-
 msgid "生产数量"
 msgstr "生產數量"
 
 msgid "灵角摆饰"
 msgstr "靈角擺飾"
-
-
 
 msgid "建筑忙碌"
 msgstr "建築忙碌"
@@ -1836,12 +1838,8 @@ msgstr "工作台"
 msgid "工作室"
 msgstr "工作室"
 
-
-
 msgid "待生产"
 msgstr "待生產"
-
-
 
 msgid "未找到建筑"
 msgstr "找不到建築"
@@ -1851,11 +1849,6 @@ msgstr "無法讀取建築佇列"
 
 msgid "未找到配方"
 msgstr "找不到配方"
-
-
-
-
-
 
 msgid "熔炉"
 msgstr "熔爐"
@@ -3038,3 +3031,711 @@ msgstr "由遊戲按優先順序選料，成品不限星級，各星級合計入
 
 msgid "优先使用同星食材，必要时精确混星。仅在预览星级符合要求且无升星概率时开工。"
 msgstr "優先使用同星食材，必要時可混搭不同星級。僅在預覽星級符合要求且無升星機率時開工。"
+
+msgid "锻造铺"
+msgstr "鍛造鋪"
+
+msgid "装备制作"
+msgstr "裝備製作"
+
+msgid "在家园锻造铺制作指定套装与数量的装备，自动收取并记录产物。"
+msgstr "在家園鍛造鋪製作指定套裝與數量的裝備，自動收取並記錄產物。"
+
+msgid "目标套装"
+msgstr "目標套裝"
+
+msgid "选择要制作的装备套装与难度，仅使用常规原料，不消耗织造图谱。"
+msgstr "選擇要製作的裝備套裝與難度，僅使用常規原料，不消耗織造圖譜。"
+
+msgid "本次计划新制作的装备件数；超过空闲槽位时自动分批排产并收取。"
+msgstr "本次計畫新製作的裝備件數；超過空閒槽位時自動分批排產並收取。"
+
+msgid "请选择有效的目标套装。"
+msgstr "請選擇有效的目標套裝。"
+
+msgid "制作数量无效，请输入 {min_qty} 至 {max_qty} 之间的整数。"
+msgstr "製作數量無效，請輸入 {min_qty} 至 {max_qty} 之間的整數。"
+
+msgid "已收取"
+msgstr "已收取"
+
+msgid "总收取"
+msgstr "總收取"
+
+msgid "制作进度"
+msgstr "製作進度"
+
+msgid "产物记录"
+msgstr "產物記錄"
+
+msgid "原材料不足"
+msgstr "原材料不足"
+
+msgid "该套装或难度尚未解锁"
+msgstr "該套裝或難度尚未解鎖"
+
+msgid "队列被占用"
+msgstr "佇列被佔用"
+
+msgid "无法读取锻造铺界面"
+msgstr "無法讀取鍛造鋪介面"
+
+msgid "苍雷之卫"
+msgstr "蒼雷之衛"
+
+msgid "烈炎之佑"
+msgstr "烈炎之佑"
+
+msgid "长风之护"
+msgstr "長風之護"
+
+msgid "厚岩之盾"
+msgstr "厚岩之盾"
+
+msgid "常青之庇"
+msgstr "常青之庇"
+
+msgid "湍流之守"
+msgstr "湍流之守"
+
+msgid "严寒之屏"
+msgstr "嚴寒之屏"
+
+msgid "日月之捍"
+msgstr "日月之捍"
+
+msgid "急炽之御"
+msgstr "急熾之禦"
+
+msgid "丘薮之陲"
+msgstr "丘藪之陲"
+
+msgid "苍雷之卫 I"
+msgstr "蒼雷之衛 I"
+
+msgid "苍雷之卫 II"
+msgstr "蒼雷之衛 II"
+
+msgid "苍雷之卫 III"
+msgstr "蒼雷之衛 III"
+
+msgid "苍雷之卫 IV"
+msgstr "蒼雷之衛 IV"
+
+msgid "烈炎之佑 I"
+msgstr "烈炎之佑 I"
+
+msgid "烈炎之佑 II"
+msgstr "烈炎之佑 II"
+
+msgid "烈炎之佑 III"
+msgstr "烈炎之佑 III"
+
+msgid "烈炎之佑 IV"
+msgstr "烈炎之佑 IV"
+
+msgid "长风之护 IV"
+msgstr "長風之護 IV"
+
+msgid "厚岩之盾 IV"
+msgstr "厚岩之盾 IV"
+
+msgid "常青之庇 II"
+msgstr "常青之庇 II"
+
+msgid "常青之庇 III"
+msgstr "常青之庇 III"
+
+msgid "常青之庇 IV"
+msgstr "常青之庇 IV"
+
+msgid "湍流之守 II"
+msgstr "湍流之守 II"
+
+msgid "湍流之守 III"
+msgstr "湍流之守 III"
+
+msgid "湍流之守 IV"
+msgstr "湍流之守 IV"
+
+msgid "严寒之屏 IV"
+msgstr "嚴寒之屏 IV"
+
+msgid "日月之捍 IV"
+msgstr "日月之捍 IV"
+
+msgid "急炽之御 IV"
+msgstr "急熾之禦 IV"
+
+msgid "丘薮之陲 II"
+msgstr "丘藪之陲 II"
+
+msgid "丘薮之陲 III"
+msgstr "丘藪之陲 III"
+
+msgid "丘薮之陲 IV"
+msgstr "丘藪之陲 IV"
+
+msgid "历战勇士之铠"
+msgstr "歷戰勇士之鎧"
+
+msgid "历战勇士之裳"
+msgstr "歷戰勇士之裳"
+
+msgid "历战勇士耳饰"
+msgstr "歷戰勇士耳飾"
+
+msgid "历战勇士之戒"
+msgstr "歷戰勇士之戒"
+
+msgid "历战勇士之剑"
+msgstr "歷戰勇士之劍"
+
+msgid "出征者的决意"
+msgstr "出征者的決意"
+
+msgid "夜幕终曲"
+msgstr "夜幕終曲"
+
+msgid "断空印记"
+msgstr "斷空印記"
+
+msgid "断河劲"
+msgstr "斷河勁"
+
+msgid "裂空之击"
+msgstr "裂空之擊"
+
+msgid "逐风惊岚"
+msgstr "逐風驚嵐"
+
+msgid "勇者的锐意"
+msgstr "勇者的銳意"
+
+msgid "破风之锋"
+msgstr "破風之鋒"
+
+msgid "乘风巡空"
+msgstr "乘風巡空"
+
+msgid "冥夜碎魂"
+msgstr "冥夜碎魂"
+
+msgid "落雷的裁决"
+msgstr "落雷的裁決"
+
+msgid "晨星将升"
+msgstr "晨星將升"
+
+msgid "散月之华"
+msgstr "散月之華"
+
+msgid "灼热的长路"
+msgstr "灼熱的長路"
+
+msgid "雷殛"
+msgstr "雷殛"
+
+msgid "旷野烈阳"
+msgstr "曠野烈陽"
+
+msgid "卓行先锋之披"
+msgstr "卓行先鋒之披"
+
+msgid "卓行先锋之裳"
+msgstr "卓行先鋒之裳"
+
+msgid "卓行先锋耳饰"
+msgstr "卓行先鋒耳飾"
+
+msgid "卓行先锋之戒"
+msgstr "卓行先鋒之戒"
+
+msgid "卓行先锋之匕"
+msgstr "卓行先鋒之匕"
+
+msgid "先驱之旗"
+msgstr "先驅之旗"
+
+msgid "流光和鸣"
+msgstr "流光和鳴"
+
+msgid "望月之芳"
+msgstr "望月之芳"
+
+msgid "云霞涌"
+msgstr "雲霞湧"
+
+msgid "深庭箴言"
+msgstr "深庭箴言"
+
+msgid "洪流之怒"
+msgstr "洪流之怒"
+
+msgid "树海之荫"
+msgstr "樹海之蔭"
+
+msgid "心之回响"
+msgstr "心之迴響"
+
+msgid "赤焰融星"
+msgstr "赤焰融星"
+
+msgid "翠华响"
+msgstr "翠華響"
+
+msgid "涟漪不息"
+msgstr "漣漪不息"
+
+msgid "青藤礼赞"
+msgstr "青藤禮讚"
+
+msgid "圣辉恩祝"
+msgstr "聖輝恩祝"
+
+msgid "潮汐圣典"
+msgstr "潮汐聖典"
+
+msgid "辉光裂痕"
+msgstr "輝光裂痕"
+
+msgid "扬戈之意"
+msgstr "揚戈之意"
+
+msgid "青霄奏鸣"
+msgstr "青霄奏鳴"
+
+msgid "深葬之渊"
+msgstr "深葬之淵"
+
+msgid "幽月印"
+msgstr "幽月印"
+
+msgid "日灼荒路"
+msgstr "日灼荒路"
+
+msgid "山骨"
+msgstr "山骨"
+
+msgid "宵时见月"
+msgstr "宵時見月"
+
+msgid "震霆击日"
+msgstr "震霆擊日"
+
+msgid "云啸风吟"
+msgstr "雲嘯風吟"
+
+msgid "流光之音"
+msgstr "流光之音"
+
+msgid "决战之心"
+msgstr "決戰之心"
+
+msgid "朝雾蒸"
+msgstr "朝霧蒸"
+
+msgid "青流华"
+msgstr "青流華"
+
+msgid "承启黎明"
+msgstr "承啟黎明"
+
+msgid "燃铁之响"
+msgstr "燃鐵之響"
+
+msgid "星云同声"
+msgstr "星雲同聲"
+
+msgid "朝露之嬉"
+msgstr "朝露之嬉"
+
+msgid "涌泉之礼"
+msgstr "湧泉之禮"
+
+msgid "树海同契"
+msgstr "樹海同契"
+
+msgid "圣辉回响"
+msgstr "聖輝迴響"
+
+msgid "火华之绽"
+msgstr "火華之綻"
+
+msgid "琉璃卷云"
+msgstr "琉璃卷雲"
+
+msgid "无瑕重刃"
+msgstr "無瑕重刃"
+
+msgid "迅霆断岳"
+msgstr "迅霆斷岳"
+
+msgid "破晓序曲"
+msgstr "破曉序曲"
+
+msgid "出征者的战歌"
+msgstr "出征者的戰歌"
+
+msgid "截岳力"
+msgstr "截岳力"
+
+msgid "鸣霆余烬"
+msgstr "鳴霆餘燼"
+
+msgid "破阻长歌"
+msgstr "破阻長歌"
+
+msgid "勇者的篇章"
+msgstr "勇者的篇章"
+
+msgid "曙光坠临"
+msgstr "曙光墜臨"
+
+msgid "彼岸之影"
+msgstr "彼岸之影"
+
+msgid "耀阳的征途"
+msgstr "耀陽的征途"
+
+msgid "乘风长行"
+msgstr "乘風長行"
+
+msgid "惊霆的判罚"
+msgstr "驚霆的判罰"
+
+msgid "冥夜摧心"
+msgstr "冥夜摧心"
+
+msgid "古木之谕"
+msgstr "古木之諭"
+
+msgid "凌空"
+msgstr "凌空"
+
+msgid "未尽的荒路"
+msgstr "未盡的荒路"
+
+msgid "激流"
+msgstr "激流"
+
+msgid "巡星之风"
+msgstr "巡星之風"
+
+msgid "星息之光"
+msgstr "星息之光"
+
+msgid "翠之息"
+msgstr "翠之息"
+
+msgid "日月轮转"
+msgstr "日月輪轉"
+
+msgid "雷羽疾歌"
+msgstr "雷羽疾歌"
+
+msgid "冰河骤断"
+msgstr "冰河驟斷"
+
+msgid "绿野风吟"
+msgstr "綠野風吟"
+
+msgid "峰折川断"
+msgstr "峰折川斷"
+
+msgid "未竟的征途"
+msgstr "未竟的征途"
+
+msgid "汹潮"
+msgstr "洶潮"
+
+msgid "星息流转"
+msgstr "星息流轉"
+
+msgid "齐律之履"
+msgstr "齊律之履"
+
+msgid "逐霆猎响"
+msgstr "逐霆獵響"
+
+msgid "寒月坠枝"
+msgstr "寒月墜枝"
+
+msgid "静聆森音"
+msgstr "靜聆森音"
+
+msgid "青之生"
+msgstr "青之生"
+
+msgid "星河回澜"
+msgstr "星河迴瀾"
+
+msgid "霜雪万年"
+msgstr "霜雪萬年"
+
+msgid "不熄的炎光"
+msgstr "不熄的炎光"
+
+msgid "青霄决意"
+msgstr "青霄決意"
+
+msgid "凯行之声"
+msgstr "凱行之聲"
+
+msgid "石心"
+msgstr "石心"
+
+msgid "宵时见花"
+msgstr "宵時見花"
+
+msgid "雷唳九霄"
+msgstr "雷唳九霄"
+
+msgid "沉溺之崖"
+msgstr "沉溺之崖"
+
+msgid "寒日照"
+msgstr "寒日照"
+
+msgid "赤痕余烬"
+msgstr "赤痕餘燼"
+
+msgid "无光低语"
+msgstr "無光低語"
+
+msgid "归律之诗"
+msgstr "歸律之詩"
+
+msgid "战意征痕"
+msgstr "戰意徵痕"
+
+msgid "惊涛拍壁"
+msgstr "驚濤拍壁"
+
+msgid "负岳之印"
+msgstr "負岳之印"
+
+msgid "裂隙"
+msgstr "裂隙"
+
+msgid "锐利之心"
+msgstr "銳利之心"
+
+msgid "碎雪之晶"
+msgstr "碎雪之晶"
+
+msgid "炽天穹"
+msgstr "熾天穹"
+
+msgid "光之祷告"
+msgstr "光之禱告"
+
+msgid "林间祈语"
+msgstr "林間祈語"
+
+msgid "暗华缭乱"
+msgstr "暗華繚亂"
+
+msgid "破晓之光"
+msgstr "破曉之光"
+
+msgid "战风盈身"
+msgstr "戰風盈身"
+
+msgid "归律之音"
+msgstr "歸律之音"
+
+msgid "陨霜之花"
+msgstr "隕霜之花"
+
+msgid "灼长空"
+msgstr "灼長空"
+
+msgid "光之颂歌"
+msgstr "光之頌歌"
+
+msgid "森与风的盟约"
+msgstr "森與風的盟約"
+
+msgid "巨浪击天"
+msgstr "巨浪擊天"
+
+msgid "磐途遗痕"
+msgstr "磐途遺痕"
+
+msgid "碎星"
+msgstr "碎星"
+
+msgid "英勇守望"
+msgstr "英勇守望"
+
+msgid "潮鸣之声"
+msgstr "潮鳴之聲"
+
+msgid "目标装备"
+msgstr "目標裝備"
+
+msgid "目标数量"
+msgstr "目標數量"
+
+msgid "扫描背包装备页的目标部位，未达目标数量时在家园锻造铺自动排产并收取。"
+msgstr "掃描背包裝備頁的目標部位，未達目標數量時在家園鍛造鋪自動排產並收取。"
+
+msgid "按部位与套装或品质选择目标装备，自动按优先级选用常规原料配方，不消耗织造图谱。"
+msgstr "按部位與套裝或品質選擇目標裝備，自動按優先順序選用常規原料配方，不消耗織造圖譜。"
+
+msgid "背包中该目标装备需达到的总件数；已有数量达标即停，不足时按波次排产、收取并重数。"
+msgstr "背包中該目標裝備需達到的總件數；已有數量達標即停，不足時按波次排產、收取並重數。"
+
+msgid "请选择有效的目标装备。"
+msgstr "請選擇有效的目標裝備。"
+
+msgid "目标数量无效，请输入 {min_qty} 至 {max_qty} 之间的整数。"
+msgstr "目標數量無效，請輸入 {min_qty} 至 {max_qty} 之間的整數。"
+
+msgid "当前数量"
+msgstr "當前數量"
+
+msgid "本次已排产"
+msgstr "本次已排產"
+
+msgid "当前配方"
+msgstr "當前配方"
+
+msgid "武器"
+msgstr "武器"
+
+msgid "上装"
+msgstr "上裝"
+
+msgid "下装"
+msgstr "下裝"
+
+msgid "头饰"
+msgstr "頭飾"
+
+msgid "手饰"
+msgstr "手飾"
+
+msgid "蓝色装备"
+msgstr "藍色裝備"
+
+msgid "紫色武器"
+msgstr "紫色武器"
+
+msgid "金色武器"
+msgstr "金色武器"
+
+msgid "长空协奏"
+msgstr "長空協奏"
+
+msgid "星月齐音"
+msgstr "星月齊音"
+
+msgid "藏锋破势"
+msgstr "藏鋒破勢"
+
+msgid "昂扬巡礼"
+msgstr "昂揚巡禮"
+
+msgid "行旅磨锋"
+msgstr "行旅磨鋒"
+
+msgid "陷阵勇志"
+msgstr "陷陣勇志"
+
+msgid "摧锋"
+msgstr "摧鋒"
+
+msgid "隙间锐影"
+msgstr "隙間銳影"
+
+msgid "愈伤的慈悲"
+msgstr "癒傷的慈悲"
+
+msgid "复奏之章"
+msgstr "復奏之章"
+
+msgid "道具"
+msgstr "道具"
+
+msgid "装备"
+msgstr "裝備"
+
+msgid "全部部位"
+msgstr "全部部位"
+
+msgid "全部套装"
+msgstr "全部套裝"
+
+msgid "搜索装备、套装、全拼或首字母"
+msgstr "搜尋裝備、套裝、全拼或首字母"
+
+msgid "搜索装备或套装"
+msgstr "搜尋裝備或套裝"
+
+msgid "共 {count} 件装备"
+msgstr "共 {count} 件裝備"
+
+msgid "没有匹配的装备"
+msgstr "沒有匹配的裝備"
+
+msgid "制作时按目标部位自动盘点"
+msgstr "製作時按目標部位自動盤點"
+
+msgid "上次盘点"
+msgstr "上次盤點"
+
+msgid "上次盘点 {count}"
+msgstr "上次盤點 {count}"
+
+msgid "首选配方"
+msgstr "首選配方"
+
+msgid "编辑装备请求"
+msgstr "編輯裝備請求"
+
+msgid "已入包 {done} / {quantity}"
+msgstr "已入包 {done} / {quantity}"
+
+msgid "在开工盘点的起始件数基础上新增制作，新入包满设定件数即停，不消耗织造图谱。"
+msgstr "在開工盤點的起始件數基礎上新增製作，新入包滿設定件數即停，不消耗織造圖譜。"
+
+msgid "配方"
+msgstr "配方"
+
+msgid "掉率"
+msgstr "掉率"
+
+msgid "微粒消耗"
+msgstr "微粒消耗"
+
+msgid "装备锻造"
+msgstr "裝備鍛造"
+
+msgid "正在盘点并锻造目标装备…"
+msgstr "正在盤點並鍛造目標裝備…"
+
+msgid "正在锻造目标装备…"
+msgstr "正在鍛造目標裝備…"
+
+msgid "已停止。未完成的装备请求已保留。"
+msgstr "已停止。未完成的裝備請求已保留。"
+
+msgid "{status}，已保留装备请求。"
+msgstr "{status}，已保留裝備請求。"
+
+msgid "部分装备未能完成，已保留请求。"
+msgstr "部分裝備未能完成，已保留請求。"
+
+msgid "部分请求原料不足或未解锁，已保留请求。"
+msgstr "部分請求原料不足或未解鎖，已保留請求。"
+
+msgid "道具按背包净增量确认；装备在开工盘点的起始件数基础上按新增入包件数核销。"
+msgstr "道具按背包淨增量確認；裝備在開工盤點的起始件數基礎上按新增入包件數核銷。"
+
+msgid "装备在开工盘点的起始件数基础上按新增入包件数核销。双击装备行可修改数量或删除。"
+msgstr "裝備在開工盤點的起始件數基礎上按新增入包件數核銷。雙擊裝備行可修改數量或刪除。"
+
+msgid "还没有制作请求。请在道具或装备页选择目标。"
+msgstr "還沒有製作請求。請在道具或裝備頁選擇目標。"

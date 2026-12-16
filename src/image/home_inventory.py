@@ -1,19 +1,36 @@
 """Read the backpack's nine-column grid without opening individual item panels."""
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, lru_cache
+from pathlib import Path
 
 import cv2
 import numpy as np
+from cv2.typing import MatLike
 
+from src.data.home_buildings import ITEM_DIR
 from src.data.home_orders import BACKPACK_ITEMS
-from src.image.home_items import item_score, item_texture
+from src.image.home_items import color_error, item_score, item_template, item_texture, reference_frame
 
 # All food subtypes share the first (all food) tab.
 TABS = {31: (526, 258), 32: (702, 258), 33: (879, 258), 34: (1054, 258), 203: (526, 363)}
+EQUIP_TABS: dict[int, tuple[int, int]] = {
+    1: (437, 463),
+    2: (613, 463),
+    3: (789, 463),
+    4: (966, 463),
+    5: (1142, 463),
+}
 COLUMNS = (313, 432, 551, 671, 790, 909, 1028, 1148, 1267)
 RARITY_BGR = np.array([(173, 159, 134), (129, 210, 38), (255, 170, 52), (255, 81, 140), (41, 182, 255)])
+EQUIP_VIEWPORT_BOTTOM = 865
+EQUIP_ICON_SIDE = 94
+EQUIP_MATCH_THRESHOLD = 0.43
+EQUIP_BADGE_RETRY_FLOOR = 0.22
+EQUIP_OVERLAP_BADGE_THRESHOLD = 14.0
+EQUIP_OVERLAP_PATCH_THRESHOLD = 24.0
 
 
 def backpack_tab(item: int) -> int:
@@ -27,6 +44,19 @@ def active_tab(frame):
             frame[177:201, x - 13 : x + 13, 2] > 185
         ).sum() > 100:
             return tab
+    return None
+
+
+def active_equip_tab(frame: MatLike | None) -> int | None:
+    """Return active equipment slot subtab ``1..5``, or ``None`` if not on the equipment backpack page."""
+    if not isinstance(frame, np.ndarray):
+        return None
+    ref = reference_frame(frame)
+    if (ref[463 - 13 : 463 + 13, 175:202, 2] > 185).sum() <= 100:
+        return None
+    for slot, (x, _) in EQUIP_TABS.items():
+        if (ref[177:201, x - 13 : x + 13, 2] > 185).sum() > 100:
+            return slot
     return None
 
 
@@ -141,3 +171,163 @@ def grid(frame, tab):
         next_top + 5 > 925 or frame[next_top + 5 : next_top + 17, 268:279, 1].mean() > 155
     )
     return cells, 4 * len(rows) if more else 0
+
+
+def equip_rows(frame: MatLike) -> list[int]:
+    """Locate visible row top edges in 1080p reference coordinates on an equipment backpack page."""
+    ref = reference_frame(frame)
+    return [y for y in _rows(ref) if y + 64 <= EQUIP_VIEWPORT_BOTTOM]
+
+
+def _equip_row_columns(ref: MatLike, y: int) -> tuple[int, ...]:
+    cols: list[int] = []
+    for x in COLUMNS:
+        if ref[y + 8 : y + 76, x - 46 : x - 37, 1].mean() < 145:
+            break
+        cols.append(x)
+    return tuple(cols)
+
+
+def equip_viewport_signature(frame: MatLike) -> MatLike:
+    """Downsampled signature of the equipment card viewport ``ref[235:865, 260:1320]``."""
+    ref = reference_frame(frame)
+    return cv2.resize(ref[235:EQUIP_VIEWPORT_BOTTOM, 260:1320], (144, 84), interpolation=cv2.INTER_AREA)
+
+
+def equip_scroll_ticks(frame: MatLike, rows: Sequence[int] | None = None) -> int:
+    """Return adaptive 5-row wheel ticks when all 5 visible rows are full, else 0."""
+    ref = reference_frame(frame)
+    resolved_rows = equip_rows(ref) if rows is None else list(rows)
+    if len(resolved_rows) < 5:
+        return 0
+    last_cols = _equip_row_columns(ref, resolved_rows[-1])
+    if not last_cols or last_cols[-1] != COLUMNS[-1]:
+        return 0
+    return max(4, round((resolved_rows[-1] + 133 - 242) / 33.6))
+
+
+@lru_cache(maxsize=32)
+def _equip_templates(icon_name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    path = ITEM_DIR / Path(icon_name).name
+    texture, m_full = item_template(path, EQUIP_ICON_SIDE)
+    m_badge = m_full.copy()
+    m_badge[:20, :20] = 0
+    m_badge[:18, 56:] = 0
+    m_badge[64:, 58:] = 0
+    return texture, m_full, m_badge
+
+
+def _masked_template_score(area: MatLike, texture: np.ndarray, mask: np.ndarray) -> float:
+    scores = cv2.matchTemplate(area, texture, cv2.TM_CCOEFF_NORMED, mask=mask)
+    scores[~np.isfinite(scores) | (scores > 1.001)] = 0
+    _, score, _, (u, v) = cv2.minMaxLoc(scores)
+    return float(score - color_error(area, texture, mask, u, v))
+
+
+def equip_cell_score(frame: MatLike, x: int, y: int, icon: str) -> float:
+    """Compute ``94x94`` dual-mask single-target match score at 1080p cell ``(x, y)`` for ``icon``."""
+    ref = reference_frame(frame)
+    y0 = max(0, y - 4)
+    y1 = min(ref.shape[0], y + 98)
+    x0 = max(0, x - 51)
+    x1 = min(ref.shape[1], x + 51)
+    area = ref[y0:y1, x0:x1]
+    if area.shape[0] < EQUIP_ICON_SIDE or area.shape[1] < EQUIP_ICON_SIDE:
+        return 0.0
+    texture, m_full, m_badge = _equip_templates(icon)
+    score_full = _masked_template_score(area, texture, m_full)
+    if EQUIP_BADGE_RETRY_FLOOR <= score_full < EQUIP_MATCH_THRESHOLD and m_badge.any():
+        return max(score_full, _masked_template_score(area, texture, m_badge))
+    return score_full
+
+
+def match_equip_cells(
+    frame: MatLike,
+    icon: str,
+    *,
+    rows: Sequence[int] | None = None,
+) -> list[tuple[int, int]]:
+    """Return ``(x, y)`` 1080p coordinates of all occupied cells in ``rows`` matching ``icon``."""
+    ref = reference_frame(frame)
+    resolved_rows = equip_rows(ref) if rows is None else rows
+    hits: list[tuple[int, int]] = []
+    for y in resolved_rows:
+        for x in _equip_row_columns(ref, y):
+            if equip_cell_score(ref, x, y, icon) >= EQUIP_MATCH_THRESHOLD:
+                hits.append((x, y))
+    return hits
+
+
+def _cell_patch_diff(prev_ref: MatLike, py: int, curr_ref: MatLike, cy: int, x: int) -> float:
+    base_cap = np.median(prev_ref[py + 8 : py + 16, x + 43 : x + 45].astype(np.float32), axis=(0, 1))
+    base = cv2.resize(
+        prev_ref[py + 4 : py + 72, x - 45 : x + 46],
+        (10, 10),
+        interpolation=cv2.INTER_AREA,
+    ).astype(np.float32)
+    best = float("inf")
+    for dy in range(-3, 4):
+        top = cy + 4 + dy
+        bottom = cy + 72 + dy
+        cap_top = cy + 8 + dy
+        cap_bottom = cy + 16 + dy
+        if top < 0 or bottom > curr_ref.shape[0] or cap_top < 0 or cap_bottom > curr_ref.shape[0]:
+            continue
+        shifted_cap = np.median(curr_ref[cap_top:cap_bottom, x + 43 : x + 45].astype(np.float32), axis=(0, 1))
+        if float(np.abs(base_cap - shifted_cap).max()) >= EQUIP_OVERLAP_BADGE_THRESHOLD:
+            continue
+        shifted = cv2.resize(
+            curr_ref[top:bottom, x - 45 : x + 46],
+            (10, 10),
+            interpolation=cv2.INTER_AREA,
+        ).astype(np.float32)
+        diff = float(np.abs(base - shifted).max())
+        if diff < best:
+            best = diff
+    return best
+
+
+def _rows_visually_identical(
+    prev_ref: MatLike,
+    prev_row_idx: int,
+    py: int,
+    curr_ref: MatLike,
+    curr_row_idx: int,
+    cy: int,
+) -> bool:
+    prev_cols = _equip_row_columns(prev_ref, py)
+    curr_cols = _equip_row_columns(curr_ref, cy)
+    if not prev_cols or prev_cols != curr_cols:
+        return False
+    skip_first = (prev_row_idx == 0 or curr_row_idx == 0) and len(prev_cols) > 1
+    check_cols = prev_cols[1:] if skip_first else prev_cols
+    return all(_cell_patch_diff(prev_ref, py, curr_ref, cy, x) < EQUIP_OVERLAP_PATCH_THRESHOLD for x in check_cols)
+
+
+def detect_overlap_rows(
+    prev_frame: MatLike,
+    prev_rows: Sequence[int],
+    curr_frame: MatLike,
+    curr_rows: Sequence[int],
+) -> int:
+    """Return largest ``k`` where ``prev_rows[-k:]`` visually matches ``curr_rows[:k]`` cell-by-cell."""
+    if not prev_rows or not curr_rows:
+        return 0
+    prev_ref = reference_frame(prev_frame)
+    curr_ref = reference_frame(curr_frame)
+    max_k = min(len(prev_rows), len(curr_rows))
+    prev_count = len(prev_rows)
+    for k in range(max_k, 0, -1):
+        if all(
+            _rows_visually_identical(
+                prev_ref,
+                prev_count - k + offset,
+                prev_rows[prev_count - k + offset],
+                curr_ref,
+                offset,
+                curr_rows[offset],
+            )
+            for offset in range(k)
+        ):
+            return k
+    return 0
