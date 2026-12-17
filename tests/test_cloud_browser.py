@@ -628,12 +628,13 @@ class BrowserTests(unittest.TestCase):
                       el.style='position:fixed;inset:0'; document.body.append(el); }""")
                 return await dispatch(method, fields)
 
+            before = device.position
             with patch.object(session.inputs.cdp, "send", side_effect=covered), self.assertRaises(RuntimeError):
                 if kind == "mouseMoved":
                     device.move(700, 550)
                 else:
                     device.scroll(300, 400, 1)
-            self.assertEqual(device.position, (300, 400))
+            self.assertEqual(device.position, before if kind == "mouseMoved" else (300, 400))
             evaluate("document.querySelector('#cover').remove()")
         device.scroll(450, 550, 1)
         self.assertEqual(evaluate("events.filter(e => e.kind === 'wheel').length"), 1)

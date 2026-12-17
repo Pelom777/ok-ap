@@ -28,6 +28,23 @@ def _scroll_chunks(count: int, step: int) -> list[int]:
     return chunks
 
 
+def _send_scroll_chunks(interaction, chunks: list[int], send_chunk, sleep_fn, step_sleep: float) -> None:
+    """分批发送滚轮，多批发送时将隔离会话的光标停靠推迟到末批之后（异常中断时仍兜底停靠）。"""
+    defer = getattr(interaction, "_defer_cursor_park", None)
+    if len(chunks) <= 1 or not callable(defer):
+        for idx, chunk in enumerate(chunks):
+            send_chunk(chunk)
+            if idx + 1 < len(chunks) and step_sleep > 0:
+                sleep_fn(step_sleep)
+        return
+    with defer(park_on_exit=False):
+        for chunk in chunks[:-1]:
+            send_chunk(chunk)
+            if step_sleep > 0:
+                sleep_fn(step_sleep)
+    send_chunk(chunks[-1])
+
+
 class FrameworkOverrideMixin(TaskMixinBase):
     """覆写 BaseTask 方法，叠加分辨率映射、账号后缀等逻辑。"""
 
@@ -307,18 +324,26 @@ class FrameworkOverrideMixin(TaskMixinBase):
         px, py = int(x), int(y)
         chunks = _scroll_chunks(int(count), int(step))
         interaction = getattr(getattr(self, "executor", None), "interaction", None)
+        super_scroll = super().scroll
         if is_child_session_interaction(interaction) or is_child_session_window(getattr(self, "hwnd", None)):
-            for idx, chunk in enumerate(chunks):
-                super().scroll(px, py, chunk)
-                if idx + 1 < len(chunks) and step_sleep > 0:
-                    self.sleep(step_sleep)
+            _send_scroll_chunks(
+                interaction,
+                chunks,
+                lambda chunk: super_scroll(px, py, chunk),
+                self.sleep,
+                step_sleep,
+            )
         elif len(chunks) == 1 or mouse.window_input_handlers is not None:
-            for idx, chunk in enumerate(chunks):
-                run_at_window_pos(self.get_game_hwnd(), super().scroll, px, py, self.scroll_cursor_delay, px, py, chunk)
-                if idx + 1 < len(chunks) and step_sleep > 0:
-                    self.sleep(step_sleep)
+            _send_scroll_chunks(
+                interaction,
+                chunks,
+                lambda chunk: run_at_window_pos(
+                    self.get_game_hwnd(), super_scroll, px, py, self.scroll_cursor_delay, px, py, chunk
+                ),
+                self.sleep,
+                step_sleep,
+            )
         else:
-            super_scroll = super().scroll
 
             def _send_chunks() -> None:
                 for idx, chunk in enumerate(chunks):

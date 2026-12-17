@@ -149,12 +149,17 @@ class CloudTests(unittest.TestCase):
                 [(988, 540), (1016, 540), (1044, 540)],
             )
             task._pan_map(1920, 1080, 60, 25)
-            self.assertEqual(session.call.call_args.kwargs["type"], "mouseReleased")
-            self.assertEqual(device.position, (838, 479))
+            self.assertEqual(
+                [(c.kwargs["type"], c.kwargs["x"], c.kwargs["y"]) for c in session.call.call_args_list[-2:]],
+                [("mouseReleased", 838, 479), ("mouseMoved", 1912, 1072)],
+            )
+            self.assertEqual(device.position, (1912, 1072))
             task.click_at(800, 700)
             task.scroll(650, 500, -2)
-            wheel = session.call.call_args.kwargs
+            wheel = session.call.call_args_list[-2].kwargs
+            park = session.call.call_args_list[-1].kwargs
             self.assertEqual((wheel["type"], wheel["x"], wheel["y"], wheel["deltaY"]), ("mouseWheel", 650, 500, 240))
+            self.assertEqual((park["type"], park["x"], park["y"]), ("mouseMoved", 1912, 1072))
             session.call.reset_mock()
             self.assertFalse(map_mixin.active_and_send_mouse_delta(202))
             with self.assertRaises(ConnectionError):
@@ -384,8 +389,70 @@ class CloudTests(unittest.TestCase):
             ],
         )
         events.clear()
-        interaction.click(800, 700, down_time=0)
-        self.assertEqual(events, [(kind, 800, 700) for kind in ("mouseMoved", "mousePressed", "mouseReleased")])
+        with patch("src.interaction.cloud_game.time.sleep"):
+            interaction.click(800, 700, down_time=0)
+        self.assertEqual(
+            events,
+            [
+                ("mouseMoved", 800, 700),
+                ("mousePressed", 800, 700),
+                ("mouseReleased", 800, 700),
+                ("mouseMoved", 1912, 1072),
+            ],
+        )
+
+    def test_cloud_idle_cursor_parking_and_scroll_chunks(self):
+        from cloud import launcher
+        from src.core.base_mixin.framework_override_mixin import FrameworkOverrideMixin
+        from src.interaction import mouse
+
+        # Idle move failure does not raise or corrupt position.
+        def blocked_idle(op, **fields):
+            return not (fields["type"] == "mouseMoved" and (fields["x"], fields["y"]) == (1912, 1072))
+
+        capture = SimpleNamespace(session=SimpleNamespace(call=blocked_idle, hwnd=77), connected=lambda: True)
+        interaction = CloudInteraction(capture, SimpleNamespace(hwnd=77))
+        with patch("src.interaction.cloud_game.time.sleep"):
+            interaction.click(420, 520, down_time=0)
+        self.assertEqual(interaction.position, (420, 520))
+
+        # Multi-chunk scroll defers parking until the final chunk.
+        events = []
+
+        def record(op, **fields):
+            events.append((fields["type"], fields["x"], fields["y"], fields.get("deltaY")))
+            return True
+
+        capture.session.call = record
+        manager = SimpleNamespace(interaction=interaction)
+        with (
+            patch.object(mouse, "window_input_handlers"),
+            patch.object(launcher, "og", SimpleNamespace(device_manager=manager)),
+            patch("src.interaction.cloud_game.time.sleep"),
+        ):
+            from ok.task.task import BaseTask
+
+            class _RealScrollTask(FrameworkOverrideMixin, BaseTask):
+                width, height = 1920, 1080
+
+                def get_game_hwnd(self):
+                    return 77
+
+                def sleep(self, timeout):
+                    pass
+
+            task = object.__new__(_RealScrollTask)
+            task._executor = SimpleNamespace(
+                device_manager=manager, interaction=interaction, nullable_frame=lambda: None, reset_scene=Mock()
+            )
+            launcher._bind_task_input(capture.session)
+            task.scroll(800, 600, -9, step=4, step_sleep=0.06)
+
+        parks = [e for e in events if e[:3] == ("mouseMoved", 1912, 1072)]
+        wheels = [e for e in events if e[0] == "mouseWheel"]
+        self.assertEqual(len(wheels), 3)
+        self.assertEqual(len(parks), 1)
+        self.assertEqual(events[-1], ("mouseMoved", 1912, 1072, None))
 
     def test_camera_wrap_rearms_held_movement(self):
         events = []
@@ -477,10 +544,12 @@ class CloudTests(unittest.TestCase):
         device = CloudInteraction(SimpleNamespace(session=session, connected=lambda: True), None)
         with patch("src.interaction.cloud_game.time.sleep") as sleep:
             device.click(800, 700, False, None, True, 0.15, "right")
-            sleep.assert_called_once_with(0.15)
+            self.assertEqual(sleep.call_args_list, [call(0.15), call(0.1)])
             device.swipe(from_x=800, from_y=700, to_x=600, to_y=500, duration=0)
-        release = session.call.call_args.kwargs
+        release = session.call.call_args_list[-2].kwargs
+        park = session.call.call_args_list[-1].kwargs
         self.assertEqual((release["type"], release["x"], release["y"]), ("mouseReleased", 600, 500))
+        self.assertEqual((park["type"], park["x"], park["y"]), ("mouseMoved", 1912, 1072))
         self.assertFalse(device.buttons)
 
     def test_background_route_keeps_stop_and_target_checks(self):

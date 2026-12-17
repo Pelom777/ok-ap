@@ -129,6 +129,29 @@ def _has_running_game_process(
     return False
 
 
+def _park_cursor(input_obj, hwnd: int, *, delay: float | None = None) -> None:
+    """Move the child-session cursor to the resting bottom-right corner after input settles."""
+    import win32gui
+
+    from src.interaction.mouse import IDLE_CURSOR_RESTORE_DELAY, idle_cursor_pos
+
+    if not hwnd:
+        return
+    settle = IDLE_CURSOR_RESTORE_DELAY if delay is None else delay
+    if settle > 0:
+        time.sleep(settle)
+    try:
+        if not input_obj._is_game(win32gui.GetForegroundWindow(), hwnd):
+            return
+        _, _, width, height = win32gui.GetClientRect(hwnd)
+        pos = idle_cursor_pos(width, height)
+        if pos is None:
+            return
+        input_obj.mouse.position = input_obj._screen(hwnd, *pos)
+    except Exception:
+        pass
+
+
 def _keep_game_foreground_once(agent) -> bool:
     """Ensure the running game window stays snapped on-screen, restored, and foreground in this session."""
     import win32gui
@@ -542,10 +565,6 @@ def install_agent_enhancements() -> None:
 
     @wraps(original_handle)
     def enhanced_handle(self, cmd, req):
-        if cmd in ("hello", "ping"):
-            reply, payload = original_handle(self, cmd, req)
-            reply["ap_agent"] = True
-            return reply, payload
         if cmd == "launch":
             path = req.get("path") or ""
             if _has_running_game_process(self.window.exe_names, self.session, extra_path=path):
@@ -608,6 +627,10 @@ def install_agent_enhancements() -> None:
             return {"ok": True}, None
         if cmd == "kill_game":
             return {"ok": True, "killed": kill_game(self)}, None
+        if cmd == "park":
+            with _get_input_lock(self):
+                _park_cursor(self.input, self.window.hwnd)
+            return {"ok": True}, None
         if cmd in (
             "front",
             "click",
@@ -622,7 +645,16 @@ def install_agent_enhancements() -> None:
             "input_text",
         ):
             with _get_input_lock(self):
-                return original_handle(self, cmd, req)
+                reply, payload = original_handle(self, cmd, req)
+                if (
+                    isinstance(reply, dict)
+                    and reply.get("ok")
+                    and req.get("park")
+                    and cmd in ("click", "mouse_up", "scroll", "swipe")
+                    and self.window.hwnd
+                ):
+                    _park_cursor(self.input, self.window.hwnd)
+                return reply, payload
         return original_handle(self, cmd, req)
 
     agent_cls = cast(_PatchableAgent, agent_server.Agent)
