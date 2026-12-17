@@ -19,11 +19,15 @@ from src.home.reading import HomeReadError, clean, item_name, ratio
 from src.image.home_items import crop, reference_frame
 from src.image.home_recipes import (
     RECIPE_GRID,
+    active_recipe_tab,
+    active_recipe_tab_index,
     find_recipe_cards,
     has_red_ingredient_count,
     matches_recipe_detail,
     material_choice_info,
     material_slot_selected,
+    recipe_tab_pos,
+    visible_recipe_tabs,
 )
 from src.image.stability import hamming_distance, perceptual_hash
 
@@ -37,22 +41,13 @@ PICKER_CLOSE_POS: tuple[float, float] = (0.822, 0.264)
 QUEUE_CLAIM_BOX = (0.210, 0.490, 0.248, 0.883)
 QUEUE_SLOT_CENTERS = tuple(0.540 + index * 0.092 for index in range(QUEUE_CAPACITY))
 MAX_RECIPE_SCROLLS = 18
-RECIPE_TABS = {1008: "merchandise", 1009: "adventure"}
-RECIPE_TAB_BOX = (0.245, 0.143, 0.627, 0.190)
-RECIPE_TAB_FEATURES = {
-    "merchandise": [
-        FeatureList.home_recipe_tab_merchandise,
-        FeatureList.home_recipe_tab_merchandise_active,
-    ],
-    "adventure": [
-        FeatureList.home_recipe_tab_adventure,
-        FeatureList.home_recipe_tab_adventure_active,
-    ],
-    "all_recipes": [
-        FeatureList.home_recipe_tab_all,
-        FeatureList.home_recipe_tab_all_active,
-        FeatureList.pot_category_all_activated,
-    ],
+ALL_RECIPES_TAB = 201
+RECIPE_TAB_LABELS = {
+    301: "production",
+    303: "decoration",
+    1008: "merchandise",
+    1009: "adventure",
+    ALL_RECIPES_TAB: "all_recipes",
 }
 
 
@@ -266,34 +261,47 @@ class ProductionPanel:
                 return selected
         return None
 
+    def _required_recipe_tab(self, recipe: HomeRecipe) -> int | None:
+        if self.building in (HomeBuilding.WORKBENCH, HomeBuilding.WORKSHOP) and recipe.tab_id in self.building.tabs:
+            return recipe.tab_id
+        return None
+
     def open_recipe(self, frame, recipe: HomeRecipe):
         if self.on_recipe(frame, recipe):
             return frame
 
-        # Workbench recipes target their own tab. Cooking can reuse the
-        # current page before falling back to the all-recipes tab.
-        required_tab = RECIPE_TABS.get(recipe.tab_id) if self.building.has_recipe_tabs else None
+        # Workbench/workshop recipes target their own tab. Cooking can reuse
+        # the current page before falling back to the all-recipes tab.
+        required_tab = self._required_recipe_tab(recipe)
         if required_tab is None:
             selected = self._search_recipe_panel(frame, recipe, selection_checked=True)
             if selected is not None:
                 return selected
-            if self.building in (HomeBuilding.COOKING_POT, HomeBuilding.COOKING_SHOP):
-                required_tab = "all_recipes"
+            if (
+                self.building in (HomeBuilding.COOKING_POT, HomeBuilding.COOKING_SHOP)
+                and active_recipe_tab(frame, self.building) != ALL_RECIPES_TAB
+            ):
+                required_tab = ALL_RECIPES_TAB
 
         if required_tab is not None:
-            inactive, *active = RECIPE_TAB_FEATURES[required_tab]
-            region = self.task.box_of_screen(*RECIPE_TAB_BOX)
             for current in self.task.loop(6, raise_if_time_out=False):
                 if current is None or not self.on_building(current):
                     continue
-                if self.task.find_one(active, box=region, frame=current):
+                tabs = visible_recipe_tabs(current, self.building)
+                if tabs is None or required_tab not in tabs:
+                    continue
+                target = tabs.index(required_tab)
+                active = active_recipe_tab_index(current, len(tabs))
+                if active is None:
+                    continue
+                if active == target:
                     if (selected := self._search_recipe_panel(current, recipe)) is not None:
                         return selected
                     break
-                if hit := self.task.find_one(inactive, box=region, frame=current):
-                    self.task.click_box(hit, after_sleep=0.45)
+                self.task.click(*recipe_tab_pos(len(tabs), target), after_sleep=0.45)
             else:
-                raise RecipeNotFoundError(f"The required recipe tab could not be read: {required_tab}")
+                label = RECIPE_TAB_LABELS.get(required_tab, str(required_tab))
+                raise RecipeNotFoundError(f"The required recipe tab could not be read: {label}")
 
         raise RecipeNotFoundError(f"Recipe details could not be verified: {recipe.name}")
 

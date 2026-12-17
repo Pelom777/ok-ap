@@ -10,14 +10,140 @@ from ok.feature.Box import Box
 from src.data.home_buildings import ITEM_DIR, HomeBuilding
 from src.data.home_orders import BACKPACK_ITEMS, CRAFTS_BY_BUILDING, ITEM_RECIPES
 from src.data.home_recipes import HomeRecipe
-from src.image.home_items import color_error, crop, detail_area, item_score, item_template
+from src.image.home_items import color_error, crop, detail_area, item_score, item_template, reference_frame
 
 # All dimensions refer to a 1080p game frame, including the transparent margin of the texture.
 INGREDIENT_COUNTS = ((0.676, 0.373), (0.703, 0.469), (0.777, 0.496), (0.840, 0.489))
 _INGREDIENT_STARS = ((1298, 380), (1350, 485), (1492, 515), (1611, 503))
 RECIPE_GRID = (0.245, 0.155, 0.627, 0.861)
+RECIPE_TAB_Y = 181
+_RECIPE_TAB_STEP = 145
+_RECIPE_TAB_BAND = (148, 202, 520, 1170)
+_RECIPE_TAB_ICON_TOP = 160 - _RECIPE_TAB_BAND[0]
+_RECIPE_TAB_ICON_BOTTOM = 202 - _RECIPE_TAB_BAND[0]
+_RECIPE_TAB_HALF_WIDTH = 24
+_RECIPE_TAB_MIN_INK = 350
+_RECIPE_TAB_FLANK_MAX_INK = 150
+_RECIPE_TAB_ACTIVE_ORANGE = 200
+_RECIPE_TAB_INACTIVE_ORANGE = 30
+_OPTIONAL_RECENT_TAB = 207
 _DETAIL = (1573, 311, 144)
 _INGREDIENTS = ((1298, 361, 66), (1349, 466, 66))
+
+
+def recipe_tab_columns(tab_count: int) -> tuple[int, ...]:
+    """Return 1080p horizontal icon centers for a 3-, 4-, or 5-tab recipe header."""
+    if not 3 <= tab_count <= 5:
+        return ()
+    center = 848.0 if tab_count == 5 else 842.5
+    return tuple(round(center + (index - (tab_count - 1) / 2) * _RECIPE_TAB_STEP) for index in range(tab_count))
+
+
+def recipe_tab_pos(tab_count: int, index: int) -> tuple[float, float]:
+    """Return normalized ``(x, y)`` click coordinates for slot ``index`` in a ``tab_count``-tab bar."""
+    columns = recipe_tab_columns(tab_count)
+    return columns[index] / 1920, RECIPE_TAB_Y / 1080
+
+
+def _tab_slot_metrics(
+    band_hsv: np.ndarray,
+    band_gray: np.ndarray,
+    paper_gray: float,
+    cx: int,
+) -> tuple[int, int]:
+    left = cx - _RECIPE_TAB_BAND[2] - _RECIPE_TAB_HALF_WIDTH
+    right = cx - _RECIPE_TAB_BAND[2] + _RECIPE_TAB_HALF_WIDTH
+    icon_hsv = band_hsv[_RECIPE_TAB_ICON_TOP:_RECIPE_TAB_ICON_BOTTOM, left:right]
+    icon_gray = band_gray[_RECIPE_TAB_ICON_TOP:_RECIPE_TAB_ICON_BOTTOM, left:right]
+    orange_mask = (
+        (icon_hsv[:, :, 0] >= 10) & (icon_hsv[:, :, 0] <= 26) & (icon_hsv[:, :, 1] >= 90) & (icon_hsv[:, :, 2] >= 150)
+    )
+    ink_count = int((orange_mask | (icon_gray <= paper_gray - 12.0)).sum())
+    return ink_count, int(orange_mask.sum())
+
+
+def _active_tab_index_on_band(
+    band_hsv: np.ndarray,
+    band_gray: np.ndarray,
+    paper_gray: float,
+    tab_count: int,
+) -> int | None:
+    columns = recipe_tab_columns(tab_count)
+    if not columns:
+        return None
+    if tab_count == 3 and any(
+        _tab_slot_metrics(band_hsv, band_gray, paper_gray, flank)[0] >= _RECIPE_TAB_FLANK_MAX_INK
+        for flank in (558, 1138)
+    ):
+        return None
+
+    active: list[int] = []
+    for index, cx in enumerate(columns):
+        ink_count, orange_count = _tab_slot_metrics(band_hsv, band_gray, paper_gray, cx)
+        if ink_count < _RECIPE_TAB_MIN_INK:
+            return None
+        if orange_count >= _RECIPE_TAB_ACTIVE_ORANGE:
+            active.append(index)
+        elif orange_count > _RECIPE_TAB_INACTIVE_ORANGE:
+            return None
+    return active[0] if len(active) == 1 else None
+
+
+def _tab_bar_band(frame: MatLike | None) -> tuple[np.ndarray, np.ndarray, float] | None:
+    if not isinstance(frame, np.ndarray) or frame.ndim != 3 or frame.shape[0] < 1 or frame.shape[1] < 1:
+        return None
+    ref = reference_frame(frame)
+    top, bottom, left, right = _RECIPE_TAB_BAND
+    band = ref[top:bottom, left:right]
+    band_gray = cv2.cvtColor(band, cv2.COLOR_BGR2GRAY)
+    band_hsv = cv2.cvtColor(band, cv2.COLOR_BGR2HSV)
+    # Require the light cream header paper directly above the tab icons so blank/dark frames return None.
+    paper_gray = float(np.median(band_gray[:7, :640]))
+    paper_sat = float(np.median(band_hsv[:7, :640, 1]))
+    if not (200.0 <= paper_gray <= 245.0 and paper_sat <= 40.0):
+        return None
+    return band_hsv, band_gray, paper_gray
+
+
+def active_recipe_tab_index(frame: MatLike | None, tab_count: int) -> int | None:
+    """Detect the active recipe tab slot ``0..tab_count-1`` from icon color without templates or OCR."""
+    if not 3 <= tab_count <= 5:
+        return None
+    band = _tab_bar_band(frame)
+    if band is None:
+        return None
+    return _active_tab_index_on_band(*band, tab_count)
+
+
+def _building_tab_state(frame: MatLike | None, building: HomeBuilding) -> tuple[tuple[int, ...], int] | None:
+    if not building.has_recipe_tabs:
+        return None
+    band = _tab_bar_band(frame)
+    if band is None:
+        return None
+    candidates: list[tuple[int, ...]] = [building.tabs]
+    if _OPTIONAL_RECENT_TAB in building.tabs:
+        without_recent = tuple(tab for tab in building.tabs if tab != _OPTIONAL_RECENT_TAB)
+        if len(without_recent) > 1:
+            candidates.append(without_recent)
+    matches: list[tuple[tuple[int, ...], int]] = []
+    for layout in candidates:
+        active = _active_tab_index_on_band(*band, len(layout))
+        if active is not None:
+            matches.append((layout, active))
+    return matches[0] if len(matches) == 1 else None
+
+
+def visible_recipe_tabs(frame: MatLike | None, building: HomeBuilding) -> tuple[int, ...] | None:
+    """Return the visible ``tab_id`` order on ``frame``, handling cooking's optional recent tab."""
+    state = _building_tab_state(frame, building)
+    return state[0] if state is not None else None
+
+
+def active_recipe_tab(frame: MatLike | None, building: HomeBuilding) -> int | None:
+    """Return the active recipe ``tab_id`` on ``frame`` for ``building``, or ``None`` if unreadable."""
+    state = _building_tab_state(frame, building)
+    return state[0][state[1]] if state is not None else None
 
 
 def card_scores(gray: np.ndarray, icon: Path, side: int, *, ignore_center: bool) -> np.ndarray:

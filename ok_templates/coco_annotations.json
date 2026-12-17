@@ -145,12 +145,6 @@
       "height": 1080
     },
     {
-      "id": 30,
-      "file_name": "screenshot_20260920_201332.png",
-      "width": 1920,
-      "height": 1080
-    },
-    {
       "id": 31,
       "file_name": "screenshot_20260920_211647.png",
       "width": 1920,
@@ -816,45 +810,6 @@
       "iscrowd": 0
     },
     {
-      "id": 24,
-      "image_id": 4,
-      "category_id": 32,
-      "bbox": [
-        898,
-        164,
-        38,
-        34
-      ],
-      "area": 1292,
-      "iscrowd": 0
-    },
-    {
-      "id": 25,
-      "image_id": 5,
-      "category_id": 35,
-      "bbox": [
-        898,
-        164,
-        38,
-        34
-      ],
-      "area": 1292,
-      "iscrowd": 0
-    },
-    {
-      "id": 28,
-      "image_id": 30,
-      "category_id": 23,
-      "bbox": [
-        725,
-        180,
-        16,
-        15
-      ],
-      "area": 240,
-      "iscrowd": 0
-    },
-    {
       "id": 34,
       "image_id": 33,
       "category_id": 28,
@@ -1086,19 +1041,6 @@
         29
       ],
       "area": 1044,
-      "iscrowd": 0
-    },
-    {
-      "id": 82,
-      "image_id": 47,
-      "category_id": 170,
-      "bbox": [
-        687,
-        165,
-        33,
-        33
-      ],
-      "area": 1089,
       "iscrowd": 0
     },
     {
@@ -1596,45 +1538,6 @@
       "iscrowd": 0
     },
     {
-      "id": 169,
-      "image_id": 45,
-      "category_id": 169,
-      "bbox": [
-        687,
-        165,
-        33,
-        33
-      ],
-      "area": 1089,
-      "iscrowd": 0
-    },
-    {
-      "id": 215,
-      "image_id": 93,
-      "category_id": 215,
-      "bbox": [
-        1040,
-        162,
-        41,
-        40
-      ],
-      "area": 1640,
-      "iscrowd": 0
-    },
-    {
-      "id": 216,
-      "image_id": 94,
-      "category_id": 216,
-      "bbox": [
-        1040,
-        162,
-        41,
-        40
-      ],
-      "area": 1640,
-      "iscrowd": 0
-    },
-    {
       "id": 217,
       "image_id": 63,
       "category_id": 217,
@@ -1755,11 +1658,6 @@
       "supercategory": ""
     },
     {
-      "id": 23,
-      "name": "pot_category_all_activated",
-      "supercategory": ""
-    },
-    {
       "id": 25,
       "name": "home_levelup_popup",
       "supercategory": ""
@@ -1790,11 +1688,6 @@
       "supercategory": ""
     },
     {
-      "id": 32,
-      "name": "home_recipe_tab_merchandise",
-      "supercategory": ""
-    },
-    {
       "id": 33,
       "name": "auto_combat_check",
       "supercategory": ""
@@ -1802,11 +1695,6 @@
     {
       "id": 34,
       "name": "auto_combat_setting",
-      "supercategory": ""
-    },
-    {
-      "id": 35,
-      "name": "home_recipe_tab_merchandise_active",
       "supercategory": ""
     },
     {
@@ -2067,26 +1955,6 @@
     {
       "id": 112,
       "name": "home_production_queue",
-      "supercategory": ""
-    },
-    {
-      "id": 169,
-      "name": "home_recipe_tab_all",
-      "supercategory": ""
-    },
-    {
-      "id": 170,
-      "name": "home_recipe_tab_all_active",
-      "supercategory": ""
-    },
-    {
-      "id": 215,
-      "name": "home_recipe_tab_adventure",
-      "supercategory": ""
-    },
-    {
-      "id": 216,
-      "name": "home_recipe_tab_adventure_active",
       "supercategory": ""
     },
     {

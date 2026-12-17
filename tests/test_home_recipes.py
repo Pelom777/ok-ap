@@ -20,7 +20,16 @@ from src.data.home_recipes import (
     Product,
     _RecipeLoader,
 )
-from src.image.home_recipes import find_recipe_cards, matches_recipe_detail
+from src.image.home_recipes import (
+    RECIPE_TAB_Y,
+    active_recipe_tab,
+    active_recipe_tab_index,
+    find_recipe_cards,
+    matches_recipe_detail,
+    recipe_tab_columns,
+    recipe_tab_pos,
+    visible_recipe_tabs,
+)
 from tests.test_home_fixtures import fixture_frame
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -242,3 +251,90 @@ class RecipeRecognitionTests(unittest.TestCase):
         ambiguous = self.detail("enzan_compass", ingredients=False)
         self.assertFalse(matches_recipe_detail(ambiguous, HOME_RECIPES["enzan_compass"], HomeBuilding.WORKSHOP))
         self.assertFalse(matches_recipe_detail(ambiguous, HOME_RECIPES["fengrang_compass"], HomeBuilding.WORKSHOP))
+
+    def test_recipe_tab_columns_and_positions(self):
+        self.assertEqual(recipe_tab_columns(3), (698, 842, 988))
+        self.assertEqual(recipe_tab_columns(4), (625, 770, 915, 1060))
+        self.assertEqual(recipe_tab_columns(5), (558, 703, 848, 993, 1138))
+        for invalid in (0, 1, 2, 6):
+            self.assertEqual(recipe_tab_columns(invalid), ())
+        self.assertEqual(recipe_tab_pos(4, 2), (915 / 1920, RECIPE_TAB_Y / 1080))
+        self.assertEqual(recipe_tab_pos(5, 1), (703 / 1920, RECIPE_TAB_Y / 1080))
+
+    def test_recipe_tab_detection_matches_real_frames_and_resolutions(self):
+        cases = (
+            ("home_recipes_workbench_default_0.png", HomeBuilding.WORKBENCH, (301, 303, 1008, 1009), 301, 0),
+            ("home_recipes_workbench_merchandise_0.png", HomeBuilding.WORKBENCH, (301, 303, 1008, 1009), 1008, 2),
+            ("home_recipes_workshop_adventure_inactive.png", HomeBuilding.WORKSHOP, (301, 303, 1008, 1009), 301, 0),
+            ("home_recipes_workshop_merchandise_0.png", HomeBuilding.WORKSHOP, (301, 303, 1008, 1009), 1008, 2),
+            ("home_recipes_workshop_adventure_active.png", HomeBuilding.WORKSHOP, (301, 303, 1008, 1009), 1009, 3),
+            (
+                "home_recipes_cooking_shop_default_0.png",
+                HomeBuilding.COOKING_SHOP,
+                (207, 201, 206, 203, 204),
+                207,
+                0,
+            ),
+            (
+                "home_recipes_cooking_shop_all_recipes_0.png",
+                HomeBuilding.COOKING_SHOP,
+                (207, 201, 206, 203, 204),
+                201,
+                1,
+            ),
+            ("home_recipes_cooking_pot_all_recipes_3.png", HomeBuilding.COOKING_POT, (201, 206, 203, 204), 201, 0),
+            ("home_recipes_resonance_default_1.png", HomeBuilding.RESONANCE, (7001, 7002, 7003), 7001, 0),
+        )
+        for filename, building, expected_tabs, expected_tab_id, expected_index in cases:
+            raw = cv2.imread(str(ROOT / "ok_templates" / filename))
+            assert raw is not None, filename
+            for size in ((1920, 1080), (1280, 720), (2560, 1440)):
+                frame = raw if size == (1920, 1080) else cv2.resize(raw, size)
+                with self.subTest(source=filename, size=size):
+                    self.assertEqual(visible_recipe_tabs(frame, building), expected_tabs)
+                    self.assertEqual(active_recipe_tab(frame, building), expected_tab_id)
+                    for count in (3, 4, 5):
+                        expected = expected_index if count == len(expected_tabs) else None
+                        self.assertEqual(active_recipe_tab_index(frame, count), expected)
+
+        for filename, building in (
+            ("home_recipes_alchemy_default_0.png", HomeBuilding.ALCHEMY),
+            ("home_recipes_mill_default_0.png", HomeBuilding.MILL),
+            ("home_recipes_smeltery_default_0.png", HomeBuilding.SMELTERY),
+            ("home_recipes_tannery_default_0.png", HomeBuilding.TANNERY),
+            ("home_recipes_weavery_default_0.png", HomeBuilding.WEAVERY),
+            ("home_buildings_idle.png", HomeBuilding.WORKSHOP),
+        ):
+            frame = cv2.imread(str(ROOT / "ok_templates" / filename))
+            assert frame is not None, filename
+            with self.subTest(non_tabbed=filename):
+                self.assertIsNone(visible_recipe_tabs(frame, building))
+                self.assertIsNone(active_recipe_tab(frame, building))
+                for count in (3, 4, 5):
+                    self.assertIsNone(active_recipe_tab_index(frame, count))
+
+    def test_recipe_tab_detection_rejects_blank_occluded_and_ambiguous_frames(self):
+        for invalid in (None, np.zeros((1080, 1920, 3), np.uint8), np.full((1080, 1920, 3), 223, np.uint8)):
+            self.assertIsNone(active_recipe_tab_index(invalid, 4))
+            self.assertIsNone(visible_recipe_tabs(invalid, HomeBuilding.WORKSHOP))
+            self.assertIsNone(active_recipe_tab(invalid, HomeBuilding.WORKSHOP))
+
+        base = cv2.imread(str(ROOT / "ok_templates/home_recipes_workshop_merchandise_0.png"))
+        assert base is not None
+        self.assertEqual(active_recipe_tab_index(base, 4), 2)
+
+        dark_header = base.copy()
+        dark_header[148:155, 520:1160] = 0
+        self.assertIsNone(active_recipe_tab_index(dark_header, 4))
+
+        missing_slot = base.copy()
+        missing_slot[160:202, 746:794] = base[150, 770]
+        self.assertIsNone(active_recipe_tab_index(missing_slot, 4))
+
+        two_active = base.copy()
+        two_active[160:202, 601:649] = base[160:202, 891:939]
+        self.assertIsNone(active_recipe_tab_index(two_active, 4))
+
+        no_active = base.copy()
+        no_active[160:202, 891:939] = base[160:202, 601:649]
+        self.assertIsNone(active_recipe_tab_index(no_active, 4))

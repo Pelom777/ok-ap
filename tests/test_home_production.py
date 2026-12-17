@@ -16,12 +16,12 @@ from src.home.buildings import BuildingNavigator
 from src.home.production import (
     QUALITY_SWITCH,
     QUEUE_CAPACITY,
-    RECIPE_TAB_FEATURES,
     BatchUnconfirmed,
     ProductionPanel,
     RecipeNotFoundError,
 )
 from src.home.reading import HomeReadError
+from src.image.home_recipes import recipe_tab_pos
 from src.tasks.onetime.home_order_task import HomeOrderTask
 from tests.test_home_fixtures import fixture_frame, screen_executor
 
@@ -90,40 +90,70 @@ class ProductionPanelTests(unittest.TestCase):
     def test_cooking_searches_the_open_page_before_looking_for_the_all_tab(self):
         panel = self.building(HomeBuilding.COOKING_SHOP)
         recipe = HOME_RECIPES["wheat_and_thigh_layers"]
-        initial, all_recipes, selected = np.zeros((1080, 1920, 3), dtype=np.uint8), object(), object()
-        tab = Box(688, 165, 32, 34)
-        all_click = call(tab, after_sleep=0.45)
+        recent = cv2.imread("ok_templates/home_recipes_cooking_shop_default_0.png")
+        all_recipes = cv2.imread("ok_templates/home_recipes_cooking_shop_all_recipes_0.png")
+        assert recent is not None and all_recipes is not None
+        dark, selected = np.zeros_like(recent), object()
+        all_click_5 = call(*recipe_tab_pos(5, 1), after_sleep=0.45)
+
         panel.on_recipe = Mock(return_value=False)
-        self.task.find_one = Mock(side_effect=[None, tab, tab])
-        self.task.loop = Mock(return_value=[initial, all_recipes])
-        self.task.click_box = Mock()
         panel.on_building = Mock(return_value=True)
         panel._words = Mock(side_effect=AssertionError("Tab locations must not use OCR"))
+        self.task.find_one = Mock(side_effect=AssertionError("Tab locations must not use templates"))
         self.task.click = Mock()
-        panel.next_frame = Mock(return_value=all_recipes)
+        self.task.click_box = Mock()
         panel._search_recipe_panel = Mock(return_value=selected)
-        self.assertIs(panel.open_recipe(initial, recipe), selected)
-        self.task.find_one.assert_not_called()
+        self.assertIs(panel.open_recipe(recent, recipe), selected)
         self.task.click.assert_not_called()
-        panel._search_recipe_panel.assert_called_once_with(initial, recipe, selection_checked=True)
+        panel._search_recipe_panel.assert_called_once_with(recent, recipe, selection_checked=True)
 
+        # Retry swallowed tab click and ignore blank/unknown frames until 5-tab all_recipes is active.
         panel._search_recipe_panel.reset_mock()
         panel._search_recipe_panel.side_effect = [None, selected]
-        self.assertIs(panel.open_recipe(initial, recipe), selected)
-        self.assertEqual(self.task.find_one.call_args.args, (RECIPE_TAB_FEATURES["all_recipes"][1:],))
-        self.assertEqual(self.task.click_box.call_args_list, [all_click])
+        self.task.loop = Mock(return_value=[None, dark, recent, recent, all_recipes])
+        self.assertIs(panel.open_recipe(recent, recipe), selected)
+        self.assertEqual(self.task.click.call_args_list, [all_click_5, all_click_5])
         self.assertEqual(
             panel._search_recipe_panel.call_args_list,
-            [call(initial, recipe, selection_checked=True), call(all_recipes, recipe)],
+            [call(recent, recipe, selection_checked=True), call(all_recipes, recipe)],
         )
 
-        self.task.click_box.reset_mock()
-        self.task.find_one.side_effect = None
-        self.task.find_one.return_value = None
+        # Unreadable tab frames time out without clicking.
+        self.task.click.reset_mock()
+        self.task.loop = Mock(return_value=[None, dark])
         panel._search_recipe_panel.side_effect = [None]
         with self.assertRaisesRegex(RecipeNotFoundError, "all_recipes"):
-            panel.open_recipe(initial, recipe)
+            panel.open_recipe(recent, recipe)
         self.task.click.assert_not_called()
+
+        # 4-tab cooking pot without recent tab: already on all_recipes skips redundant switch,
+        # while another active tab clicks slot 0 (625/1920, 181/1080).
+        pot_panel = self.building(HomeBuilding.COOKING_POT)
+        pot_all = cv2.imread("ok_templates/home_recipes_cooking_pot_all_recipes_3.png")
+        assert pot_all is not None
+        pot_recovery = pot_all.copy()
+        pot_recovery[160:202, 601:649], pot_recovery[160:202, 746:794] = (
+            pot_all[160:202, 746:794].copy(),
+            pot_all[160:202, 601:649].copy(),
+        )
+        pot_panel.on_recipe = Mock(return_value=False)
+        pot_panel.on_building = Mock(return_value=True)
+        pot_panel._search_recipe_panel = Mock(return_value=None)
+        self.task.click.reset_mock()
+        with self.assertRaisesRegex(RecipeNotFoundError, "Recipe details"):
+            pot_panel.open_recipe(pot_all, recipe)
+        pot_panel._search_recipe_panel.assert_called_once_with(pot_all, recipe, selection_checked=True)
+        self.task.click.assert_not_called()
+
+        pot_panel._search_recipe_panel.reset_mock()
+        pot_panel._search_recipe_panel.side_effect = [None, selected]
+        self.task.loop = Mock(return_value=[pot_recovery, pot_all])
+        self.assertIs(pot_panel.open_recipe(pot_recovery, recipe), selected)
+        self.assertEqual(self.task.click.call_args_list, [call(*recipe_tab_pos(4, 0), after_sleep=0.45)])
+        self.assertEqual(
+            pot_panel._search_recipe_panel.call_args_list,
+            [call(pot_recovery, recipe, selection_checked=True), call(pot_all, recipe)],
+        )
 
     def test_recipe_search_scrolls_by_visible_rows_and_checks_the_bottom_page(self):
         first = np.full((64, 96, 3), 40, dtype=np.uint8)
@@ -266,37 +296,57 @@ class ProductionPanelTests(unittest.TestCase):
         self.assertEqual(self.task.click.call_args_list.count(call(0.820, 0.839)), 1)
 
     def test_workbench_and_workshop_only_search_the_recipe_tab(self):
-        initial, tab_frame = np.zeros((1080, 1920, 3), dtype=np.uint8), object()
-        for building, recipe_key, tab in (
-            (HomeBuilding.WORKBENCH, "soft_fleece_scarf", "merchandise"),
-            (HomeBuilding.WORKBENCH, "large_seeking_totem", "adventure"),
-            (HomeBuilding.WORKSHOP, ORNAMENT, "merchandise"),
-            (HomeBuilding.WORKSHOP, "fengrang_compass", "adventure"),
-        ):
+        workbench_default = cv2.imread("ok_templates/home_recipes_workbench_default_0.png")
+        workbench_merch = cv2.imread("ok_templates/home_recipes_workbench_merchandise_0.png")
+        workshop_default = cv2.imread("ok_templates/home_recipes_workshop_adventure_inactive.png")
+        workshop_merch = cv2.imread("ok_templates/home_recipes_workshop_merchandise_0.png")
+        workshop_adv = cv2.imread("ok_templates/home_recipes_workshop_adventure_active.png")
+        assert all(
+            frame is not None
+            for frame in (workbench_default, workbench_merch, workshop_default, workshop_merch, workshop_adv)
+        )
+        dark = np.zeros_like(workshop_default)
+        cases = (
+            (HomeBuilding.WORKBENCH, "soft_fleece_scarf", workbench_default, workbench_merch, 2, "merchandise"),
+            (HomeBuilding.WORKBENCH, "large_seeking_totem", workbench_default, workshop_adv, 3, "adventure"),
+            (HomeBuilding.WORKSHOP, "rite_of_justice_ornament", workshop_default, workshop_merch, 2, "merchandise"),
+            (HomeBuilding.WORKSHOP, "fengrang_compass", workshop_default, workshop_adv, 3, "adventure"),
+        )
+        for building, recipe_key, initial, tab_frame, target_index, label in cases:
             with self.subTest(building=building, recipe_key=recipe_key):
                 panel = self.building(building)
                 recipe = HOME_RECIPES[recipe_key]
                 panel.on_recipe = Mock(return_value=False)
                 panel._search_recipe_panel = Mock(return_value=None)
-                panel.next_frame = Mock(return_value=tab_frame)
-                button = Box(898, 165, 36, 34)
-                self.task.find_one = Mock(side_effect=[None, button, button])
-                self.task.loop = Mock(return_value=[initial, tab_frame])
-                panel.on_building = Mock(return_value=True)
-                self.task.click_box = Mock()
+                panel.on_building = Mock(side_effect=[False, True, True, True, True])
                 panel._words = Mock(side_effect=AssertionError("Tab locations must not use OCR"))
+                self.task.find_one = Mock(side_effect=AssertionError("Tab locations must not use templates"))
+                self.task.click_box = Mock()
                 self.task.click = Mock()
-                with self.assertRaises(RecipeNotFoundError):
+                # Off-building, None, dark, swallowed click, then switched target tab.
+                self.task.loop = Mock(return_value=[initial, None, dark, initial, initial, tab_frame])
+                with self.assertRaisesRegex(RecipeNotFoundError, "Recipe details"):
                     panel.open_recipe(initial, recipe)
-                self.task.click_box.assert_called_once_with(button, after_sleep=0.45)
-                self.assertEqual(self.task.find_one.call_args.args, (RECIPE_TAB_FEATURES[tab][1:],))
+                expected_click = call(*recipe_tab_pos(4, target_index), after_sleep=0.45)
+                self.assertEqual(self.task.click.call_args_list, [expected_click, expected_click])
                 panel._search_recipe_panel.assert_called_once_with(tab_frame, recipe)
 
-                self.task.find_one.side_effect = None
-                self.task.find_one.return_value = None
-                self.task.click_box.reset_mock()
+                # Already on the target tab: zero tab clicks before searching.
+                self.task.click.reset_mock()
                 panel._search_recipe_panel.reset_mock()
-                with self.assertRaises(RecipeNotFoundError):
+                panel.on_building = Mock(return_value=True)
+                selected = object()
+                panel._search_recipe_panel.return_value = selected
+                self.task.loop = Mock(return_value=[tab_frame])
+                self.assertIs(panel.open_recipe(tab_frame, recipe), selected)
+                self.task.click.assert_not_called()
+                panel._search_recipe_panel.assert_called_once_with(tab_frame, recipe)
+
+                # Unreadable frames time out without clicking or searching.
+                self.task.click.reset_mock()
+                panel._search_recipe_panel.reset_mock()
+                self.task.loop = Mock(return_value=[None, dark])
+                with self.assertRaisesRegex(RecipeNotFoundError, label):
                     panel.open_recipe(initial, recipe)
                 self.task.click.assert_not_called()
                 panel._search_recipe_panel.assert_not_called()
@@ -539,4 +589,24 @@ class ProductionScreenTest(unittest.TestCase):
         self.task.click_box.assert_called_once()
         card = self.task.click_box.call_args.args[0]
         self.assertLess(card.center()[1] / 1080, 0.242)
+        self.task.scroll_relative.assert_not_called()
+
+    def test_workshop_switches_from_production_tab_to_merchandise_for_rite_of_justice(self):
+        panel = self.building(HomeBuilding.WORKSHOP)
+        recipe = HOME_RECIPES["rite_of_justice_ornament"]
+        production_tab = cv2.imread("ok_templates/home_recipes_workshop_adventure_inactive.png")
+        merchandise_tab = cv2.imread("ok_templates/home_recipes_workshop_merchandise_0.png")
+        assert production_tab is not None and merchandise_tab is not None
+        self.task.ocr = Mock(side_effect=AssertionError("Tab switching and card selection must not use OCR"))
+        self.task.click = Mock()
+        self.task.click_box = Mock()
+        self.task.scroll_relative = Mock()
+        self.task.loop = Mock(side_effect=[[production_tab, merchandise_tab], [merchandise_tab, merchandise_tab]])
+
+        self.assertTrue(panel.on_building(production_tab))
+        self.assertTrue(panel.on_building(merchandise_tab))
+        panel.on_recipe = Mock(side_effect=[False, False, False, True])
+        self.assertIs(panel.open_recipe(production_tab, recipe), merchandise_tab)
+        self.task.click.assert_called_once_with(*recipe_tab_pos(4, 2), after_sleep=0.45)
+        self.task.click_box.assert_called_once()
         self.task.scroll_relative.assert_not_called()
