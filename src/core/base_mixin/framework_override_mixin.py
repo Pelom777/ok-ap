@@ -8,9 +8,24 @@ from ok.core.events import communicate
 from ok.feature.FeatureSet import adjust_coordinates
 
 from src.core.base_mixin._typing import TaskMixinBase
+from src.interaction import mouse
 from src.interaction.child_session import is_child_session_interaction, is_child_session_window
 from src.interaction.key import release_held_input
 from src.interaction.mouse import run_at_window_pos
+
+
+def _scroll_chunks(count: int, step: int) -> list[int]:
+    """将大额滚轮拆成不超过 step 格的小批，避免虚拟列表预加载缓冲被一次冲穿。"""
+    if step <= 0 or abs(count) <= step:
+        return [count]
+    sign = 1 if count > 0 else -1
+    remaining = abs(count)
+    chunks: list[int] = []
+    while remaining > 0:
+        chunk = min(step, remaining)
+        chunks.append(sign * chunk)
+        remaining -= chunk
+    return chunks
 
 
 class FrameworkOverrideMixin(TaskMixinBase):
@@ -272,22 +287,68 @@ class FrameworkOverrideMixin(TaskMixinBase):
             box = [b.box if hasattr(b, "box") else b for b in box]
         return super().click_box(box, *args, **kwargs)
 
-    def scroll(self, x: int | float, y: int | float, count: int, after_sleep: float = 0) -> None:
-        """按屏幕绝对像素坐标（或 0~1 相对比例坐标）滚轮。"""
+    def scroll(
+        self,
+        x: int | float,
+        y: int | float,
+        count: int,
+        after_sleep: float = 0,
+        *,
+        step: int = 0,
+        step_sleep: float = 0.0,
+    ) -> None:
+        """按屏幕绝对像素坐标（或 0~1 相对比例坐标）滚轮。
+
+        ``step > 0`` 时按最多 ``step`` 格分批发送，批间等待 ``step_sleep`` 秒；
+        本机模式下在同一次光标停靠内发完全部批次，避免反复移动光标。
+        """
         if 0 < x < 1 or 0 < y < 1:
-            return self.scroll_relative(x, y, count, after_sleep=after_sleep)
+            return self.scroll_relative(x, y, count, after_sleep=after_sleep, step=step, step_sleep=step_sleep)
         px, py = int(x), int(y)
+        chunks = _scroll_chunks(int(count), int(step))
         interaction = getattr(getattr(self, "executor", None), "interaction", None)
         if is_child_session_interaction(interaction) or is_child_session_window(getattr(self, "hwnd", None)):
-            super().scroll(px, py, count)
+            for idx, chunk in enumerate(chunks):
+                super().scroll(px, py, chunk)
+                if idx + 1 < len(chunks) and step_sleep > 0:
+                    self.sleep(step_sleep)
+        elif len(chunks) == 1 or mouse.window_input_handlers is not None:
+            for idx, chunk in enumerate(chunks):
+                run_at_window_pos(self.get_game_hwnd(), super().scroll, px, py, self.scroll_cursor_delay, px, py, chunk)
+                if idx + 1 < len(chunks) and step_sleep > 0:
+                    self.sleep(step_sleep)
         else:
-            run_at_window_pos(self.get_game_hwnd(), super().scroll, px, py, self.scroll_cursor_delay, px, py, count)
+            super_scroll = super().scroll
+
+            def _send_chunks() -> None:
+                for idx, chunk in enumerate(chunks):
+                    super_scroll(px, py, chunk)
+                    if idx + 1 < len(chunks) and step_sleep > 0:
+                        self.sleep(step_sleep)
+
+            run_at_window_pos(self.get_game_hwnd(), _send_chunks, px, py, self.scroll_cursor_delay)
         if after_sleep > 0:
             self.sleep(after_sleep)
 
-    def scroll_relative(self, x: float, y: float, count: int, after_sleep: float = 0) -> None:
+    def scroll_relative(
+        self,
+        x: float,
+        y: float,
+        count: int,
+        after_sleep: float = 0,
+        *,
+        step: int = 0,
+        step_sleep: float = 0.0,
+    ) -> None:
         """按屏幕相对坐标比例滚轮。"""
-        self.scroll(int(self.width * x), int(self.height * y), count, after_sleep=after_sleep)
+        self.scroll(
+            int(self.width * x),
+            int(self.height * y),
+            count,
+            after_sleep=after_sleep,
+            step=step,
+            step_sleep=step_sleep,
+        )
 
     def info_set(self, key, value):
         """写入运行时信息，自动追加当前账号后缀。"""

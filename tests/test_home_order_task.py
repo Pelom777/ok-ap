@@ -227,7 +227,7 @@ class BoardAndInventoryTests(unittest.TestCase):
                     return [c.items[0] for c in cells], more
 
                 ids, more = read("inventory", 33)
-                self.assertTrue(more)
+                self.assertEqual(more, 19)
                 self.assertEqual(len(ids), 45)
                 self.assertEqual(ids[:5], [300001, 300000, 317001, 301001, 301000])
                 self.assertEqual(ids[19:24], list(range(400101, 400106)))

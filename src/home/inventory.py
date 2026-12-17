@@ -27,11 +27,25 @@ from src.image.home_inventory import (
 from src.image.home_items import reference_frame
 
 COMPASS_NAMES = {1830001: "praise_compass", 1830002: "fertility_compass"}
+# Backpack grids use a virtual ScrollRect with ~1.5-2 pre-instantiated buffer rows.
+# Chunking into 4-tick (~1 row) bursts spaced by 60ms lets the game spawn rows without Elastic rollback.
+SCROLL_CHUNK_TICKS = 4
+SCROLL_CHUNK_SLEEP = 0.06
 
 
 class HomeInventory:
     def __init__(self, task) -> None:
         self.task = task
+
+    def _scroll_page(self, ticks: int, *, after_sleep: float) -> None:
+        self.task.scroll_relative(
+            0.42,
+            0.65,
+            -ticks,
+            after_sleep=after_sleep,
+            step=SCROLL_CHUNK_TICKS,
+            step_sleep=SCROLL_CHUNK_SLEEP,
+        )
 
     def _open(self) -> int | None:
         if not self.task.ui_ensure(page_menu):
@@ -178,7 +192,7 @@ class HomeInventory:
                 misses += 1
                 if misses >= 3:
                     return
-                self.task.scroll_relative(0.42, 0.65, -ticks, after_sleep=0.35)
+                self._scroll_page(ticks, after_sleep=0.35)
                 image = self._tab_frame(tab)
                 continue
             misses = 0
@@ -200,7 +214,7 @@ class HomeInventory:
             )
             if not ticks or not wanted:
                 return
-            self.task.scroll_relative(0.42, 0.65, -ticks, after_sleep=0.19)
+            self._scroll_page(ticks, after_sleep=0.19)
             image = self._tab_frame(tab)
         raise HomeReadError(f"Backpack tab {tab} did not settle")
 
@@ -217,7 +231,7 @@ class HomeInventory:
                 misses += 1
                 if misses >= 3:
                     return total
-                self.task.scroll_relative(0.42, 0.65, -ticks, after_sleep=0.35)
+                self._scroll_page(ticks, after_sleep=0.35)
                 image = self._equipment_frame(slot)
                 continue
             misses = 0
@@ -240,7 +254,7 @@ class HomeInventory:
             prev_sig = sig
             prev_image = image
             prev_rows = rows
-            self.task.scroll_relative(0.42, 0.65, -ticks, after_sleep=0.19)
+            self._scroll_page(ticks, after_sleep=0.19)
             image = self._equipment_frame(slot)
         raise HomeReadError(f"Backpack equipment tab {slot} did not settle")
 

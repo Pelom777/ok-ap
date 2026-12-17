@@ -26,6 +26,10 @@ EQUIP_TABS: dict[int, tuple[int, int]] = {
 }
 COLUMNS = (313, 432, 551, 671, 790, 909, 1028, 1148, 1267)
 RARITY_BGR = np.array([(173, 159, 134), (129, 210, 38), (255, 170, 52), (255, 81, 140), (41, 182, 255)])
+ROW_PITCH = 133
+SCROLL_TARGET_Y = 250
+SCROLL_PX_PER_TICK = 33.65
+ITEM_VIEWPORT_BOTTOM = 926
 EQUIP_VIEWPORT_BOTTOM = 865
 EQUIP_ICON_SIDE = 94
 EQUIP_MATCH_THRESHOLD = 0.43
@@ -131,6 +135,11 @@ class Cell:
         return frame[self.y + 98 : self.y + 119, self.x - 37 : self.x + 38]
 
 
+def _page_scroll_ticks(last_row_y: int) -> int:
+    """Compute wheel ticks that land the row below ``last_row_y`` near ``y=250`` (centered in ``[230, 270]``)."""
+    return max(4, round((last_row_y + ROW_PITCH - SCROLL_TARGET_Y) / SCROLL_PX_PER_TICK))
+
+
 def grid(frame, tab):
     """Return matched item cells and wheel ticks to the next unread row."""
     rows = _rows(frame)
@@ -174,13 +183,14 @@ def grid(frame, tab):
             group = [key for key in group if BACKPACK_ITEMS[key].grade == grade]
         if group:
             cells.append(Cell(x, y, tuple(group)))
-    # A wheel tick moves about 33 reference pixels. If the first row was clipped
-    # there can be four complete rows instead of five. Never skip the partial row.
-    next_top = rows[-1] + 133
+    # A wheel tick moves about 33.65 reference pixels. Target y=250 so the next
+    # unread row clears the y=230 top cutoff without clipping the fifth row.
+    next_top = rows[-1] + ROW_PITCH
     more = cards[-1][0] == COLUMNS[-1] and (
-        next_top + 5 > 925 or frame[next_top + 5 : next_top + 17, 268:279, 1].mean() > 155
+        next_top > ITEM_VIEWPORT_BOTTOM - 6
+        or frame[next_top + 3 : min(next_top + 15, ITEM_VIEWPORT_BOTTOM), 268:279, 1].mean() > 155
     )
-    return cells, 4 * len(rows) if more else 0
+    return cells, _page_scroll_ticks(rows[-1]) if more else 0
 
 
 def equip_rows(frame: MatLike) -> list[int]:
@@ -205,15 +215,22 @@ def equip_viewport_signature(frame: MatLike) -> MatLike:
 
 
 def equip_scroll_ticks(frame: MatLike, rows: Sequence[int] | None = None) -> int:
-    """Return adaptive 5-row wheel ticks when all 5 visible rows are full, else 0."""
+    """Return adaptive wheel ticks when another row may lie past the bottom toolbar, else 0."""
     ref = reference_frame(frame)
     resolved_rows = equip_rows(ref) if rows is None else list(rows)
-    if len(resolved_rows) < 5:
+    if not resolved_rows:
         return 0
     last_cols = _equip_row_columns(ref, resolved_rows[-1])
-    if not last_cols or last_cols[-1] != COLUMNS[-1]:
-        return 0
-    return max(4, round((resolved_rows[-1] + 133 - 242) / 33.6))
+    next_top = resolved_rows[-1] + ROW_PITCH
+    more = (
+        bool(last_cols)
+        and last_cols[-1] == COLUMNS[-1]
+        and (
+            next_top > EQUIP_VIEWPORT_BOTTOM - 6
+            or ref[next_top + 3 : min(next_top + 15, EQUIP_VIEWPORT_BOTTOM), 268:279, 1].mean() > 155
+        )
+    )
+    return _page_scroll_ticks(resolved_rows[-1]) if more else 0
 
 
 @lru_cache(maxsize=32)
@@ -245,6 +262,16 @@ def equip_cell_score(frame: MatLike, x: int, y: int, icon: str) -> float:
     if area.shape[0] < EQUIP_ICON_SIDE or area.shape[1] < EQUIP_ICON_SIDE:
         return 0.0
     texture, m_full, m_badge = _equip_templates(icon)
+    visible = EQUIP_VIEWPORT_BOTTOM - y - 4
+    if visible < EQUIP_ICON_SIDE:
+        if visible <= 0:
+            return 0.0
+        m_full = m_full.copy()
+        m_badge = m_badge.copy()
+        m_full[visible:] = 0
+        m_badge[visible:] = 0
+        if not m_full.any():
+            return 0.0
     score_full = _masked_template_score(area, texture, m_full)
     if EQUIP_BADGE_RETRY_FLOOR <= score_full < EQUIP_MATCH_THRESHOLD and m_badge.any():
         return max(score_full, _masked_template_score(area, texture, m_badge))

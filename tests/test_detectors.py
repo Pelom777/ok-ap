@@ -54,7 +54,8 @@ class FakeTask(BaseGameTask):
     def detect_with_scroll(self, *args, **kwargs):
         return BaseGameTask.detect_with_scroll(cast(Any, self), *args, **kwargs)
 
-    def scroll(self, x, y, count, after_sleep=0):
+    def scroll(self, x, y, count, after_sleep=0, *, step=0, step_sleep=0.0):
+        del step, step_sleep
         self.calls.append(("scroll", (x, y, count)))
         if after_sleep:
             self.sleep(after_sleep)
@@ -492,6 +493,106 @@ class TestScrollDelay(unittest.TestCase):
                 ("pos", 960, 270),
                 ("scroll", 960, 270, 2),
                 ("sleep", 0.1),
+            ],
+        )
+
+    def test_chunked_scroll_batches_once_locally_and_per_chunk_in_child_or_cloud_sessions(self):
+        from unittest.mock import patch
+
+        from src.interaction import mouse
+
+        calls = []
+
+        class MockBaseTask:
+            width = 1920
+            height = 1080
+
+            def scroll(self, x, y, count):
+                calls.append(("scroll", x, y, count))
+
+            def scroll_relative(self, x, y, count):
+                self.scroll(int(self.width * x), int(self.height * y), count)
+
+        class Task(FrameworkOverrideMixin, MockBaseTask):
+            def get_game_hwnd(self):
+                return 1
+
+            def sleep(self, timeout):
+                calls.append(("sleep", timeout))
+
+        run_funcs = []
+
+        def run_at_window(_hwnd, func, x, y, _wait, *args):
+            run_funcs.append(func)
+            calls.append(("pos", x, y))
+            func(*args)
+
+        # 1) Local Windows: single cursor park sends all chunks spaced by step_sleep.
+        with (
+            patch.object(mouse, "window_input_handlers", None),
+            patch("src.core.base_mixin.framework_override_mixin.run_at_window_pos", side_effect=run_at_window),
+        ):
+            Task().scroll_relative(0.5, 0.5, -10, after_sleep=0.19, step=4, step_sleep=0.06)
+        self.assertEqual(len(run_funcs), 1)
+        self.assertEqual(
+            calls,
+            [
+                ("pos", 960, 540),
+                ("scroll", 960, 540, -4),
+                ("sleep", 0.06),
+                ("scroll", 960, 540, -4),
+                ("sleep", 0.06),
+                ("scroll", 960, 540, -2),
+                ("sleep", 0.19),
+            ],
+        )
+
+        # 2) Child session: bypasses host run_at_window_pos and spaces each chunk.
+        calls.clear()
+        run_funcs.clear()
+        with (
+            patch(
+                "src.core.base_mixin.framework_override_mixin.is_child_session_interaction",
+                return_value=True,
+            ),
+            patch("src.core.base_mixin.framework_override_mixin.run_at_window_pos", side_effect=run_at_window),
+        ):
+            Task().scroll_relative(0.5, 0.5, -9, after_sleep=0.19, step=4, step_sleep=0.06)
+        self.assertEqual(run_funcs, [])
+        self.assertEqual(
+            calls,
+            [
+                ("scroll", 960, 540, -4),
+                ("sleep", 0.06),
+                ("scroll", 960, 540, -4),
+                ("sleep", 0.06),
+                ("scroll", 960, 540, -1),
+                ("sleep", 0.19),
+            ],
+        )
+
+        # 3) Cloud game (window_input_handlers bound): passes BaseTask.scroll directly to run_at_window_pos.
+        calls.clear()
+        run_funcs.clear()
+        with (
+            patch.object(mouse, "window_input_handlers", {"run_at_window_pos": run_at_window}),
+            patch("src.core.base_mixin.framework_override_mixin.run_at_window_pos", side_effect=run_at_window),
+        ):
+            Task().scroll_relative(0.5, 0.5, -9, after_sleep=0.19, step=4, step_sleep=0.06)
+        self.assertEqual(len(run_funcs), 3)
+        self.assertTrue(all(getattr(fn, "__func__", None) is MockBaseTask.scroll for fn in run_funcs))
+        self.assertEqual(
+            calls,
+            [
+                ("pos", 960, 540),
+                ("scroll", 960, 540, -4),
+                ("sleep", 0.06),
+                ("pos", 960, 540),
+                ("scroll", 960, 540, -4),
+                ("sleep", 0.06),
+                ("pos", 960, 540),
+                ("scroll", 960, 540, -1),
+                ("sleep", 0.19),
             ],
         )
 

@@ -53,7 +53,7 @@ from src.home.forge import (
     ForgeRunResult,
     ForgeStatus,
 )
-from src.home.inventory import HomeInventory
+from src.home.inventory import SCROLL_CHUNK_SLEEP, SCROLL_CHUNK_TICKS, HomeInventory
 from src.home.planner import Order
 from src.home.production import (
     PICKER_CLOSE_POS,
@@ -442,16 +442,31 @@ class ForgeImageRecognitionTests(unittest.TestCase):
                     self.assertIsNone(active_tab(cv2.resize(scaled, (1920, 1080), interpolation=cv2.INTER_AREA)))
 
         # Bottom toolbar at y=865 causes ordinary grid() `more` check to return 0 ticks on page 1,
-        # whereas equip_scroll_ticks returns adaptive 5-row (19..20) ticks and stops (0) on partial tail page 2.
+        # whereas equip_scroll_ticks targets y=250 (19..20 ticks), recovers 4-row clipped-top pages,
+        # and stops (0) on short <=4-row tabs or partial tail page 2.
         _, ordinary_ticks = grid(page1, 33)
         self.assertEqual(ordinary_ticks, 0)
         r1 = equip_rows(page1)
         r2 = equip_rows(page2)
         self.assertEqual(r1, [237, 370, 503, 635, 768])
         self.assertEqual(r2, [236, 369, 502, 634, 767])
-        self.assertEqual(equip_scroll_ticks(page1, r1), 20)
+        self.assertEqual(equip_scroll_ticks(page1, r1), 19)
         self.assertIn(equip_scroll_ticks(page1, r1), (19, 20))
         self.assertEqual(equip_scroll_ticks(page2, r2), 0)
+
+        # Short 4-row tab with empty room above y=865 stops immediately, whereas a 4-row page
+        # whose first row was clipped above y=230 keeps scrolling so the 5th row is never skipped.
+        short_tab = page1.copy()
+        short_tab[760:865, 260:1320] = page1[220:221, 260:1320]
+        self.assertEqual(equip_rows(short_tab), r1[:4])
+        self.assertEqual(equip_scroll_ticks(short_tab), 0)
+        clipped_top = page1.copy()
+        clipped_top[220:780, 260:1320] = page1[256:816, 260:1320]
+        clipped_top[780:865, 260:1320] = page1[780:865, 260:1320]
+        clipped_rows = equip_rows(clipped_top)
+        self.assertEqual(len(clipped_rows), 4)
+        self.assertGreater(clipped_rows[-1] + 133 + 64, 865)
+        self.assertEqual(equip_scroll_ticks(clipped_top, clipped_rows), 18)
 
         # Cumulative upward drift (rows[-1] <= 764) adapts to 19 ticks, and y + 64 <= 865 keeps row 5 at y=796.
         shifted_up = page1.copy()
@@ -460,10 +475,21 @@ class ForgeImageRecognitionTests(unittest.TestCase):
         self.assertEqual(equip_scroll_ticks(shifted_up), 19)
 
         shifted_down = page1.copy()
-        shifted_down[248:893, 260:1320] = page1[220:865, 260:1320]
+        shifted_down[248:865, 260:1320] = page1[220:837, 260:1320]
         shifted_down[220:248, 260:1320] = page1[220:221, 260:1320]
         self.assertEqual(equip_rows(shifted_down), [265, 398, 531, 663, 796])
         self.assertEqual(equip_scroll_ticks(shifted_down), 20)
+        dagger_icon = EQUIPMENT_TARGETS["equip_50021"].item.icon
+        assert dagger_icon is not None
+        self.assertEqual(
+            len(match_equip_cells(shifted_down, dagger_icon, rows=[796])),
+            len(match_equip_cells(page1, dagger_icon, rows=[768])),
+        )
+        # Full 9-column last row clamped at y=722 leaves an empty grey margin above y=865 -> stop immediately.
+        clamped_full = page1.copy()
+        clamped_full[220:844, 260:1320] = page1[266:890, 260:1320]
+        clamped_full[844:865, 260:1320] = page1[220:221, 260:1320]
+        self.assertEqual(equip_scroll_ticks(clamped_full, [324, 456, 589, 722]), 0)
 
         # Verify dual-mask rescue when badges/portraits drop full-mask score into [0.22, 0.43).
         spear = EQUIPMENT_TARGETS["equip_50131"]  # 暗华缭乱 (diagonal spear extending into top-right badge)
@@ -634,7 +660,9 @@ class ForgeAutomationTests(unittest.TestCase):
         self.assertEqual(self.clicks, [(round(187 / 1920, 4), round(463 / 1080, 4))])
         self.assertEqual(len(self.scrolls), 1)
         self.assertIn(self.scrolls[0][2], (-19, -20))
-        self.scroll_relative_mock.assert_called_once_with(0.42, 0.65, -20, after_sleep=0.19)
+        self.scroll_relative_mock.assert_called_once_with(
+            0.42, 0.65, -19, after_sleep=0.19, step=SCROLL_CHUNK_TICKS, step_sleep=SCROLL_CHUNK_SLEEP
+        )
         # Two unchanged backpack frames simulate missed Esc presses before the menu appears.
         self.assertEqual(self.send_key_mock.call_args_list, [call("esc", after_sleep=0.4)] * 3)
 
