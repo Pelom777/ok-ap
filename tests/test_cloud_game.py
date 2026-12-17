@@ -454,6 +454,35 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(len(parks), 1)
         self.assertEqual(events[-1], ("mouseMoved", 1912, 1072, None))
 
+        # Mid-scroll abort still parks the cursor once.
+        events.clear()
+        with (
+            patch.object(mouse, "window_input_handlers"),
+            patch.object(launcher, "og", SimpleNamespace(device_manager=manager)),
+            patch("src.interaction.cloud_game.time.sleep"),
+        ):
+            from ok.task.task import BaseTask
+
+            class _AbortScrollTask(FrameworkOverrideMixin, BaseTask):
+                width, height = 1920, 1080
+
+                def get_game_hwnd(self):
+                    return 77
+
+                def sleep(self, timeout):
+                    raise RuntimeError("cancelled")
+
+            abort_task = object.__new__(_AbortScrollTask)
+            abort_task._executor = SimpleNamespace(
+                device_manager=manager, interaction=interaction, nullable_frame=lambda: None, reset_scene=Mock()
+            )
+            launcher._bind_task_input(capture.session)
+            with self.assertRaisesRegex(RuntimeError, "cancelled"):
+                abort_task.scroll(800, 600, -9, step=4, step_sleep=0.06)
+
+        self.assertEqual([e for e in events if e[0] == "mouseWheel"], [("mouseWheel", 800, 600, 480)])
+        self.assertEqual(events[-1], ("mouseMoved", 1912, 1072, None))
+
     def test_camera_wrap_rearms_held_movement(self):
         events = []
 

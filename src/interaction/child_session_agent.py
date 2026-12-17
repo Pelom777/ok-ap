@@ -650,7 +650,7 @@ def install_agent_enhancements() -> None:
                     isinstance(reply, dict)
                     and reply.get("ok")
                     and req.get("park")
-                    and cmd in ("click", "mouse_up", "scroll", "swipe")
+                    and cmd in ("click", "mouse_up", "swipe")
                     and self.window.hwnd
                 ):
                     _park_cursor(self.input, self.window.hwnd)

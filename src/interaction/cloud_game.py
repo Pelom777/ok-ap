@@ -3,7 +3,6 @@
 import math
 import threading
 import time
-from contextlib import contextmanager
 
 from ok.device.capture import BaseCaptureMethod
 from ok.device.interaction import BaseInteraction
@@ -63,8 +62,6 @@ class CloudInteraction(BaseInteraction):
         self._releasing_buttons = set()
         self.position = (960, 540)
         self._park_after_release = False
-        self._defer_park = 0
-        self._park_pending = False
 
     @property
     def background_route_hwnd(self):
@@ -189,29 +186,10 @@ class CloudInteraction(BaseInteraction):
         self.buttons = held
         self.position = fields["x"], fields["y"]
 
-    @contextmanager
-    def _defer_cursor_park(self, *, park_on_exit: bool = True):
-        self._defer_park += 1
-        failed = False
-        try:
-            yield
-        except BaseException:
-            failed = True
-            raise
-        finally:
-            self._defer_park -= 1
-            if self._defer_park == 0 and self._park_pending and (park_on_exit or failed):
-                self._park_pending = False
-                self._park_cursor()
-
-    def _park_cursor(self, *, delay=IDLE_CURSOR_RESTORE_DELAY):
+    def park_cursor(self, *, delay=IDLE_CURSOR_RESTORE_DELAY):
         with self.lock:
             if self.buttons:
                 return
-            if self._defer_park > 0:
-                self._park_pending = True
-                return
-            self._park_pending = False
             if self.position == _CLOUD_IDLE_POS:
                 return
             if delay > 0:
@@ -253,7 +231,7 @@ class CloudInteraction(BaseInteraction):
             except BaseException:
                 if not self.buttons and self._park_after_release:
                     self._park_after_release = False
-                    self._park_cursor()
+                    self.park_cursor()
                 raise
 
     def mouse_up(self, name=None, key="left"):
@@ -264,7 +242,7 @@ class CloudInteraction(BaseInteraction):
                 self._releasing_buttons.remove(key)
             if not self.buttons and self._park_after_release:
                 self._park_after_release = False
-                self._park_cursor()
+                self.park_cursor()
 
     def click(self, x=-1, y=-1, move_back=False, name=None, move=True, down_time=0.02, key="left"):
         with self.lock:
@@ -277,11 +255,7 @@ class CloudInteraction(BaseInteraction):
     def scroll(self, x, y, scroll_amount):
         with self.lock:
             self.move(x, y)
-            try:
-                self._mouse("mouseWheel", x, y, deltaX=0, deltaY=-120 * scroll_amount)
-            finally:
-                if x >= 0 and y >= 0:
-                    self._park_cursor()
+            self._mouse("mouseWheel", x, y, deltaX=0, deltaY=-120 * scroll_amount)
 
     def drag_to(self, start, end, duration):
         with self.lock:
@@ -360,7 +334,6 @@ class CloudInteraction(BaseInteraction):
         self.buttons.clear()
         self._releasing_buttons.clear()
         self._park_after_release = False
-        self._park_pending = False
 
     def on_destroy(self):
         with self.lock:

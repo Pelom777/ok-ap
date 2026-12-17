@@ -273,10 +273,10 @@ class TestGameChildSessionInteraction(unittest.TestCase):
         self.assertTrue(interaction.mouse_up(key="right"))
         self.assertEqual(client.calls[-1], ("mouse_up", {"key": "right", "park": True}))
 
-        # Scroll and swipe with coordinates pass park=True.
+        # Swipe with coordinates passes park=True; raw interaction.scroll matches local mode (parked by FrameworkOverrideMixin).
         client.calls.clear()
         self.assertTrue(interaction.scroll(800, 600, -4))
-        self.assertEqual(client.calls[-1], ("scroll", {"x": 800, "y": 600, "amount": -4, "park": True}))
+        self.assertEqual(client.calls[-1], ("scroll", {"x": 800, "y": 600, "amount": -4}))
         self.assertTrue(interaction.swipe(100, 200, 300, 400, 100))
         self.assertEqual(
             client.calls[-1],
@@ -294,7 +294,7 @@ class TestGameChildSessionInteraction(unittest.TestCase):
             ),
         )
 
-        # 2) Multi-chunk scroll only parks on the final chunk, and parks on mid-scroll abort.
+        # 2) Task scroll parks once after all chunks complete, and still parks on mid-scroll abort.
         class _BaseScroll:
             def __init__(self, inter):
                 self.width, self.height = 1920, 1080
@@ -315,7 +315,8 @@ class TestGameChildSessionInteraction(unittest.TestCase):
             [
                 ("scroll", {"x": 800, "y": 600, "amount": -4}),
                 ("scroll", {"x": 800, "y": 600, "amount": -4}),
-                ("scroll", {"x": 800, "y": 600, "amount": -1, "park": True}),
+                ("scroll", {"x": 800, "y": 600, "amount": -1}),
+                ("park", {}),
             ],
         )
 
@@ -499,7 +500,7 @@ class TestChildSessionAgentEnhancements(unittest.TestCase):
             patch("win32gui.GetClientRect", return_value=(0, 0, 1920, 1080)),
             patch.object(child_session_agent.time, "sleep"),
         ):
-            reply, _ = agent.handle("scroll", {"x": 800, "y": 600, "amount": -3, "park": True})
+            reply, _ = agent.handle("park", {})
         self.assertTrue(reply["ok"])
         self.assertEqual(positions, [])
 
@@ -1038,7 +1039,7 @@ class TestChildSessionCoreAndTasks(unittest.TestCase):
             framework_override_mixin, "run_at_window_pos", side_effect=AssertionError("host scroll called")
         ):
             task.scroll(0.5, 0.5, -3)
-        self.assertEqual(client.calls[-1], ("scroll", {"x": 960, "y": 540, "amount": -3, "park": True}))
+        self.assertEqual(client.calls[-2:], [("scroll", {"x": 960, "y": 540, "amount": -3}), ("park", {})])
 
         # Map pan routes through child-session interaction.
         client.calls.clear()
