@@ -50,8 +50,8 @@ flowchart TD
 
 | 模块 | 职责 |
 |---|---|
-| [home_item_grid.py](../../src/gui/home_item_grid.py) | `ItemGrid` 按常规物品 ID 显示库存、变化和可制作标记；`EquipmentGrid` 按装备 ID 展示 132 件可锻造装备、部位/待办角标与上次盘点数。中文界面支持混合汉字、全拼和首字母搜索 |
-| [home_terminal_tab.py](../../src/gui/home_terminal_tab.py) | 「道具 / 装备 / 制作详情 / 请求管理」四页签、道具数量与生产计划弹窗、装备新增数量与候选配方弹窗、规则管理及启动/停止操作 |
+| [home_item_grid.py](../../src/gui/home_item_grid.py) | 基于 `QListView` + `QAbstractListModel` 的虚拟化网格与长下拉列表模型，内置按文件路径去重的异步 HiDPI 图标缓存（`IconStore`）、主题/字体绘制缓存与单字级拼音检索。`ItemGrid` 按常规物品 ID 显示库存、变化和可制作标记；`EquipmentGrid` 展示 132 件可锻造装备、部位/待办角标与上次盘点数；`ChoiceListModel` 供规则弹窗和超级队列下单选择器复用 |
+| [home_terminal_tab.py](../../src/gui/home_terminal_tab.py) | 「道具 / 装备 / 制作详情 / 请求管理」四页签（延迟初始化与按页签脏标记刷新）、道具数量与生产计划弹窗、装备新增数量与候选配方弹窗、规则管理及启动/停止操作 |
 | [home_inventory_task.py](../../src/tasks/onetime/home_inventory_task.py) | `HomeInventoryTask` 只调用 `refresh()` 扫描常规背包。隐藏的 `HomeProductionTask` 由终端「制作」按钮启动，调用 `TerminalRunner.run()` 依次执行道具波次与装备锻造 |
 | [terminal.py](../../src/home/terminal.py) | `TerminalState` 记录常规库存快照、道具请求、已盘点装备 `equip_stock`、装备新增请求 `equip_requests` 和补货规则。`TerminalStore` 用短事务原子保存到 `user_data/home/terminal.json` |
 | [planner.py](../../src/home/planner.py) | `plan_items` 递归计算常规物品缺口，`plan_orders` 选择可完整交付的订单组合。只依赖静态数据和标准库 |

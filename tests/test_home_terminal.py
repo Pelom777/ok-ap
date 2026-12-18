@@ -14,10 +14,11 @@ from ok import og
 from ok.core.start_controller import StartController
 from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.dialogs import Dialog
-from ok.ui.qt.kit.inputs import NumberBox
+from ok.ui.qt.kit.inputs import ComboBox, NumberBox
 from ok.ui.qt.kit.table import Table
 from ok.ui.qt.tasks.tasks_page import task_status, visible_tasks
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QApplication, QLineEdit, QMenu
 
 from src.config import config
@@ -33,7 +34,7 @@ from src.data.home_forging import (
     EquipmentTarget,
 )
 from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, ITEM_RECIPES, TERMINAL_RECIPES, output_ids
-from src.gui.home_item_grid import KEY, item_icon, matches_item
+from src.gui.home_item_grid import KEY, icon_path, icon_store, item_icon, matches_item
 from src.gui.home_terminal_tab import HomeTerminalTab
 from src.home.forge import ForgeRunner, ForgeRunResult, ForgeStatus
 from src.home.orders.board import BoardScan
@@ -987,9 +988,9 @@ class TerminalGuiTests(unittest.TestCase):
         )
         grid = self.tab.grid
         self.assertEqual(grid.count(), len(BACKPACK_ITEMS) + len(FOOD_PRIORITIES))
-        self.assertGreaterEqual(grid.visualItemRect(grid.item(0)).height(), 100)
+        self.assertGreaterEqual(grid.visualRect(grid.model().index(0, 0)).height(), 100)
         self.tab.search.setText("ruanmub")
-        found = {grid.item(i).data(KEY) for i in range(grid.count()) if not grid.item(i).isHidden()}
+        found = set(grid.visible_keys())
         self.assertIn(BOARD, found)
         self.assertNotIn(WOOD, found)
 
@@ -998,11 +999,12 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertIn("优先高品质食材", self.tab.names[HIGH])
         self.assertIn("优先低品质食材", self.tab.names[LOW])
         self.assertEqual(grid.filter_items("星临者素肉丸", True, 1), 7)
+        index = grid.index_for_key(HIGH)
+        self.assertTrue(index.isValid())
+        self.assertNotIn("★", index.data())
         self.assertEqual(grid.filter_items("星临者素肉丸", True, 2), 0)
-        item = next(grid.item(i) for i in range(grid.count()) if grid.item(i).data(KEY) == HIGH)
-        self.assertNotIn("★", item.text())
         with patch.object(self.tab, "_choose_quantity") as choose:
-            self.tab._choose(item)
+            self.tab._choose(HIGH)
         choose.assert_called_once_with(HIGH, 1, False)
         with self.store.edit() as state:
             state.snapshot({MEATBALLS: 1, 9004204: 2})
@@ -1060,9 +1062,7 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertIn("未全部确认交付", self.tab.caption.text())
 
     def test_two_step_confirmation_and_cancel(self):
-        item = next(
-            self.tab.grid.item(i) for i in range(self.tab.grid.count()) if self.tab.grid.item(i).data(KEY) == BOARD
-        )
+        self.assertTrue(self.tab.grid.index_for_key(BOARD).isValid())
         opened = []
 
         def choose(dialog):
@@ -1076,14 +1076,14 @@ class TerminalGuiTests(unittest.TestCase):
             patch.object(Dialog, "exec", autospec=True, side_effect=[True, False]),
             patch.object(self.tab, "_launch") as launch,
         ):
-            self.tab._choose(item)
+            self.tab._choose(BOARD)
             launch.assert_not_called()
         with (
             patch.object(Dialog, "exec", autospec=True, side_effect=choose),
             patch.object(self.tab, "_ready", return_value=True),
             patch.object(self.tab, "_launch") as launch,
         ):
-            self.tab._choose(item)
+            self.tab._choose(BOARD)
             self.assertEqual(len(opened), 2)
             self.assertEqual(self.store.read().pending[0].quantity, 11)
             launch.assert_not_called()
@@ -1203,7 +1203,7 @@ class TerminalGuiTests(unittest.TestCase):
         hand_idx = next(i for i in range(self.tab.equip_slot.count()) if self.tab.equip_slot.itemData(i) == 5)
         self.tab.equip_slot.setCurrentIndex(hand_idx)
         self.assertEqual(self.tab.equip_group.currentData(), "陷阵勇志")
-        visible_hand = {egrid.item(i).data(KEY) for i in range(egrid.count()) if not egrid.item(i).isHidden()}
+        visible_hand = set(egrid.visible_keys())
         self.assertIn(CLOUD_RING, visible_hand)
         self.assertTrue(
             all(
@@ -1219,10 +1219,10 @@ class TerminalGuiTests(unittest.TestCase):
         # Reset slot to All and test pinyin initials for both item name ("yxy" -> 云霞涌) and set name ("jswq" -> 金色武器)
         self.tab.equip_slot.setCurrentIndex(0)
         self.tab.search.setText("yxy")
-        found_item = {egrid.item(i).data(KEY) for i in range(egrid.count()) if not egrid.item(i).isHidden()}
+        found_item = set(egrid.visible_keys())
         self.assertIn(CLOUD_RING, found_item)
         self.tab.search.setText("jswq")
-        found_group = {egrid.item(i).data(KEY) for i in range(egrid.count()) if not egrid.item(i).isHidden()}
+        found_group = set(egrid.visible_keys())
         self.assertIn(GOLD_BLADE, found_group)
         self.assertTrue(all(EQUIPMENT_TARGETS_BY_ID[k].group_name == "金色武器" for k in found_group))
 
@@ -1290,11 +1290,7 @@ class TerminalGuiTests(unittest.TestCase):
 
     def test_equipment_order_edit_delete_details_and_cancel(self):
         self.tab.tabs.set_current("equipment")
-        card = next(
-            self.tab.equip_grid.item(i)
-            for i in range(self.tab.equip_grid.count())
-            if self.tab.equip_grid.item(i).data(KEY) == CLOUD_RING
-        )
+        self.assertTrue(self.tab.equip_grid.index_for_key(CLOUD_RING).isValid())
 
         def place_order(dialog: Dialog) -> bool:
             box = dialog.findChild(NumberBox)
@@ -1311,7 +1307,7 @@ class TerminalGuiTests(unittest.TestCase):
             return True
 
         with patch.object(Dialog, "exec", autospec=True, side_effect=place_order):
-            self.tab.equip_grid.itemClicked.emit(card)
+            self.tab.equip_grid.item_activated.emit(CLOUD_RING)
 
         self.assertEqual(self.tab.tabs.current_key(), "details")
         self.assertEqual(self.tab.tabs.item("details").count_label.text(), "1")
@@ -1366,13 +1362,125 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertEqual(self.store.read().equip_requests, [])
         self.assertEqual(self.tab.details.rowCount(), 0)
         self.assertFalse(self.tab.continue_button.isEnabled())
-        updated_card = next(
-            self.tab.equip_grid.item(i)
-            for i in range(self.tab.equip_grid.count())
-            if self.tab.equip_grid.item(i).data(KEY) == CLOUD_RING
-        )
-        self.assertEqual(updated_card.data(KEY + 1)[0], 17)
-        self.assertEqual(updated_card.data(KEY + 1)[4], "17")
+        self.tab.tabs.set_current("equipment")
+        updated_data = self.tab.equip_grid.row_data(CLOUD_RING)
+        self.assertIsNotNone(updated_data)
+        self.assertEqual(updated_data[0], 17)
+        self.assertEqual(updated_data[4], "17")
+
+    def test_lazy_startup_and_per_tab_dirty_sync(self):
+        fresh = HomeTerminalTab(self.store)
+        fresh.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        try:
+            self.assertFalse(fresh.grid.has_data)
+            self.assertFalse(fresh.equip_grid.has_data)
+            self.assertEqual(fresh.details.rowCount(), 0)
+            self.assertEqual(fresh.rules.rowCount(), 0)
+            fresh.resize(860, 630)
+            fresh.show()
+            self.app.processEvents()
+            self.assertEqual(fresh.grid.count(), len(BACKPACK_ITEMS) + len(FOOD_PRIORITIES))
+            self.assertFalse(fresh.equip_grid.has_data)
+            fresh.tabs.set_current("equipment")
+            self.assertEqual(fresh.equip_grid.count(), 132)
+            with patch.object(fresh.grid, "populate") as repopulate:
+                fresh.tabs.set_current("inventory")
+                repopulate.assert_not_called()
+        finally:
+            fresh.close()
+            fresh.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    def test_virtual_model_updates_in_place_preserving_scroll_and_selection(self):
+        from PySide6.QtCore import QPoint
+
+        grid = self.tab.grid
+        sb = grid.verticalScrollBar()
+        sb.setValue(480)
+        self.app.processEvents()
+        self.assertEqual(sb.value(), 480)
+        visible_idx = grid.indexAt(QPoint(24, 24))
+        self.assertTrue(visible_idx.isValid())
+        selected_key = visible_idx.data(KEY)
+        grid.setCurrentIndex(visible_idx)
+        self.app.processEvents()
+        scroll_before = sb.value()
+        self.assertGreater(scroll_before, 0)
+        resets = []
+        changes = []
+        grid.model().modelReset.connect(lambda: resets.append(1))
+        grid.model().dataChanged.connect(lambda *_: changes.append(1))
+        with self.store.edit() as state:
+            state.snapshot({WOOD: 75})
+        self.tab._tick()
+        self.assertEqual(resets, [])
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(sb.value(), scroll_before)
+        self.assertEqual(grid.currentIndex().data(KEY), selected_key)
+        self.assertEqual(grid.row_data(WOOD)[0], 75)
+
+    def test_async_icon_store_deduplicates_paths_and_survives_widget_teardown(self):
+        self.assertEqual(icon_path(MEATBALLS), icon_path(HIGH))
+        self.assertEqual(icon_path(MEATBALLS), icon_path(LOW))
+        self.assertIs(item_icon(MEATBALLS), item_icon(HIGH))
+        store = icon_store()
+        store.clear_cache()
+        pm = QPixmap(self.tab.grid.viewport().size())
+        self.tab.grid.viewport().render(pm)
+        # First cold paint queues async decode without blocking to load all 229 files.
+        self.assertLess(len(store._pixmaps), 10)
+        import time
+
+        deadline = time.monotonic() + 5.0
+        while store.has_pending() and time.monotonic() < deadline:
+            self.app.processEvents()
+            time.sleep(0.01)
+        self.app.processEvents()
+        self.assertIsNotNone(store.pixmap(icon_path(WOOD), 54))
+
+        # Destroying a tab while icons are decoding must not raise or crash.
+        store.clear_cache()
+        ephemeral = HomeTerminalTab(self.store)
+        ephemeral.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        ephemeral.resize(860, 630)
+        ephemeral.show()
+        self.app.processEvents()
+        ephemeral.grid.viewport().render(QPixmap(ephemeral.grid.viewport().size()))
+        ephemeral.close()
+        ephemeral.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        deadline = time.monotonic() + 5.0
+        while store.has_pending() and time.monotonic() < deadline:
+            self.app.processEvents()
+            time.sleep(0.01)
+        self.app.processEvents()
+
+    def test_rule_dialog_model_combo_filters_and_avoids_full_icon_decode_on_popup(self):
+        store = icon_store()
+        store.clear_cache()
+
+        def inspect_dialog(dialog: Dialog) -> bool:
+            combo = dialog.findChild(ComboBox)
+            search = dialog.findChild(QLineEdit)
+            assert combo is not None and search is not None
+            self.assertEqual(combo.count(), len(TERMINAL_RECIPES))
+            self.assertTrue(combo.view().uniformItemSizes())
+            combo.showPopup()
+            self.app.processEvents()
+            combo.hidePopup()
+            # Only current selection + visible popup rows are queued, never all 424 icons.
+            queued_total = len(store._pixmaps) + len(store._in_flight) + len(store._pending)
+            self.assertLess(queued_total, 60)
+            search.setText("ruanmub")
+            self.assertEqual(combo.currentData(), BOARD)
+            self.assertTrue(dialog.ok_button.isEnabled())
+            search.setText("zzzz_nonexistent_item")
+            self.assertEqual(combo.count(), 0)
+            self.assertFalse(dialog.ok_button.isEnabled())
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_dialog):
+            self.tab._rule_dialog()
 
 
 class ForgeCascadeAndLocaleTests(unittest.TestCase):

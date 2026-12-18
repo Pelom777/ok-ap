@@ -37,7 +37,17 @@ from src.data.home_forging import (
 )
 from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, stock_count
 from src.data.lang import get_lang_accessor
-from src.gui.home_item_grid import KEY, EquipmentGrid, ItemGrid, item_icon, matches_item, priority_names
+from src.gui.home_item_grid import (
+    KEY,
+    ChoiceListModel,
+    EquipmentGrid,
+    ItemGrid,
+    attach_combo_icon_loader,
+    build_recipe_choices,
+    item_icon,
+    priority_names,
+    warm_pinyin_async,
+)
 from src.home.planner import PARTICLES
 from src.home.terminal import (
     MAX_EQUIP_QUANTITY,
@@ -106,6 +116,9 @@ class HomeTerminalTab(CustomTab):
         self._updating = None
         self._completed_before_update = 0
         self._review_after_scan = None
+        self._initialized = False
+        self._pinyin_warmed = False
+        self._dirty = {"inventory": True, "equipment": True, "details": True, "rules": True}
         self.names = {}
         for key, item in BACKPACK_ITEMS.items():
             name = item.name
@@ -159,10 +172,10 @@ class HomeTerminalTab(CustomTab):
         self.pages = QStackedWidget()
         self.add_widget(self.pages, 1)
         self.grid = ItemGrid()
-        self.grid.itemClicked.connect(self._choose)
+        self.grid.item_activated.connect(self._choose)
         self.pages.addWidget(self.grid)
         self.equip_grid = EquipmentGrid()
-        self.equip_grid.itemClicked.connect(lambda item: self._equip_dialog(item.data(KEY)))
+        self.equip_grid.item_activated.connect(self._equip_dialog)
         self.pages.addWidget(self.equip_grid)
         self.search.textChanged.connect(self._on_search_changed)
         self.mode.currentIndexChanged.connect(self._filter)
@@ -191,7 +204,6 @@ class HomeTerminalTab(CustomTab):
         self.timer.setInterval(500)
         self.timer.timeout.connect(self._tick)
         _restore_default_cursors(self)
-        self._tick(force=True)
 
     @property
     def chinese(self):
@@ -202,10 +214,26 @@ class HomeTerminalTab(CustomTab):
             return self.tr("搜索装备、套装、全拼或首字母") if self.chinese else self.tr("搜索装备或套装")
         return self.tr("搜索物品、全拼或首字母") if self.chinese else self.tr("搜索物品")
 
+    def _warm_pinyin(self):
+        if self._pinyin_warmed or not self.chinese:
+            return
+        self._pinyin_warmed = True
+        warm_pinyin_async(
+            (
+                *self.names.values(),
+                *(item.name for item in BACKPACK_ITEMS.values()),
+                *self.equip_names.values(),
+                *(target.item.name for target in EQUIPMENT_TARGETS_BY_ID.values()),
+                *(target.group_name for target in EQUIPMENT_TARGETS_BY_ID.values()),
+            )
+        )
+
     def showEvent(self, event):
         super().showEvent(event)
         self.search.setPlaceholderText(self._search_placeholder(self.tabs.current_key()))
-        self._tick(force=True)
+        self._tick(force=not self._initialized)
+        if not self._pinyin_warmed and self.chinese:
+            QTimer.singleShot(150, self, self._warm_pinyin)
         self.timer.start()
 
     def hideEvent(self, event):
@@ -255,7 +283,22 @@ class HomeTerminalTab(CustomTab):
         elif current == "inventory":
             self._filter()
 
+    def _sync_tab(self, key):
+        if not self._dirty.get(key):
+            return
+        if key == "inventory":
+            self.grid.populate(self.names, self.state, self.tr("可制作"), self.tr("库存"))
+        elif key == "equipment":
+            self.equip_grid.populate(self.equip_names, self.state, self.tr)
+        elif key == "details":
+            self._update_details()
+        elif key == "rules":
+            self._update_rules()
+        self._dirty[key] = False
+
     def _tick(self, force=False):
+        if not self._initialized:
+            force = True
         review = None
         completed = False
         was_production = False
@@ -342,27 +385,23 @@ class HomeTerminalTab(CustomTab):
             else:
                 self.message.setText(self.tr("原料不足，已保留请求。") if state.pending else self.tr("已完成"))
         if force or self.state != state or not self.pages.isEnabled():
-            refresh_grid = not self.grid.count() or self.state.updated != state.updated
-            refresh_equip = (
-                not self.equip_grid.count()
-                or self.state.equip_stock != state.equip_stock
-                or self.state.equip_requests != state.equip_requests
-            )
+            prev = self.state
+            first_init = not self._initialized
+            self._initialized = True
+            if first_init or prev.updated != state.updated or prev.stock != state.stock or prev.delta != state.delta:
+                self._dirty["inventory"] = True
+            if first_init or prev.equip_stock != state.equip_stock or prev.equip_requests != state.equip_requests:
+                self._dirty["equipment"] = True
+            if first_init or prev != state:
+                self._dirty["details"] = True
+            rules_stock_changed = any(stock_count(prev.stock, k) != stock_count(state.stock, k) for k in state.rules)
+            if first_init or prev.rules != state.rules or prev.updated != state.updated or rules_stock_changed:
+                self._dirty["rules"] = True
             self.state = state
             self.pages.setEnabled(True)
             self.refresh.setEnabled(True)
-            if refresh_grid:
-                self.grid.populate(self.names, state, self.tr("可制作"), self.tr("库存"))
-                if self.tabs.current_key() != "inventory":
-                    self.grid.filter_items(self.search.text(), self.chinese, self.mode.currentIndex())
-            if refresh_equip:
-                self.equip_grid.populate(self.equip_names, state, self.tr)
-                if self.tabs.current_key() != "equipment":
-                    self._filter_equip(update_caption=False)
             self.tabs.set_count("details", (len(state.pending) + len(state.equip_requests)) or None)
             self.tabs.set_count("rules", len(state.rules) or None)
-            self._update_details()
-            self._update_rules()
             self._page(self.tabs.current_key())
         owned = self.executor and any(
             getattr(t, "owns_game", False) is True and self._active(t) for t in self.executor.onetime_tasks
@@ -382,6 +421,7 @@ class HomeTerminalTab(CustomTab):
 
     def _page(self, key):
         self.pages.setCurrentIndex(self.tabs.keys().index(key))
+        self._sync_tab(key)
         self.search.setVisible(key in ("inventory", "equipment"))
         if key in ("inventory", "equipment"):
             self.search.setPlaceholderText(self._search_placeholder(key))
@@ -470,90 +510,104 @@ class HomeTerminalTab(CustomTab):
         return self.tr("排队中"), "text_secondary"
 
     def _update_details(self):
-        self.details.setRowCount(0)
-        self.history.setRowCount(0)
-        state = self.state
-        plan = state.schedule()
-        production = plan.production
-        for key in dict.fromkeys(
-            [*state.uncertain, *state.running, *plan.targets, *production, *plan.missing, *plan.used, *state.delivery]
-        ):
-            busy = state.running[key]
-            queued = max(0, max(production[key], plan.targets[key]) - busy - state.uncertain[key])
-            if state.uncertain[key]:
-                status, role = self.tr("批次待核对"), "warning"
-            elif busy:
-                status, role = self.tr("制作中"), "accent"
-            elif plan.missing[key]:
-                status, role = self.tr("缺少 {count}").format(count=plan.missing[key]), "danger"
-            elif queued:
-                status, role = self.tr("排队中"), "text_secondary"
-            elif key == PARTICLES:
-                status, role = self.tr("开工前核对"), "text_secondary"
-            else:
-                status, role = self.tr("已备齐"), "success"
-            if reserved := state.delivery[key]:
-                reservation = self.tr("订单预留 {count}").format(count=reserved)
-                if key in state.running or key in state.uncertain or queued or plan.missing[key]:
-                    status += " · " + reservation
+        self.details.setUpdatesEnabled(False)
+        self.history.setUpdatesEnabled(False)
+        try:
+            self.details.setRowCount(0)
+            self.history.setRowCount(0)
+            state = self.state
+            plan = state.schedule()
+            production = plan.production
+            for key in dict.fromkeys(
+                [
+                    *state.uncertain,
+                    *state.running,
+                    *plan.targets,
+                    *production,
+                    *plan.missing,
+                    *plan.used,
+                    *state.delivery,
+                ]
+            ):
+                busy = state.running[key]
+                queued = max(0, max(production[key], plan.targets[key]) - busy - state.uncertain[key])
+                if state.uncertain[key]:
+                    status, role = self.tr("批次待核对"), "warning"
+                elif busy:
+                    status, role = self.tr("制作中"), "accent"
+                elif plan.missing[key]:
+                    status, role = self.tr("缺少 {count}").format(count=plan.missing[key]), "danger"
+                elif queued:
+                    status, role = self.tr("排队中"), "text_secondary"
+                elif key == PARTICLES:
+                    status, role = self.tr("开工前核对"), "text_secondary"
                 else:
-                    status, role = reservation, "warning" if not state.deliver_after else "text_secondary"
-            _row(
-                self.details,
-                key,
-                self._item_name(key),
-                stock_count(state.stock, key) if key != PARTICLES else "—",
-                busy or "—",
-                queued or "—",
-                status,
-                role=role,
-            )
-        for req in state.equip_requests:
-            known = req.current if req.checked else state.equip_stock.get(req.item)
-            known_text = known if known is not None else "—"
-            queued = max(0, req.remaining - req.in_flight) or "—"
-            status, role = self._equip_status(req)
-            detail_status = status
-            if req.recipe:
-                recipe_label = self.tr(FORGING_OPTION_LABELS.get(req.recipe, req.recipe))
-                detail_status = f"{status} · {recipe_label}"
-            _row(
-                self.details,
-                req.item,
-                self.equip_names[req.item],
-                known_text,
-                req.in_flight or "—",
-                queued,
-                detail_status,
-                role=role,
-            )
-        sources = {
-            "manual": self.tr("手动"),
-            "queue": self.tr("超级队列"),
-            "board": self.tr("家园订单"),
-            "rule": self.tr("自动补货"),
-        }
-        for req in reversed(state.requests):
-            _row(
-                self.history,
-                req.item,
-                self.names[req.item],
-                sources[req.source],
-                f"{req.done} / {req.quantity}",
-                self.tr("制作中") if state.running[req.item] else self.tr("排队中"),
-                role="text_secondary",
-            )
-        for req in reversed(state.equip_requests):
-            status, role = self._equip_status(req)
-            _row(
-                self.history,
-                req.item,
-                self.equip_names[req.item],
-                self.tr("装备锻造"),
-                f"{req.done} / {req.quantity}",
-                status,
-                role=role,
-            )
+                    status, role = self.tr("已备齐"), "success"
+                if reserved := state.delivery[key]:
+                    reservation = self.tr("订单预留 {count}").format(count=reserved)
+                    if key in state.running or key in state.uncertain or queued or plan.missing[key]:
+                        status += " · " + reservation
+                    else:
+                        status, role = reservation, "warning" if not state.deliver_after else "text_secondary"
+                _row(
+                    self.details,
+                    key,
+                    self._item_name(key),
+                    stock_count(state.stock, key) if key != PARTICLES else "—",
+                    busy or "—",
+                    queued or "—",
+                    status,
+                    role=role,
+                )
+            for req in state.equip_requests:
+                known = req.current if req.checked else state.equip_stock.get(req.item)
+                known_text = known if known is not None else "—"
+                queued = max(0, req.remaining - req.in_flight) or "—"
+                status, role = self._equip_status(req)
+                detail_status = status
+                if req.recipe:
+                    recipe_label = self.tr(FORGING_OPTION_LABELS.get(req.recipe, req.recipe))
+                    detail_status = f"{status} · {recipe_label}"
+                _row(
+                    self.details,
+                    req.item,
+                    self.equip_names[req.item],
+                    known_text,
+                    req.in_flight or "—",
+                    queued,
+                    detail_status,
+                    role=role,
+                )
+            sources = {
+                "manual": self.tr("手动"),
+                "queue": self.tr("超级队列"),
+                "board": self.tr("家园订单"),
+                "rule": self.tr("自动补货"),
+            }
+            for req in reversed(state.requests):
+                _row(
+                    self.history,
+                    req.item,
+                    self.names[req.item],
+                    sources[req.source],
+                    f"{req.done} / {req.quantity}",
+                    self.tr("制作中") if state.running[req.item] else self.tr("排队中"),
+                    role="text_secondary",
+                )
+            for req in reversed(state.equip_requests):
+                status, role = self._equip_status(req)
+                _row(
+                    self.history,
+                    req.item,
+                    self.equip_names[req.item],
+                    self.tr("装备锻造"),
+                    f"{req.done} / {req.quantity}",
+                    status,
+                    role=role,
+                )
+        finally:
+            self.details.setUpdatesEnabled(True)
+            self.history.setUpdatesEnabled(True)
 
     def _edit_table_equip(self, table, row):
         cell = table.item(row, 0)
@@ -666,24 +720,28 @@ class HomeTerminalTab(CustomTab):
             dialog.deleteLater()
 
     def _update_rules(self):
-        self.rules.setRowCount(0)
-        for key, rule in self.state.rules.items():
-            count = stock_count(self.state.stock, key) if self.state.updated else "—"
-            _row(
-                self.rules,
-                key,
-                self.names[key],
-                count,
-                rule.threshold,
-                rule.quantity,
-                self.tr("启用") if rule.enabled else self.tr("停用"),
-                "",
-                role=None,
-            )
-            edit = Button(self.tr("编辑"), variant="subtle", size="small")
-            edit.unsetCursor()
-            edit.clicked.connect(lambda _, k=key: self._rule_dialog(k))
-            self.rules.setCellWidget(self.rules.rowCount() - 1, 5, edit)
+        self.rules.setUpdatesEnabled(False)
+        try:
+            self.rules.setRowCount(0)
+            for key, rule in self.state.rules.items():
+                count = stock_count(self.state.stock, key) if self.state.updated else "—"
+                _row(
+                    self.rules,
+                    key,
+                    self.names[key],
+                    count,
+                    rule.threshold,
+                    rule.quantity,
+                    self.tr("启用") if rule.enabled else self.tr("停用"),
+                    "",
+                    role=None,
+                )
+                edit = Button(self.tr("编辑"), variant="subtle", size="small")
+                edit.unsetCursor()
+                edit.clicked.connect(lambda _, k=key: self._rule_dialog(k))
+                self.rules.setCellWidget(self.rules.rowCount() - 1, 5, edit)
+        finally:
+            self.rules.setUpdatesEnabled(True)
 
     def _rule_dialog(self, key=None):
         account = self.state.account
@@ -702,21 +760,20 @@ class HomeTerminalTab(CustomTab):
             search.setClearButtonEnabled(True)
             dialog.body.addWidget(search)
             chinese = self.chinese
+            available = [k for k in TERMINAL_RECIPES if k not in self.state.rules]
+            choice_model = ChoiceListModel(choices)
+            choice_model.set_choices(build_recipe_choices(self.names, available), with_icons=True)
+            attach_combo_icon_loader(choices, choice_model)
+            if choice_model.rowCount():
+                choices.setCurrentIndex(0)
 
             def filter_choices(text):
-                choices.clear()
-                for k in TERMINAL_RECIPES:
-                    if k not in self.state.rules and (
-                        matches_item(self.names[k], text, chinese=chinese)
-                        or (
-                            chinese and k in BACKPACK_ITEMS and matches_item(BACKPACK_ITEMS[k].name, text, chinese=True)
-                        )
-                    ):
-                        choices.addItem(item_icon(k), self.names[k], k)
-                dialog.ok_button.setEnabled(bool(choices.count()))
+                count = choice_model.filter_choices(text, chinese=chinese)
+                choices.setCurrentIndex(0 if count else -1)
+                dialog.ok_button.setEnabled(bool(count))
 
             search.textChanged.connect(filter_choices)
-            filter_choices("")
+            dialog.ok_button.setEnabled(bool(choice_model.rowCount()))
             choices.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             dialog.body.addWidget(choices)
         else:
@@ -750,8 +807,9 @@ class HomeTerminalTab(CustomTab):
         finally:
             dialog.deleteLater()
 
-    def _choose(self, item):
-        key = item.data(KEY)
+    def _choose(self, key):
+        if not isinstance(key, int):
+            key = key.data(KEY)
         if key not in TERMINAL_RECIPES:
             self.message.setText(self.names[key] + "  ·  " + self.tr("此物品没有家园制作配方。"))
             return

@@ -1,57 +1,131 @@
-"""Search and display backpack stacks and forgeable equipment using bundled transparent item art."""
+"""Search and display backpack stacks, forgeable equipment, and recipe choices."""
 
+from __future__ import annotations
+
+import math
+import threading
 import unicodedata
+import weakref
+from collections import OrderedDict
+from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 from ok.ui.qt.kit.theme import theme
-from PySide6.QtCore import QRect, QSize, Qt
-from PySide6.QtGui import QFont, QIcon, QPainter, QPen
-from PySide6.QtWidgets import QListView, QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate
+from PySide6.QtCore import (
+    QAbstractListModel,
+    QCoreApplication,
+    QEvent,
+    QModelIndex,
+    QObject,
+    QPoint,
+    QRect,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+    Slot,
+)
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import QFrame, QListView, QStyle, QStyledItemDelegate
+from shiboken6 import isValid
 
 from src.data.home_buildings import ITEM_DIR
 from src.data.home_forging import EQUIPMENT_TARGETS_BY_ID, forging_recipe_label
 from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, output_ids
 
 KEY = Qt.ItemDataRole.UserRole
+CARD_DATA = KEY + 1
+EQUIP_META = KEY + 2
+_CARD_ICON_LOGICAL = 54
+_COMBO_ICON_LOGICAL = 20
+_ICON_CACHE_LIMIT = 1024
+_ELIDED_CACHE_LIMIT = 2048
 _DANGER_EQUIP_STATUSES = frozenset({"原材料不足", "该套装或难度尚未解锁", "未找到配方", "未找到建筑"})
 _WARNING_EQUIP_STATUSES = frozenset({"批次待核对", "队列被占用", "无法读取锻造铺界面"})
 
+_ICON_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="home-icon")
+_PINYIN_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="home-pinyin")
+_PINYIN_LOCK = threading.Lock()
+_WARMED_CHARS: set[str] = set()
+_INVALID_INDEX = QModelIndex()
 
-def _normalize(text):
+_STORE_APP_REF: weakref.ref[QCoreApplication] | None = None
+_STORE_INSTANCE: IconStore | None = None
+
+
+def _normalize(text: str) -> str:
     return "".join(unicodedata.normalize("NFKC", text).casefold().split()).replace("ü", "v")
 
 
-@lru_cache(maxsize=2048)
-def _syllables(name):
+def _has_ascii_letter(text: str) -> bool:
+    return any("a" <= c <= "z" for c in text)
+
+
+@lru_cache(maxsize=4096)
+def _char_syllables(char: str) -> tuple[str, ...]:
+    if char.isascii():
+        return (char,)
     from pypinyin import Style, pinyin
 
-    return tuple({char, *pinyin(char, style=Style.NORMAL, heteronym=True, strict=False)[0]} for char in name)
+    return tuple(dict.fromkeys((char, *pinyin(char, style=Style.NORMAL, heteronym=True, strict=False)[0])))
 
 
-def matches_item(name, query, *, chinese):
-    """Allow any syllable prefix, including initials and literal Chinese, in one search."""
-    query, name = _normalize(query), _normalize(name)
-    if query in name:
+def _matches_normalized(norm_name: str, norm_query: str, *, use_pinyin: bool) -> bool:
+    if not norm_query or norm_query in norm_name:
         return True
-    if not chinese or not any("a" <= c <= "z" for c in query):
+    if not use_pinyin:
         return False
-    positions = set()
-    for options in _syllables(name):
+    qlen = len(norm_query)
+    positions: set[int] = set()
+    for char in norm_name:
+        options = _char_syllables(char)
         positions.add(0)
-        next_positions = set()
+        next_positions: set[int] = set()
         for start in positions:
             for syllable in options:
                 for end, letter in enumerate(syllable, start + 1):
-                    if query[end - 1] != letter:
+                    if norm_query[end - 1] != letter:
                         break
-                    if end == len(query):
+                    if end == qlen:
                         return True
                     next_positions.add(end)
         positions = next_positions
     return False
 
 
-def priority_names(widget):
+def matches_item(name: str, query: str, *, chinese: bool) -> bool:
+    """Allow any syllable prefix, including initials and literal Chinese, in one search."""
+    norm_query = _normalize(query)
+    if not norm_query:
+        return True
+    norm_name = _normalize(name)
+    return _matches_normalized(norm_name, norm_query, use_pinyin=chinese and _has_ascii_letter(norm_query))
+
+
+def warm_pinyin_async(names: Iterable[str]) -> None:
+    """Preload pypinyin and warm character syllable entries off the UI thread."""
+    chars: list[str] = []
+    with _PINYIN_LOCK:
+        for name in names:
+            for char in _normalize(name):
+                if not char.isascii() and char not in _WARMED_CHARS:
+                    _WARMED_CHARS.add(char)
+                    chars.append(char)
+    if not chars:
+        return
+
+    def _run(batch: list[str]) -> None:
+        for ch in batch:
+            _char_syllables(ch)
+
+    _PINYIN_POOL.submit(_run, chars)
+
+
+def priority_names(widget) -> dict[int, str]:
     high = widget.tr("优先高品质食材")
     low = widget.tr("优先低品质食材")
     return {
@@ -60,119 +134,631 @@ def priority_names(widget):
     }
 
 
-@lru_cache(maxsize=1024)
-def item_icon(key):
+def icon_path(key: int) -> Path:
     if key in EQUIPMENT_TARGETS_BY_ID:
         icon_name = EQUIPMENT_TARGETS_BY_ID[key].item.icon
         assert icon_name is not None
-        return QIcon(str(ITEM_DIR / icon_name))
-    return QIcon(str(BACKPACK_ITEMS[output_ids(key)[0]].icon))
+        return ITEM_DIR / icon_name
+    return BACKPACK_ITEMS[output_ids(key)[0]].icon
 
 
-def _paint_card_frame(painter, option, key):
-    selected = option.state & QStyle.StateFlag.State_Selected
-    hover = option.state & QStyle.StateFlag.State_MouseOver
+@lru_cache(maxsize=512)
+def _path_icon(path: Path) -> QIcon:
+    return QIcon(str(path))
+
+
+def item_icon(key: int) -> QIcon:
+    return _path_icon(icon_path(key))
+
+
+def _scaled_pixels(logical_size: int, dpr: float) -> int:
+    return max(logical_size, math.ceil(logical_size * max(1.0, dpr)))
+
+
+def _decode_icon_image(path: Path, pixel_size: int) -> QImage | None:
+    image = QImage(str(path))
+    if image.isNull():
+        return None
+    if image.width() != pixel_size or image.height() != pixel_size:
+        image = image.scaled(
+            pixel_size,
+            pixel_size,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+    return image
+
+
+class IconStore(QObject):
+    """Path-deduplicated, DPR-aware asynchronous QPixmap/QIcon cache with viewport-first scheduling."""
+
+    _decoded = Signal(object, int, object)
+
+    def __init__(self, parent: QObject | None = None, *, max_workers: int = 4) -> None:
+        super().__init__(parent)
+        self._max_workers = max(1, max_workers)
+        self._pixmaps: OrderedDict[tuple[Path, int], QPixmap] = OrderedDict()
+        self._icons: OrderedDict[tuple[Path, int], QIcon] = OrderedDict()
+        self._placeholders: dict[int, QIcon] = {}
+        self._failed: set[tuple[Path, int]] = set()
+        self._lock = threading.Lock()
+        self._pending: OrderedDict[tuple[Path, int], None] = OrderedDict()
+        self._in_flight: dict[tuple[Path, int], int] = {}
+        self._active_workers = 0
+        self._generation = 0
+        self._dirty_tokens: set[tuple[Path, int]] = set()
+        self._subscribers: dict[int, tuple[weakref.ref[QObject], Callable[[frozenset[tuple[Path, int]]], None]]] = {}
+        self._next_sub_id = 0
+        self._notify_timer = QTimer(self)
+        self._notify_timer.setSingleShot(True)
+        self._notify_timer.setInterval(16)
+        self._notify_timer.timeout.connect(self._flush_notifications)
+        self._decoded.connect(self._on_decoded, Qt.ConnectionType.QueuedConnection)
+
+    def subscribe(self, owner: QObject, callback: Callable[[frozenset[tuple[Path, int]]], None]) -> int:
+        self._next_sub_id += 1
+        sub_id = self._next_sub_id
+        self._subscribers[sub_id] = (weakref.ref(owner), callback)
+        owner.destroyed.connect(lambda _=None, sid=sub_id: self.unsubscribe(sid))
+        return sub_id
+
+    def unsubscribe(self, sub_id: int) -> None:
+        self._subscribers.pop(sub_id, None)
+
+    def pixmap(self, path: Path, pixel_size: int) -> QPixmap | None:
+        token = (path, pixel_size)
+        pm = self._pixmaps.get(token)
+        if pm is not None:
+            self._pixmaps.move_to_end(token)
+        return pm
+
+    def icon(self, path: Path, pixel_size: int) -> QIcon | None:
+        token = (path, pixel_size)
+        cached = self._icons.get(token)
+        if cached is not None:
+            self._icons.move_to_end(token)
+            return cached
+        pm = self.pixmap(path, pixel_size)
+        if pm is None:
+            return None
+        wrapped = QIcon(pm)
+        self._icons[token] = wrapped
+        while len(self._icons) > _ICON_CACHE_LIMIT:
+            self._icons.popitem(last=False)
+        return wrapped
+
+    def placeholder_icon(self, logical_size: int) -> QIcon:
+        cached = self._placeholders.get(logical_size)
+        if cached is None:
+            pm = QPixmap(logical_size, logical_size)
+            pm.fill(Qt.GlobalColor.transparent)
+            cached = QIcon(pm)
+            self._placeholders[logical_size] = cached
+        return cached
+
+    def has_pending(self) -> bool:
+        with self._lock:
+            return bool(self._pending or self._in_flight)
+
+    def clear_pending(self) -> None:
+        with self._lock:
+            self._pending.clear()
+
+    def clear_cache(self) -> None:
+        with self._lock:
+            self._generation += 1
+            self._pending.clear()
+            self._in_flight.clear()
+        self._pixmaps.clear()
+        self._icons.clear()
+        self._failed.clear()
+        self._dirty_tokens.clear()
+
+    def request(self, path: Path, pixel_size: int, *, high_priority: bool = True) -> None:
+        token = (path, pixel_size)
+        if token in self._pixmaps or token in self._failed:
+            return
+        with self._lock:
+            if token in self._in_flight:
+                return
+            if token in self._pending:
+                if high_priority:
+                    self._pending.move_to_end(token, last=False)
+                return
+            self._pending[token] = None
+            if high_priority:
+                self._pending.move_to_end(token, last=False)
+            self._pump_locked()
+
+    def _pump_locked(self) -> None:
+        while self._active_workers < self._max_workers and self._pending:
+            token, _ = self._pending.popitem(last=False)
+            gen = self._generation
+            self._in_flight[token] = gen
+            self._active_workers += 1
+            _ICON_POOL.submit(self._worker_loop, token, gen)
+
+    def _worker_loop(self, token: tuple[Path, int], gen: int) -> None:
+        current: tuple[Path, int] | None = token
+        current_gen = gen
+        while current is not None:
+            path, pixel_size = current
+            image: QImage | None = None
+            try:
+                image = _decode_icon_image(path, pixel_size)
+            except Exception:
+                image = None
+            delivered = False
+            if isValid(self):
+                with suppress(RuntimeError):
+                    self._decoded.emit(path, pixel_size, (current_gen, image))
+                    delivered = True
+            with self._lock:
+                if (not delivered or current_gen != self._generation) and self._in_flight.get(current) == current_gen:
+                    del self._in_flight[current]
+                if not isValid(self) or not self._pending:
+                    self._active_workers -= 1
+                    return
+                current, _ = self._pending.popitem(last=False)
+                current_gen = self._generation
+                self._in_flight[current] = current_gen
+
+    @Slot(object, int, object)
+    def _on_decoded(self, path: Path, pixel_size: int, payload: tuple[int, QImage | None]) -> None:
+        gen, image = payload
+        token = (path, pixel_size)
+        with self._lock:
+            if self._in_flight.get(token) == gen:
+                del self._in_flight[token]
+            if gen != self._generation:
+                return
+        if image is not None and not image.isNull():
+            pm = QPixmap.fromImage(image)
+            self._pixmaps[token] = pm
+            self._pixmaps.move_to_end(token)
+            while len(self._pixmaps) > _ICON_CACHE_LIMIT:
+                evicted, _ = self._pixmaps.popitem(last=False)
+                self._icons.pop(evicted, None)
+            self._dirty_tokens.add(token)
+            if not self._notify_timer.isActive():
+                self._notify_timer.start()
+        else:
+            self._failed.add(token)
+
+    def _flush_notifications(self) -> None:
+        if not self._dirty_tokens:
+            return
+        batch = frozenset(self._dirty_tokens)
+        self._dirty_tokens.clear()
+        dead: list[int] = []
+        for sub_id, (owner_ref, callback) in list(self._subscribers.items()):
+            owner = owner_ref()
+            if owner is None or not isValid(owner):
+                dead.append(sub_id)
+                continue
+            callback(batch)
+        for sub_id in dead:
+            self._subscribers.pop(sub_id, None)
+
+
+def icon_store() -> IconStore:
+    global _STORE_APP_REF, _STORE_INSTANCE
+    app = QCoreApplication.instance()
+    if (
+        _STORE_INSTANCE is not None
+        and isValid(_STORE_INSTANCE)
+        and ((_STORE_APP_REF is None and app is None) or (_STORE_APP_REF is not None and _STORE_APP_REF() is app))
+    ):
+        return _STORE_INSTANCE
+    store = IconStore(app)
+    if app is not None:
+        app.aboutToQuit.connect(store.clear_pending)
+        _STORE_APP_REF = weakref.ref(app)
+    else:
+        _STORE_APP_REF = None
+    _STORE_INSTANCE = store
+    return store
+
+
+class _CardPaintCache(QObject):
+    """Cache resolved theme colors, pens, brushes, card fonts, and elided labels."""
+
+    _ROLES = ("surface", "control_hover", "accent", "border", "text", "text_secondary", "success", "warning", "danger")
+    _FONT_SPECS = ((11, False), (11, True), (12, True), (13, False), (13, True), (16, True))
+
+    def __init__(self, parent: QObject) -> None:
+        super().__init__(parent)
+        self._theme_valid = False
+        self._font_family: str | None = None
+        self.colors: dict[str, QColor] = {}
+        self.surface_brush = QBrush()
+        self.hover_brush = QBrush()
+        self.placeholder_brush = QBrush()
+        self.border_pen = QPen()
+        self.hover_pen = QPen()
+        self.selected_pen = QPen()
+        self.fonts: dict[tuple[int, bool], QFont] = {}
+        self.metrics: dict[tuple[int, bool], QFontMetrics] = {}
+        self._elided: OrderedDict[tuple[str, int, bool, int], str] = OrderedDict()
+        theme.changed.connect(self.invalidate_theme)
+
+    @Slot()
+    def invalidate_theme(self) -> None:
+        self._theme_valid = False
+
+    def ensure(self, base_font: QFont) -> None:
+        if not self._theme_valid:
+            colors = {role: theme.color(role) for role in self._ROLES}
+            self.colors = colors
+            self.surface_brush = QBrush(colors["surface"])
+            self.hover_brush = QBrush(colors["control_hover"])
+            placeholder = QColor(colors["border"])
+            placeholder.setAlpha(72)
+            self.placeholder_brush = QBrush(placeholder)
+            self.border_pen = QPen(colors["border"], 1)
+            self.hover_pen = QPen(colors["accent"], 1)
+            self.selected_pen = QPen(colors["accent"], 1.5)
+            self._theme_valid = True
+        family = base_font.family()
+        if family != self._font_family:
+            self._font_family = family
+            self.fonts.clear()
+            self.metrics.clear()
+            self._elided.clear()
+            for size, bold in self._FONT_SPECS:
+                font = QFont(base_font)
+                font.setPixelSize(size)
+                font.setBold(bold)
+                self.fonts[(size, bold)] = font
+                self.metrics[(size, bold)] = QFontMetrics(font)
+
+    def elided_text(self, text: str, size: int, bold: bool, width: int) -> str:
+        key = (text, size, bold, width)
+        cached = self._elided.get(key)
+        if cached is not None:
+            return cached
+        result = self.metrics[(size, bold)].elidedText(text, Qt.TextElideMode.ElideRight, width)
+        self._elided[key] = result
+        if len(self._elided) > _ELIDED_CACHE_LIMIT:
+            self._elided.popitem(last=False)
+        return result
+
+
+def _paint_card_frame(
+    painter: QPainter,
+    option,
+    path: Path,
+    cache: _CardPaintCache,
+    store: IconStore,
+) -> tuple[QRect, int]:
+    selected = bool(option.state & QStyle.StateFlag.State_Selected)
+    hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
     box = option.rect.adjusted(4, 4, -4, -4)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-    painter.setBrush(theme.color("control_hover" if hover else "surface"))
-    painter.setPen(QPen(theme.color("accent" if selected or hover else "border"), 1.5 if selected else 1))
+    painter.setBrush(cache.hover_brush if hover else cache.surface_brush)
+    painter.setPen(cache.selected_pen if selected else (cache.hover_pen if hover else cache.border_pen))
     painter.drawRoundedRect(box, 10, 10)
     x, y = box.center().x(), box.y()
-    item_icon(key).paint(painter, QRect(x - 27, y + 7, 54, 54))
+    device = painter.device()
+    dpr = device.devicePixelRatioF() if device is not None else 1.0
+    pixel_size = _scaled_pixels(_CARD_ICON_LOGICAL, dpr)
+    pixmap = store.pixmap(path, pixel_size)
+    icon_rect = QRect(x - 27, y + 7, _CARD_ICON_LOGICAL, _CARD_ICON_LOGICAL)
+    if pixmap is not None:
+        painter.drawPixmap(icon_rect, pixmap)
+    else:
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(cache.placeholder_brush)
+        painter.drawRoundedRect(QRect(x - 21, y + 13, 42, 42), 8, 8)
+        store.request(path, pixel_size, high_priority=True)
     return box, y
 
 
-def _draw_card_label(painter, base_font, rect, text, role, size, strong=False, align=Qt.AlignmentFlag.AlignCenter):
-    font = QFont(base_font)
-    font.setPixelSize(size)
-    font.setBold(strong)
-    painter.setFont(font)
-    painter.setPen(theme.color(role))
-    painter.drawText(rect, align, painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, rect.width()))
+def _draw_card_label(
+    painter: QPainter,
+    cache: _CardPaintCache,
+    rect: QRect,
+    text: str,
+    role: str,
+    size: int,
+    strong: bool = False,
+    align: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignCenter,
+) -> None:
+    painter.setFont(cache.fonts[(size, strong)])
+    painter.setPen(cache.colors[role])
+    painter.drawText(rect, align, cache.elided_text(text, size, strong, rect.width()))
+
+
+@dataclass(frozen=True, slots=True)
+class _StackRow:
+    key: int
+    name: str
+    display_name: str
+    grade_text: str
+    craftable: bool
+    count: int | None
+    change: int
+    change_text: str
+    change_role: str
+    bottom_text: str
+    bottom_role: str
+    bottom_size: int
+    craft_word: str
+    inventory_label: str
+    icon_path: Path
+    norm_name: str
+    norm_raw_name: str
+    is_priority: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _EquipRow:
+    key: int
+    name: str
+    slot_id: int
+    slot_label: str
+    raw_group: str
+    localized_group: str
+    known: int | None
+    req_qty: int | None
+    req_done: int
+    top_left: str
+    top_role: str
+    bottom_text: str
+    bottom_role: str
+    bottom_size: int
+    recipe_label: str
+    counted_label: str
+    primary_label: str
+    qty_label: str
+    icon_path: Path
+    norm_terms: tuple[str, ...]
+
+
+class _BaseCardModel(QAbstractListModel):
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._all_rows: list = []
+        self._visible_rows: list = []
+        self._key_to_row: dict[int, int] = {}
+        self._data_gen = 0
+        self._applied_filter_gen = -1
+        self._filter_spec: tuple | None = None
+
+    def rowCount(self, parent: QModelIndex = _INVALID_INDEX) -> int:
+        return 0 if parent.isValid() else len(self._visible_rows)
+
+    def total_count(self) -> int:
+        return len(self._all_rows)
+
+    @property
+    def visible_rows(self) -> list:
+        return self._visible_rows
+
+    def row_at(self, row: int):
+        return self._visible_rows[row]
+
+    def row_for_key(self, key: int) -> int:
+        return self._key_to_row.get(key, -1)
+
+    def _rebuild_key_index(self) -> None:
+        self._key_to_row = {row.key: idx for idx, row in enumerate(self._visible_rows)}
+
+    def _commit_visible(self, new_rows: list) -> bool:
+        """Return True if model structure reset, False if updated in-place."""
+        old_rows = self._visible_rows
+        if len(new_rows) == len(old_rows) and all(a.key == b.key for a, b in zip(old_rows, new_rows, strict=True)):
+            if new_rows != old_rows:
+                self._visible_rows = new_rows
+                if new_rows:
+                    self.dataChanged.emit(self.index(0), self.index(len(new_rows) - 1))
+            return False
+        self.beginResetModel()
+        self._visible_rows = new_rows
+        self._rebuild_key_index()
+        self.endResetModel()
+        return True
+
+    def _matches_row(self, row, filter_spec: tuple) -> bool:
+        raise NotImplementedError
+
+    def set_all_rows(self, rows: list) -> bool:
+        self._all_rows = rows
+        self._data_gen += 1
+        if self._filter_spec is None:
+            new_visible = list(rows)
+        else:
+            new_visible = [row for row in rows if self._matches_row(row, self._filter_spec)]
+        self._applied_filter_gen = self._data_gen
+        return self._commit_visible(new_visible)
+
+    def apply_filter(self, filter_spec: tuple) -> tuple[int, bool]:
+        """Return (visible_count, filter_changed)."""
+        if filter_spec == self._filter_spec and self._applied_filter_gen == self._data_gen:
+            return len(self._visible_rows), False
+        filter_changed = filter_spec != self._filter_spec
+        self._filter_spec = filter_spec
+        self._applied_filter_gen = self._data_gen
+        new_visible = [row for row in self._all_rows if self._matches_row(row, filter_spec)]
+        self._commit_visible(new_visible)
+        return len(self._visible_rows), filter_changed
+
+
+class _StackModel(_BaseCardModel):
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or not (0 <= index.row() < len(self._visible_rows)):
+            return None
+        row: _StackRow = self._visible_rows[index.row()]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return row.name
+        if role == KEY:
+            return row.key
+        if role == CARD_DATA:
+            return (row.count, row.change, row.craft_word)
+        if role == Qt.ItemDataRole.ToolTipRole:
+            tip = [row.name]
+            if not row.is_priority:
+                tip.append(row.inventory_label + "  " + (str(row.count) if row.count is not None else "—"))
+            if row.craftable:
+                tip.append(row.craft_word)
+            return "  ·  ".join(tip)
+        return None
+
+    def _matches_row(self, row: _StackRow, filter_spec: tuple) -> bool:
+        norm_query, chinese, use_pinyin, mode = filter_spec
+        if mode == 1 and not row.craftable:
+            return False
+        if mode == 2 and not row.count:
+            return False
+        if not norm_query:
+            return True
+        if _matches_normalized(row.norm_name, norm_query, use_pinyin=use_pinyin):
+            return True
+        return bool(
+            chinese and row.norm_raw_name and _matches_normalized(row.norm_raw_name, norm_query, use_pinyin=use_pinyin)
+        )
+
+
+class _EquipModel(_BaseCardModel):
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or not (0 <= index.row() < len(self._visible_rows)):
+            return None
+        row: _EquipRow = self._visible_rows[index.row()]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return row.name
+        if role == KEY:
+            return row.key
+        if role == CARD_DATA:
+            return (
+                row.known,
+                row.req_qty,
+                row.top_left,
+                row.top_role,
+                row.bottom_text,
+                row.bottom_role,
+                row.bottom_size,
+            )
+        if role == EQUIP_META:
+            return (row.slot_id, row.raw_group, row.localized_group)
+        if role == Qt.ItemDataRole.ToolTipRole:
+            tip = [
+                row.name,
+                row.slot_label,
+                row.localized_group,
+                f"{row.counted_label}  {row.known if row.known is not None else '—'}",
+                f"{row.primary_label}  {row.recipe_label}",
+            ]
+            if row.req_qty is not None:
+                tip.append(f"{row.qty_label}  {row.req_done} / {row.req_qty}")
+            return "  ·  ".join(tip)
+        return None
+
+    def _matches_row(self, row: _EquipRow, filter_spec: tuple) -> bool:
+        norm_query, _chinese, use_pinyin, slot_filter, group_filter = filter_spec
+        if slot_filter and row.slot_id != slot_filter:
+            return False
+        if group_filter and row.raw_group != group_filter:
+            return False
+        if not norm_query:
+            return True
+        return any(_matches_normalized(term, norm_query, use_pinyin=use_pinyin) for term in row.norm_terms)
 
 
 class _StackDelegate(QStyledItemDelegate):
-    def sizeHint(self, option, index):
-        grid = self.parent()
-        assert isinstance(grid, QListView)
-        return grid.gridSize()
+    def __init__(self, view: _CardGrid, cache: _CardPaintCache, store: IconStore) -> None:
+        super().__init__(view)
+        self._view = view
+        self._cache = cache
+        self._store = store
 
-    def paint(self, painter, option, index):
-        key = index.data(KEY)
-        name = index.data()
-        count, change, craft = index.data(KEY + 1)
+    def sizeHint(self, option, index) -> QSize:
+        return self._view.gridSize()
+
+    def paint(self, painter: QPainter, option, index: QModelIndex) -> None:
+        row: _StackRow = self._view._card_model.row_at(index.row())
+        self._cache.ensure(option.font)
         painter.save()
-        box, y = _paint_card_frame(painter, option, key)
-        if key in TERMINAL_RECIPES:
-            _draw_card_label(painter, option.font, QRect(box.right() - 21, y + 3, 18, 18), "+", "accent", 16, True)
-        if key in FOOD_PRIORITIES:
-            name, _, craft = name.rpartition(" · ")
-        elif grade := BACKPACK_ITEMS[key].grade:
-            # Keep grades visible even when a localized item name has to be elided.
-            name = name.removesuffix(f"  {grade}★")
+        box, y = _paint_card_frame(painter, option, row.icon_path, self._cache, self._store)
+        if row.craftable:
+            _draw_card_label(painter, self._cache, QRect(box.right() - 21, y + 3, 18, 18), "+", "accent", 16, True)
+        if row.grade_text:
             _draw_card_label(
-                painter, option.font, QRect(box.right() - 24, y + 25, 24, 18), f"{grade}★", "warning", 11, True
+                painter, self._cache, QRect(box.right() - 24, y + 25, 24, 18), row.grade_text, "warning", 11, True
             )
-        if change:
+        if row.change_text:
             _draw_card_label(
                 painter,
-                option.font,
+                self._cache,
                 QRect(box.x() + 6, y + 5, box.width() // 2, 16),
-                f"{change:+}",
-                "success" if change > 0 else "warning",
+                row.change_text,
+                row.change_role,
                 11,
                 True,
                 Qt.AlignmentFlag.AlignLeft,
             )
-        _draw_card_label(painter, option.font, box.adjusted(5, 59, -5, -27), name, "text", 13)
-        if count or key not in TERMINAL_RECIPES:
-            _draw_card_label(
-                painter,
-                option.font,
-                box.adjusted(3, 80, -3, -5),
-                f"{count:,}" if count is not None else "—",
-                "text_secondary",
-                13,
-                True,
-            )
-        else:
-            _draw_card_label(painter, option.font, box.adjusted(3, 80, -3, -5), craft, "accent", 12, True)
+        _draw_card_label(painter, self._cache, box.adjusted(5, 59, -5, -27), row.display_name, "text", 13)
+        _draw_card_label(
+            painter,
+            self._cache,
+            box.adjusted(3, 80, -3, -5),
+            row.bottom_text,
+            row.bottom_role,
+            row.bottom_size,
+            True,
+        )
         painter.restore()
 
 
 class _EquipDelegate(QStyledItemDelegate):
-    def sizeHint(self, option, index):
-        grid = self.parent()
-        assert isinstance(grid, QListView)
-        return grid.gridSize()
+    def __init__(self, view: _CardGrid, cache: _CardPaintCache, store: IconStore) -> None:
+        super().__init__(view)
+        self._view = view
+        self._cache = cache
+        self._store = store
 
-    def paint(self, painter, option, index):
-        key = index.data(KEY)
-        name = index.data()
-        _, _, top_left, top_role, bottom_text, bottom_role, bottom_size = index.data(KEY + 1)
+    def sizeHint(self, option, index) -> QSize:
+        return self._view.gridSize()
+
+    def paint(self, painter: QPainter, option, index: QModelIndex) -> None:
+        row: _EquipRow = self._view._card_model.row_at(index.row())
+        self._cache.ensure(option.font)
         painter.save()
-        box, y = _paint_card_frame(painter, option, key)
-        _draw_card_label(painter, option.font, QRect(box.right() - 21, y + 3, 18, 18), "+", "accent", 16, True)
-        if top_left:
+        box, y = _paint_card_frame(painter, option, row.icon_path, self._cache, self._store)
+        _draw_card_label(painter, self._cache, QRect(box.right() - 21, y + 3, 18, 18), "+", "accent", 16, True)
+        if row.top_left:
             _draw_card_label(
                 painter,
-                option.font,
+                self._cache,
                 QRect(box.x() + 6, y + 5, box.width() - 30, 16),
-                top_left,
-                top_role,
+                row.top_left,
+                row.top_role,
                 11,
-                top_role != "text_secondary",
+                row.top_role != "text_secondary",
                 Qt.AlignmentFlag.AlignLeft,
             )
-        _draw_card_label(painter, option.font, box.adjusted(5, 59, -5, -27), name, "text", 13)
-        _draw_card_label(painter, option.font, box.adjusted(3, 80, -3, -5), bottom_text, bottom_role, bottom_size, True)
+        _draw_card_label(painter, self._cache, box.adjusted(5, 59, -5, -27), row.name, "text", 13)
+        _draw_card_label(
+            painter,
+            self._cache,
+            box.adjusted(3, 80, -3, -5),
+            row.bottom_text,
+            row.bottom_role,
+            row.bottom_size,
+            True,
+        )
         painter.restore()
 
 
-class _CardGrid(QListWidget):
-    def __init__(self):
+class _CardGrid(QListView):
+    item_activated = Signal(int)
+
+    def __init__(self, card_model: _BaseCardModel) -> None:
         super().__init__()
+        self._card_model = card_model
+        self._store = icon_store()
+        self._paint_cache = _CardPaintCache(self)
+        self.setModel(card_model)
         self.setViewMode(QListView.ViewMode.IconMode)
         self.setResizeMode(QListView.ResizeMode.Adjust)
         self.setMovement(QListView.Movement.Static)
@@ -180,23 +766,111 @@ class _CardGrid(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         self.setUniformItemSizes(True)
+        self.setLayoutMode(QListView.LayoutMode.SinglePass)
         self.setMouseTracking(True)
         self.setSpacing(0)
         self.setGridSize(QSize(112, 116))
-        self.setStyleSheet("QListWidget {background: transparent; border: none;}")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setStyleSheet("QListView {background: transparent; border: none;}")
         self.setMinimumHeight(150)
+        self.clicked.connect(self._emit_activated)
+        self._store.subscribe(self, self._on_icons_decoded)
+        self._prefetch_timer = QTimer(self)
+        self._prefetch_timer.setSingleShot(True)
+        self._prefetch_timer.setInterval(50)
+        self._prefetch_timer.timeout.connect(self._prefetch_nearby)
+        self.verticalScrollBar().valueChanged.connect(self._schedule_prefetch)
 
-    def keyPressEvent(self, event):
-        if (
-            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
-            and self.currentItem()
-            and not self.currentItem().isHidden()
-        ):
-            self.itemClicked.emit(self.currentItem())
+    def count(self) -> int:
+        return self._card_model.rowCount()
+
+    def total_count(self) -> int:
+        return self._card_model.total_count()
+
+    @property
+    def has_data(self) -> bool:
+        return self._card_model.total_count() > 0
+
+    def visible_keys(self) -> list[int]:
+        return [row.key for row in self._card_model.visible_rows]
+
+    def key_at(self, row: int) -> int:
+        return self._card_model.row_at(row).key
+
+    def index_for_key(self, key: int) -> QModelIndex:
+        row = self._card_model.row_for_key(key)
+        return self._card_model.index(row) if row >= 0 else QModelIndex()
+
+    def row_data(self, key: int):
+        index = self.index_for_key(key)
+        return index.data(CARD_DATA) if index.isValid() else None
+
+    def _emit_activated(self, index: QModelIndex) -> None:
+        if index.isValid():
+            key = index.data(KEY)
+            if isinstance(key, int):
+                self.item_activated.emit(key)
+
+    def _visible_row_bounds(self, pad_rows: int = 0) -> tuple[int, int]:
+        total = self._card_model.rowCount()
+        if total <= 0:
+            return 0, -1
+        grid_size = self.gridSize()
+        cell_w = max(1, grid_size.width())
+        cell_h = max(1, grid_size.height())
+        viewport = self.viewport()
+        cols = max(1, viewport.width() // cell_w)
+        scroll_y = self.verticalScrollBar().value()
+        first_grid_row = max(0, scroll_y // cell_h - pad_rows)
+        last_grid_row = (scroll_y + max(cell_h, viewport.height())) // cell_h + pad_rows
+        first_idx = min(total - 1, first_grid_row * cols)
+        last_idx = min(total - 1, (last_grid_row + 1) * cols - 1)
+        return first_idx, last_idx
+
+    def _on_icons_decoded(self, tokens: frozenset[tuple[Path, int]]) -> None:
+        if not self.isVisible() or not self._card_model.rowCount():
             return
+        first, last = self._visible_row_bounds(pad_rows=1)
+        if last < first:
+            return
+        token_paths = {path for path, _ in tokens}
+        rows = self._card_model.visible_rows
+        for idx in range(first, last + 1):
+            if rows[idx].icon_path in token_paths:
+                self.viewport().update()
+                break
+
+    def _schedule_prefetch(self) -> None:
+        if self.isVisible() and self._card_model.rowCount():
+            self._prefetch_timer.start()
+
+    def _prefetch_nearby(self) -> None:
+        if not self.isVisible() or not self._card_model.rowCount():
+            return
+        vis_first, vis_last = self._visible_row_bounds(pad_rows=0)
+        pad_first, pad_last = self._visible_row_bounds(pad_rows=2)
+        if pad_last < pad_first:
+            return
+        pixel_size = _scaled_pixels(_CARD_ICON_LOGICAL, self.devicePixelRatioF())
+        rows = self._card_model.visible_rows
+        for idx in range(pad_first, pad_last + 1):
+            if vis_first <= idx <= vis_last:
+                continue
+            self._store.request(rows[idx].icon_path, pixel_size, high_priority=False)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._schedule_prefetch()
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            current = self.currentIndex()
+            if current.isValid():
+                self._emit_activated(current)
+                return
         super().keyPressEvent(event)
 
-    def resizeEvent(self, event):
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         width = max(1, self.viewport().width() - 1)
         size = QSize(width // max(1, width // 112), 116)
@@ -205,52 +879,132 @@ class _CardGrid(QListWidget):
 
 
 class ItemGrid(_CardGrid):
-    def __init__(self):
-        super().__init__()
-        self.setItemDelegate(_StackDelegate(self))
+    def __init__(self) -> None:
+        model = _StackModel()
+        super().__init__(model)
+        self._stack_model = model
+        self.setItemDelegate(_StackDelegate(self, self._paint_cache, self._store))
+        self._norm_cache: dict[tuple[int, str], tuple[str, str]] = {}
 
-    def populate(self, names, state, craft, inventory):
-        self.clear()
+    def _normalized_pair(self, key: int, name: str) -> tuple[str, str]:
+        cache_key = (key, name)
+        cached = self._norm_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        norm_name = _normalize(name)
+        raw_name = BACKPACK_ITEMS[key].name if key in BACKPACK_ITEMS else ""
+        norm_raw = _normalize(raw_name) if raw_name else ""
+        if norm_raw == norm_name:
+            norm_raw = ""
+        pair = (norm_name, norm_raw)
+        self._norm_cache[cache_key] = pair
+        return pair
+
+    def populate(self, names: dict[int, str], state, craft: str, inventory: str) -> None:
+        scroll_pos = self.verticalScrollBar().value()
+        rows: list[_StackRow] = []
         for key in sorted(names, key=lambda k: (-state.stock[k], k not in TERMINAL_RECIPES)):
+            name = names[key]
             count = state.stock[key] if state.updated else None
-            item = QListWidgetItem(names[key])
-            item.setData(KEY, key)
-            item.setData(KEY + 1, (count, state.delta[key], craft))
-            tip = [names[key]]
-            if key not in FOOD_PRIORITIES:
-                tip.append(inventory + "  " + (str(count) if count is not None else "—"))
-            if key in TERMINAL_RECIPES:
-                tip.append(craft)
-            item.setToolTip("  ·  ".join(tip))
-            self.addItem(item)
-
-    def filter_items(self, text, chinese, mode=0):
-        total = 0
-        for row in range(self.count()):
-            item = self.item(row)
-            key = item.data(KEY)
-            visible = (
-                (mode != 1 or key in TERMINAL_RECIPES)
-                and (mode != 2 or bool(item.data(KEY + 1)[0]))
-                and (
-                    matches_item(item.text(), text, chinese=chinese)
-                    or (
-                        chinese and key in BACKPACK_ITEMS and matches_item(BACKPACK_ITEMS[key].name, text, chinese=True)
-                    )
+            change = state.delta[key]
+            craftable = key in TERMINAL_RECIPES
+            is_priority = key in FOOD_PRIORITIES
+            if is_priority:
+                display_name, _, craft_label = name.rpartition(" · ")
+                grade_text = ""
+            else:
+                craft_label = craft
+                grade = BACKPACK_ITEMS[key].grade
+                if grade:
+                    display_name = name.removesuffix(f"  {grade}★")
+                    grade_text = f"{grade}★"
+                else:
+                    display_name = name
+                    grade_text = ""
+            if change:
+                change_text = f"{change:+}"
+                change_role = "success" if change > 0 else "warning"
+            else:
+                change_text = ""
+                change_role = ""
+            if count or not craftable:
+                bottom_text = f"{count:,}" if count is not None else "—"
+                bottom_role = "text_secondary"
+                bottom_size = 13
+            else:
+                bottom_text = craft_label
+                bottom_role = "accent"
+                bottom_size = 12
+            norm_name, norm_raw = self._normalized_pair(key, name)
+            rows.append(
+                _StackRow(
+                    key=key,
+                    name=name,
+                    display_name=display_name,
+                    grade_text=grade_text,
+                    craftable=craftable,
+                    count=count,
+                    change=change,
+                    change_text=change_text,
+                    change_role=change_role,
+                    bottom_text=bottom_text,
+                    bottom_role=bottom_role,
+                    bottom_size=bottom_size,
+                    craft_word=craft,
+                    inventory_label=inventory,
+                    icon_path=icon_path(key),
+                    norm_name=norm_name,
+                    norm_raw_name=norm_raw,
+                    is_priority=is_priority,
                 )
             )
-            item.setHidden(not visible)
-            total += int(visible)
-        return total
+        was_reset = self._stack_model.set_all_rows(rows)
+        if was_reset and scroll_pos:
+            sb = self.verticalScrollBar()
+            sb.setValue(min(scroll_pos, sb.maximum()))
+        self._schedule_prefetch()
+
+    def filter_items(self, text: str, chinese: bool, mode: int = 0) -> int:
+        norm_query = _normalize(text)
+        use_pinyin = chinese and _has_ascii_letter(norm_query)
+        count, changed = self._stack_model.apply_filter((norm_query, chinese, use_pinyin, mode))
+        if changed:
+            self.verticalScrollBar().setValue(0)
+            self._schedule_prefetch()
+        return count
 
 
 class EquipmentGrid(_CardGrid):
-    def __init__(self):
-        super().__init__()
-        self.setItemDelegate(_EquipDelegate(self))
+    def __init__(self) -> None:
+        model = _EquipModel()
+        super().__init__(model)
+        self._equip_model = model
+        self.setItemDelegate(_EquipDelegate(self, self._paint_cache, self._store))
+        self._norm_cache: dict[tuple[int, str, str], tuple[str, ...]] = {}
 
-    def populate(self, names, state, tr):
-        self.clear()
+    def _normalized_terms(self, key: int, localized_name: str, localized_group: str) -> tuple[str, ...]:
+        cache_key = (key, localized_name, localized_group)
+        cached = self._norm_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        target = EQUIPMENT_TARGETS_BY_ID[key]
+        terms = tuple(
+            dict.fromkeys(
+                t
+                for t in (
+                    _normalize(localized_name),
+                    _normalize(target.item.name),
+                    _normalize(localized_group),
+                    _normalize(target.group_name),
+                )
+                if t
+            )
+        )
+        self._norm_cache[cache_key] = terms
+        return terms
+
+    def populate(self, names: dict[int, str], state, tr) -> None:
+        scroll_pos = self.verticalScrollBar().value()
         req_by_id = {req.item: req for req in state.equip_requests}
         order_index = {key: idx for idx, key in enumerate(EQUIPMENT_TARGETS_BY_ID)}
         craft = tr("可制作")
@@ -261,6 +1015,7 @@ class EquipmentGrid(_CardGrid):
             EQUIPMENT_TARGETS_BY_ID,
             key=lambda k: (k not in req_by_id, -state.equip_stock.get(k, 0), order_index[k]),
         )
+        rows: list[_EquipRow] = []
         for key in ordered_keys:
             target = EQUIPMENT_TARGETS_BY_ID[key]
             req = req_by_id.get(key)
@@ -291,50 +1046,232 @@ class EquipmentGrid(_CardGrid):
                     bottom_text = craft
                     bottom_role = "accent"
                     bottom_size = 12
-            item = QListWidgetItem(names[key])
-            item.setData(KEY, key)
-            item.setData(
-                KEY + 1,
-                (
-                    known,
-                    req.quantity if req is not None else None,
-                    top_left,
-                    top_role,
-                    bottom_text,
-                    bottom_role,
-                    bottom_size,
-                ),
-            )
-            item.setData(KEY + 2, (target.slot, target.group_name, group_label))
-            tip = [
-                names[key],
-                slot_label,
-                group_label,
-                f"{counted_label}  {known if known is not None else '—'}",
-                f"{primary_label}  {recipe_label}",
-            ]
-            if req is not None:
-                tip.append(f"{qty_label}  {req.done} / {req.quantity}")
-            item.setToolTip("  ·  ".join(tip))
-            self.addItem(item)
-
-    def filter_items(self, text, chinese, slot_filter=0, group_filter=""):
-        total = 0
-        for row in range(self.count()):
-            item = self.item(row)
-            key = item.data(KEY)
-            slot_id, raw_group, localized_group = item.data(KEY + 2)
-            target = EQUIPMENT_TARGETS_BY_ID[key]
-            visible = (
-                (not slot_filter or slot_id == slot_filter)
-                and (not group_filter or raw_group == group_filter)
-                and (
-                    matches_item(item.text(), text, chinese=chinese)
-                    or matches_item(target.item.name, text, chinese=chinese)
-                    or matches_item(localized_group, text, chinese=chinese)
-                    or matches_item(raw_group, text, chinese=chinese)
+            localized_name = names[key]
+            rows.append(
+                _EquipRow(
+                    key=key,
+                    name=localized_name,
+                    slot_id=target.slot,
+                    slot_label=slot_label,
+                    raw_group=target.group_name,
+                    localized_group=group_label,
+                    known=known,
+                    req_qty=req.quantity if req is not None else None,
+                    req_done=req.done if req is not None else 0,
+                    top_left=top_left,
+                    top_role=top_role,
+                    bottom_text=bottom_text,
+                    bottom_role=bottom_role,
+                    bottom_size=bottom_size,
+                    recipe_label=recipe_label,
+                    counted_label=counted_label,
+                    primary_label=primary_label,
+                    qty_label=qty_label,
+                    icon_path=icon_path(key),
+                    norm_terms=self._normalized_terms(key, localized_name, group_label),
                 )
             )
-            item.setHidden(not visible)
-            total += int(visible)
-        return total
+        was_reset = self._equip_model.set_all_rows(rows)
+        if was_reset and scroll_pos:
+            sb = self.verticalScrollBar()
+            sb.setValue(min(scroll_pos, sb.maximum()))
+        self._schedule_prefetch()
+
+    def filter_items(self, text: str, chinese: bool, slot_filter: int = 0, group_filter: str = "") -> int:
+        norm_query = _normalize(text)
+        use_pinyin = chinese and _has_ascii_letter(norm_query)
+        count, changed = self._equip_model.apply_filter((norm_query, chinese, use_pinyin, slot_filter, group_filter))
+        if changed:
+            self.verticalScrollBar().setValue(0)
+            self._schedule_prefetch()
+        return count
+
+
+@dataclass(frozen=True, slots=True)
+class ChoiceItem:
+    """Lightweight pre-normalized option for virtualized long ComboBoxes."""
+
+    key: object
+    label: str
+    icon_path: Path | None = None
+    norm_label: str = ""
+    norm_raw: str = ""
+
+
+def build_recipe_choices(
+    names: dict[int, str],
+    keys: Iterable[int],
+    *,
+    key_transform: Callable[[int], object] = lambda k: k,
+    include_icons: bool = True,
+) -> list[ChoiceItem]:
+    items: list[ChoiceItem] = []
+    for k in keys:
+        label = names[k]
+        norm_label = _normalize(label)
+        raw = BACKPACK_ITEMS[k].name if k in BACKPACK_ITEMS else ""
+        norm_raw = _normalize(raw) if raw else ""
+        if norm_raw == norm_label:
+            norm_raw = ""
+        items.append(
+            ChoiceItem(
+                key=key_transform(k),
+                label=label,
+                icon_path=icon_path(k) if include_icons else None,
+                norm_label=norm_label,
+                norm_raw=norm_raw,
+            )
+        )
+    return items
+
+
+class ChoiceListModel(QAbstractListModel):
+    """Virtualized QComboBox model with non-blocking async icon lookup and instant filtering."""
+
+    def __init__(self, parent: QObject | None = None, *, icon_size: int = _COMBO_ICON_LOGICAL) -> None:
+        super().__init__(parent)
+        self._all_rows: list[ChoiceItem] = []
+        self._rows: list[ChoiceItem] = []
+        self._icon_size = icon_size
+        self._with_icons = False
+        self._dpr = 1.0
+        self._store = icon_store()
+        self._rows_by_path: dict[Path, list[int]] = {}
+        self._store.subscribe(self, self._on_icons_decoded)
+
+    def rowCount(self, parent: QModelIndex = _INVALID_INDEX) -> int:
+        return 0 if parent.isValid() else len(self._rows)
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or not (0 <= index.row() < len(self._rows)):
+            return None
+        item = self._rows[index.row()]
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
+            return item.label
+        if role == Qt.ItemDataRole.UserRole:
+            return item.key
+        if role == Qt.ItemDataRole.DecorationRole:
+            if not self._with_icons or item.icon_path is None:
+                return None
+            pixel_size = _scaled_pixels(self._icon_size, self._dpr)
+            return self._store.icon(item.icon_path, pixel_size) or self._store.placeholder_icon(self._icon_size)
+        return None
+
+    def set_dpr(self, dpr: float) -> None:
+        self._dpr = max(1.0, dpr)
+
+    def set_choices(self, rows: Sequence[ChoiceItem], *, with_icons: bool = False) -> None:
+        self.beginResetModel()
+        self._all_rows = list(rows)
+        self._rows = list(rows)
+        self._with_icons = with_icons
+        self._rebuild_path_index()
+        self.endResetModel()
+
+    def filter_choices(self, query: str, *, chinese: bool) -> int:
+        norm_query = _normalize(query)
+        if not norm_query:
+            filtered = list(self._all_rows)
+        else:
+            use_pinyin = chinese and _has_ascii_letter(norm_query)
+            filtered = [
+                item
+                for item in self._all_rows
+                if _matches_normalized(item.norm_label, norm_query, use_pinyin=use_pinyin)
+                or (chinese and item.norm_raw and _matches_normalized(item.norm_raw, norm_query, use_pinyin=use_pinyin))
+            ]
+        self.beginResetModel()
+        self._rows = filtered
+        self._rebuild_path_index()
+        self.endResetModel()
+        return len(self._rows)
+
+    def request_row_range(self, first_row: int, last_row: int) -> None:
+        if not self._with_icons or not self._rows:
+            return
+        first = max(0, first_row)
+        last = min(len(self._rows) - 1, last_row)
+        pixel_size = _scaled_pixels(self._icon_size, self._dpr)
+        for row in range(first, last + 1):
+            path = self._rows[row].icon_path
+            if path is not None:
+                self._store.request(path, pixel_size, high_priority=True)
+
+    def _rebuild_path_index(self) -> None:
+        self._rows_by_path.clear()
+        if not self._with_icons:
+            return
+        for idx, item in enumerate(self._rows):
+            if item.icon_path is not None:
+                self._rows_by_path.setdefault(item.icon_path, []).append(idx)
+
+    def _on_icons_decoded(self, tokens: frozenset[tuple[Path, int]]) -> None:
+        if not self._with_icons or not self._rows_by_path:
+            return
+        pixel_size = _scaled_pixels(self._icon_size, self._dpr)
+        hit_rows: list[int] = []
+        for path, size in tokens:
+            if size == pixel_size and (indices := self._rows_by_path.get(path)):
+                hit_rows.extend(indices)
+        if not hit_rows:
+            return
+        hit_rows.sort()
+        self.dataChanged.emit(
+            self.index(hit_rows[0]),
+            self.index(hit_rows[-1]),
+            [Qt.ItemDataRole.DecorationRole],
+        )
+
+
+class _ComboIconController(QObject):
+    """Request async icons only for the ComboBox's active row and visible popup rows."""
+
+    def __init__(self, combo, model: ChoiceListModel) -> None:
+        super().__init__(combo)
+        self._combo = combo
+        self._model = model
+        self._view = combo.view()
+        self._popup = self._view.window()
+        self._popup.installEventFilter(self)
+        self._view.verticalScrollBar().valueChanged.connect(self._request_visible_popup)
+        combo.currentIndexChanged.connect(self._request_current)
+        model.modelReset.connect(self._on_model_reset)
+        self._request_current(combo.currentIndex())
+
+    def _sync_dpr(self) -> None:
+        self._model.set_dpr(self._combo.devicePixelRatioF())
+
+    def _on_model_reset(self) -> None:
+        self._request_current(self._combo.currentIndex())
+        if self._popup.isVisible():
+            QTimer.singleShot(0, self, self._request_visible_popup)
+
+    def _request_current(self, index: int) -> None:
+        if index >= 0:
+            self._sync_dpr()
+            self._model.request_row_range(index, index)
+
+    def _request_visible_popup(self) -> None:
+        if not self._popup.isVisible() or not self._model.rowCount():
+            return
+        self._sync_dpr()
+        viewport = self._view.viewport()
+        top_idx = self._view.indexAt(QPoint(4, 4))
+        bottom_idx = self._view.indexAt(QPoint(4, max(4, viewport.height() - 4)))
+        first = top_idx.row() if top_idx.isValid() else 0
+        last = bottom_idx.row() if bottom_idx.isValid() else min(self._model.rowCount() - 1, first + 20)
+        self._model.request_row_range(first, last + 2)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self._popup and event.type() == QEvent.Type.Show:
+            QTimer.singleShot(0, self, self._request_visible_popup)
+        return super().eventFilter(watched, event)
+
+
+def attach_combo_icon_loader(combo, model: ChoiceListModel) -> _ComboIconController:
+    """Bind a virtualized ChoiceListModel to a kit ComboBox with uniform popup sizing."""
+    combo.setModel(model)
+    combo.setIconSize(QSize(model._icon_size, model._icon_size))
+    view = combo.view()
+    view.setUniformItemSizes(True)
+    return _ComboIconController(combo, model)
