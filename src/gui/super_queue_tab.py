@@ -37,12 +37,14 @@ from PySide6.QtWidgets import (
 from src.account.store import account_key, account_label, get_account_list_text, parse_account_list_text
 from src.core.queue_plans import plan_names
 from src.core.user_data import QUEUE_PLANS_FILE
-from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES
+from src.data.home_orders import ITEM_RECIPES
 from src.data.lang import get_lang_accessor
 from src.gui.home_item_grid import (
     ChoiceItem,
     SearchableChoiceBox,
+    backpack_item_names,
     build_recipe_choices,
+    format_graded_name,
     priority_names,
     warm_pinyin_async,
 )
@@ -477,7 +479,7 @@ class SuperQueueTab(CustomTab):
         cached = getattr(self, "_order_choices", None)
         if cached is not None:
             return cached
-        names = {key: self.tr(BACKPACK_ITEMS[key].name) for key in ITEM_RECIPES}
+        names = backpack_item_names(self, ITEM_RECIPES)
         names.update(priority_names(self))
         cached = build_recipe_choices(names, names, key_transform=str, include_icons=True)
         self._order_choices = cached
@@ -487,7 +489,7 @@ class SuperQueueTab(CustomTab):
         if kind == "task":
             return {key: self.tr(t.name) for key, t in registered(self.executor).items()} if self.executor else {}
         if kind == "order":
-            return {item.key: item.label for item in self.order_choices()}
+            return {item.key: format_graded_name(item.label, item.grade) for item in self.order_choices()}
         return _folders(route_store if kind == "route" else patrol_store)
 
     def set_plan(self, plan, name=""):

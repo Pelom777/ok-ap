@@ -157,6 +157,35 @@ def warm_pinyin_async(names: Iterable[str]) -> None:
     _PINYIN_POOL.submit(_run, chars)
 
 
+_GRADE_PREFIXES = ("普通", "优质", "卓越", "完美", "臻品")
+
+
+def backpack_item_name(widget, key: int) -> str:
+    """Return a backpack item's pure localized name without any rendered star suffix."""
+    item = BACKPACK_ITEMS[key]
+    raw = item.name
+    label = widget.tr(raw)
+    if label == raw and item.grade and raw.startswith(_GRADE_PREFIXES):
+        base = raw[2:]
+        translated_base = widget.tr(base)
+        if translated_base != base:
+            label = translated_base
+    return label
+
+
+def item_grade(key: int) -> int:
+    return BACKPACK_ITEMS[key].grade if key in BACKPACK_ITEMS else 0
+
+
+def format_graded_name(name: str, grade: int) -> str:
+    return f"{name}  {grade}★" if grade else name
+
+
+def backpack_item_names(widget, keys: Iterable[int] | None = None) -> dict[int, str]:
+    target_keys = BACKPACK_ITEMS if keys is None else keys
+    return {key: backpack_item_name(widget, key) for key in target_keys}
+
+
 def priority_names(widget) -> dict[int, str]:
     high = widget.tr("优先高品质食材")
     low = widget.tr("优先低品质食材")
@@ -633,7 +662,8 @@ class _StackModel(_BaseCardModel):
         if role == CARD_DATA:
             return (row.count, row.change, row.craft_word)
         if role == Qt.ItemDataRole.ToolTipRole:
-            tip = [row.name]
+            title = f"{row.name}  {row.grade_text}" if row.grade_text else row.name
+            tip = [title]
             if not row.is_priority:
                 tip.append(row.inventory_label + "  " + (str(row.count) if row.count is not None else "—"))
             if row.craftable:
@@ -958,13 +988,9 @@ class ItemGrid(_CardGrid):
                 grade_text = ""
             else:
                 craft_label = craft
+                display_name = name
                 grade = BACKPACK_ITEMS[key].grade
-                if grade:
-                    display_name = name.removesuffix(f"  {grade}★")
-                    grade_text = f"{grade}★"
-                else:
-                    display_name = name
-                    grade_text = ""
+                grade_text = f"{grade}★" if grade else ""
             if change:
                 change_text = f"{change:+}"
                 change_role = "success" if change > 0 else "warning"
@@ -1154,6 +1180,7 @@ class ChoiceItem:
     icon_path: Path | None = None
     norm_label: str = ""
     norm_raw: str = ""
+    grade: int = 0
 
 
 def build_recipe_choices(
@@ -1178,6 +1205,7 @@ def build_recipe_choices(
                 icon_path=icon_path(k) if include_icons else None,
                 norm_label=norm_label,
                 norm_raw=norm_raw,
+                grade=BACKPACK_ITEMS[k].grade if k in BACKPACK_ITEMS else 0,
             )
         )
     return items
@@ -1206,7 +1234,7 @@ class ChoiceListModel(QAbstractListModel):
             return None
         item = self._rows[index.row()]
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
-            return item.label
+            return format_graded_name(item.label, item.grade)
         if role == Qt.ItemDataRole.UserRole:
             return item.key
         if role == Qt.ItemDataRole.DecorationRole:
@@ -1648,7 +1676,7 @@ class SearchableChoiceBox(ComboBox):
                 if role == Qt.ItemDataRole.UserRole:
                     return item.key
                 if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
-                    return item.label
+                    return format_graded_name(item.label, item.grade)
             return None
         return super().currentData(role)
 
@@ -1745,7 +1773,7 @@ class SearchableChoiceBox(ComboBox):
             row = self._choice_model.find_key(self._committed_key) if self._committed_key is not None else -1
             if row >= 0:
                 item = self._choice_model.item_at(row)
-                edit.setText(item.label)
+                edit.setText(format_graded_name(item.label, item.grade))
                 edit.setCursorPosition(0)
             else:
                 edit.clear()
