@@ -16,6 +16,7 @@ from ok.ui.qt.widget.CustomTab import CustomTab
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QBoxLayout,
     QCheckBox,
     QFormLayout,
     QHBoxLayout,
@@ -30,12 +31,21 @@ from PySide6.QtWidgets import (
 
 from src.data.home_forging import (
     EQUIPMENT_OPTION_GROUPS,
+    EQUIPMENT_RARITIES,
     EQUIPMENT_SLOTS,
     EQUIPMENT_TARGETS_BY_ID,
     FORGING_OPTION_LABELS,
     forging_recipe_label,
 )
-from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, stock_count
+from src.data.home_orders import (
+    BACKPACK_ITEMS,
+    FOOD_PRIORITIES,
+    ITEM_BAG_CATEGORIES,
+    ITEM_RARITIES,
+    TERMINAL_BUILDINGS,
+    TERMINAL_RECIPES,
+    stock_count,
+)
 from src.data.lang import get_lang_accessor
 from src.gui.home_item_grid import (
     KEY,
@@ -133,40 +143,63 @@ class HomeTerminalTab(CustomTab):
         self.tabs.add_tab("equipment", self.tr("装备"))
         self.tabs.add_tab("details", self.tr("制作详情"))
         self.tabs.add_tab("rules", self.tr("请求管理"))
+        self.refresh = Button(self.tr("更新背包库存"), icon="refresh")
+        self.refresh.clicked.connect(lambda: self._launch(True))
+        self.stop = Button(self.tr("停止"), variant="danger")
+        self.stop.clicked.connect(self._stop)
+        self.continue_button = Button(self.tr("制作"), variant="primary")
+        self.continue_button.clicked.connect(lambda: self._launch(False))
+        tabs_layout = self.tabs.layout()
+        assert isinstance(tabs_layout, QBoxLayout)
+        for action_button in (self.refresh, self.stop, self.continue_button):
+            tabs_layout.addWidget(action_button, 0, Qt.AlignmentFlag.AlignTop)
         self.add_widget(self.tabs)
 
-        toolbar = QHBoxLayout()
+        self.toolbar = QWidget()
+        toolbar = QHBoxLayout(self.toolbar)
+        toolbar.setContentsMargins(0, 0, 0, 0)
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.search.addAction(icon("search"), QLineEdit.ActionPosition.LeadingPosition)
         toolbar.addWidget(self.search, 1)
-        self.mode = ComboBox([self.tr("全部物品"), self.tr("可制作"), self.tr("有库存")])
-        toolbar.addWidget(self.mode)
+        self.item_category = ComboBox()
+        self.item_category.addItem(self.tr("全部分类"), ())
+        for category_name, category_tabs in ITEM_BAG_CATEGORIES:
+            self.item_category.addItem(self.tr(category_name), category_tabs)
+        toolbar.addWidget(self.item_category)
+        self.item_building = ComboBox()
+        self.item_building.addItem(self.tr("全部建筑"), "")
+        for building in TERMINAL_BUILDINGS:
+            self.item_building.addItem(self.tr(building.display_name), building.value)
+        toolbar.addWidget(self.item_building)
+        self.item_rarity = ComboBox()
+        self.item_rarity.addItem(self.tr("全部稀有度"), None)
+        for rarity_id, rarity_name in ITEM_RARITIES.items():
+            self.item_rarity.addItem(self.tr(rarity_name), rarity_id)
+        toolbar.addWidget(self.item_rarity)
+        self.equip_group = ComboBox()
+        self.equip_group.addItem(self.tr("全部套装"), "")
+        for group_name in dict.fromkeys(g for sub in EQUIPMENT_OPTION_GROUPS.values() for g in sub):
+            self.equip_group.addItem(self.tr(group_name), group_name)
+        toolbar.addWidget(self.equip_group)
         self.equip_slot = ComboBox()
         self.equip_slot.addItem(self.tr("全部部位"), 0)
         for slot_id, slot_name in EQUIPMENT_SLOTS.items():
             self.equip_slot.addItem(self.tr(slot_name), slot_id)
         toolbar.addWidget(self.equip_slot)
-        self.equip_group = ComboBox()
-        self._refresh_equip_groups()
-        toolbar.addWidget(self.equip_group)
-        toolbar.addStretch(0)
+        self.equip_rarity = ComboBox()
+        self.equip_rarity.addItem(self.tr("全部稀有度"), 0)
+        for rarity_id, rarity_name in EQUIPMENT_RARITIES.items():
+            self.equip_rarity.addItem(self.tr(rarity_name), rarity_id)
+        toolbar.addWidget(self.equip_rarity)
         self.add_rule = Button(self.tr("新增请求"), icon="plus")
         self.add_rule.clicked.connect(lambda: self._rule_dialog())
         toolbar.addWidget(self.add_rule)
-        self.continue_button = Button(self.tr("制作"))
-        self.continue_button.clicked.connect(lambda: self._launch(False))
-        toolbar.addWidget(self.continue_button)
         self.cancel_button = Button(self.tr("取消待办"))
         self.cancel_button.clicked.connect(self._cancel)
         toolbar.addWidget(self.cancel_button)
-        self.refresh = Button(self.tr("更新背包库存"), icon="refresh", variant="primary")
-        self.refresh.clicked.connect(lambda: self._launch(True))
-        toolbar.addWidget(self.refresh)
-        self.stop = Button(self.tr("停止"), variant="danger")
-        self.stop.clicked.connect(self._stop)
-        toolbar.addWidget(self.stop)
-        self.addLayout(toolbar)
+        toolbar.addStretch(0)
+        self.add_widget(self.toolbar)
         self.caption = Label("", "secondary", word_wrap=True)
         self.add_widget(self.caption)
         self.pages = QStackedWidget()
@@ -178,9 +211,12 @@ class HomeTerminalTab(CustomTab):
         self.equip_grid.item_activated.connect(self._equip_dialog)
         self.pages.addWidget(self.equip_grid)
         self.search.textChanged.connect(self._on_search_changed)
-        self.mode.currentIndexChanged.connect(self._filter)
-        self.equip_slot.currentIndexChanged.connect(self._on_equip_slot_changed)
+        self.item_category.currentIndexChanged.connect(self._filter)
+        self.item_building.currentIndexChanged.connect(self._filter)
+        self.item_rarity.currentIndexChanged.connect(self._filter)
         self.equip_group.currentIndexChanged.connect(lambda _: self._filter_equip())
+        self.equip_slot.currentIndexChanged.connect(lambda _: self._filter_equip())
+        self.equip_rarity.currentIndexChanged.connect(lambda _: self._filter_equip())
 
         details = QWidget()
         layout = QVBoxLayout(details)
@@ -253,28 +289,6 @@ class HomeTerminalTab(CustomTab):
         self._updating = task
         self._completed_before_update = task.completed_runs
         self.message.setText(self.tr("排队中"))
-
-    def _refresh_equip_groups(self):
-        previous = self.equip_group.currentData() if self.equip_group.count() else ""
-        slot_id = self.equip_slot.currentData() or 0
-        if slot_id in EQUIPMENT_SLOTS:
-            available = list(EQUIPMENT_OPTION_GROUPS[EQUIPMENT_SLOTS[slot_id]])
-        else:
-            available = list(dict.fromkeys(g for sub in EQUIPMENT_OPTION_GROUPS.values() for g in sub))
-        self.equip_group.blockSignals(True)
-        self.equip_group.clear()
-        self.equip_group.addItem(self.tr("全部套装"), "")
-        for group_name in available:
-            self.equip_group.addItem(self.tr(group_name), group_name)
-        if previous and previous in available:
-            self.equip_group.setCurrentIndex(available.index(previous) + 1)
-        else:
-            self.equip_group.setCurrentIndex(0)
-        self.equip_group.blockSignals(False)
-
-    def _on_equip_slot_changed(self):
-        self._refresh_equip_groups()
-        self._filter_equip()
 
     def _on_search_changed(self):
         current = self.tabs.current_key()
@@ -425,11 +439,14 @@ class HomeTerminalTab(CustomTab):
         self.search.setVisible(key in ("inventory", "equipment"))
         if key in ("inventory", "equipment"):
             self.search.setPlaceholderText(self._search_placeholder(key))
-        self.mode.setVisible(key == "inventory")
-        self.equip_slot.setVisible(key == "equipment")
+        self.item_category.setVisible(key == "inventory")
+        self.item_building.setVisible(key == "inventory")
+        self.item_rarity.setVisible(key == "inventory")
         self.equip_group.setVisible(key == "equipment")
+        self.equip_slot.setVisible(key == "equipment")
+        self.equip_rarity.setVisible(key == "equipment")
         self.add_rule.setVisible(key == "rules")
-        self.cancel_button.setVisible(
+        show_cancel = (
             key == "details"
             and bool(
                 self.state.pending
@@ -440,6 +457,8 @@ class HomeTerminalTab(CustomTab):
             )
             and not self._busy
         )
+        self.cancel_button.setVisible(show_cancel)
+        self.toolbar.setVisible(key in ("inventory", "equipment", "rules") or show_cancel)
         self.refresh.setVisible(not self._busy and key != "equipment")
         self.stop.setVisible(self._busy)
         if key == "inventory":
@@ -474,7 +493,10 @@ class HomeTerminalTab(CustomTab):
             self.caption.setText(self.tr("还没有制作请求。请在道具或装备页选择目标。"))
 
     def _filter(self):
-        count = self.grid.filter_items(self.search.text(), self.chinese, self.mode.currentIndex())
+        category_tabs = self.item_category.currentData() or ()
+        building = self.item_building.currentData() or ""
+        rarity = self.item_rarity.currentData()
+        count = self.grid.filter_items(self.search.text(), self.chinese, 0, category_tabs, building, rarity)
         status = self.tr("共 {count} 种物品").format(count=count) if count else self.tr("没有匹配的物品")
         if not self.state.updated or self.state.stale:
             stamp = self.tr("请先更新背包库存。")
@@ -487,7 +509,8 @@ class HomeTerminalTab(CustomTab):
     def _filter_equip(self, *, update_caption=True):
         slot_id = self.equip_slot.currentData() or 0
         group_name = self.equip_group.currentData() or ""
-        count = self.equip_grid.filter_items(self.search.text(), self.chinese, slot_id, group_name)
+        rarity_id = self.equip_rarity.currentData() or 0
+        count = self.equip_grid.filter_items(self.search.text(), self.chinese, slot_id, group_name, rarity_id)
         if not update_caption:
             return
         status = self.tr("共 {count} 件装备").format(count=count) if count else self.tr("没有匹配的装备")

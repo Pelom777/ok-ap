@@ -1528,7 +1528,9 @@ msgstr "Keep the original cover"
 
 #: src/gui/workshop_dialogs.py
 msgid "无法读取原封面。请重试、选择新封面或清除封面。"
-msgstr "Could not load the original cover. Try again, choose a new cover, or clear it."
+msgstr ""
+"Could not load the original cover. Try again, choose a new cover, or clear "
+"it."
 
 #: src/gui/workshop_dialogs.py
 msgid "可选。路线和巡游默认生成地图预览。"
@@ -3021,7 +3023,9 @@ msgid "运行中"
 msgstr "Running"
 
 msgid "重新启动会保留定时记录和冷却时间。运行中编辑的方案下次启动时生效。"
-msgstr "Scheduled runs and cooldowns are remembered across restarts. Plan changes take effect on the next start."
+msgstr ""
+"Scheduled runs and cooldowns are remembered across restarts. Plan changes "
+"take effect on the next start."
 
 msgid "上次开始 {time}"
 msgstr "Last started {time}"
@@ -3104,10 +3108,14 @@ msgid "优先低品质食材"
 msgstr "Low quality first"
 
 msgid "由游戏按优先级选料，成品不限星级，各星级合计入包。"
-msgstr "The game selects ingredients by priority. All star ratings count toward this request."
+msgstr ""
+"The game selects ingredients by priority. All star ratings count toward this"
+" request."
 
 msgid "优先使用同星食材，必要时精确混星。仅在预览星级符合要求且无升星概率时开工。"
-msgstr "Prefers matching stars and mixes grades when needed. Production starts only if the preview shows the requested stars with no chance of an upgrade."
+msgstr ""
+"Prefers matching stars and mixes grades when needed. Production starts only "
+"if the preview shows the requested stars with no chance of an upgrade."
 
 msgid "锻造铺"
 msgstr "Forge"
@@ -3664,19 +3672,27 @@ msgid "目标数量"
 msgstr "Target quantity"
 
 msgid "扫描背包装备页的目标部位，未达目标数量时在家园锻造铺自动排产并收取。"
-msgstr "Count the target equipment slot in the backpack and forge waves in the homestead forge until reaching the target quantity."
+msgstr ""
+"Count the target equipment slot in the backpack and forge waves in the "
+"homestead forge until reaching the target quantity."
 
 msgid "按部位与套装或品质选择目标装备，自动按优先级选用常规原料配方，不消耗织造图谱。"
-msgstr "Choose the target equipment by slot and set or rarity; automatically selects prioritized regular-material recipes without consuming weaving blueprints."
+msgstr ""
+"Choose the target equipment by slot and set or rarity; automatically selects"
+" prioritized regular-material recipes without consuming weaving blueprints."
 
 msgid "背包中该目标装备需达到的总件数；已有数量达标即停，不足时按波次排产、收取并重数。"
-msgstr "Total copies of the target equipment to hold in the backpack; stops immediately if already met, otherwise queues, claims, and recounts in waves."
+msgstr ""
+"Total copies of the target equipment to hold in the backpack; stops "
+"immediately if already met, otherwise queues, claims, and recounts in waves."
 
 msgid "请选择有效的目标装备。"
 msgstr "Please select a valid target equipment piece."
 
 msgid "目标数量无效，请输入 {min_qty} 至 {max_qty} 之间的整数。"
-msgstr "Invalid target quantity. Please enter an integer between {min_qty} and {max_qty}."
+msgstr ""
+"Invalid target quantity. Please enter an integer between {min_qty} and "
+"{max_qty}."
 
 msgid "当前数量"
 msgstr "Current"
@@ -3784,7 +3800,9 @@ msgid "已入包 {done} / {quantity}"
 msgstr "Received {done} / {quantity}"
 
 msgid "在开工盘点的起始件数基础上新增制作，新入包满设定件数即停，不消耗织造图谱。"
-msgstr "Crafts additional pieces above the baseline counted at start and stops once received, without spending Weaving Patterns."
+msgstr ""
+"Crafts additional pieces above the baseline counted at start and stops once "
+"received, without spending Weaving Patterns."
 
 msgid "配方"
 msgstr "Recipe"
@@ -3817,10 +3835,14 @@ msgid "部分请求原料不足或未解锁，已保留请求。"
 msgstr "Some requests lack materials or unlocked recipes and remain queued."
 
 msgid "道具按背包净增量确认；装备在开工盘点的起始件数基础上按新增入包件数核销。"
-msgstr "Items use net backpack gains; equipment counts new pieces received above the baseline counted at start."
+msgstr ""
+"Items use net backpack gains; equipment counts new pieces received above the"
+" baseline counted at start."
 
 msgid "装备在开工盘点的起始件数基础上按新增入包件数核销。双击装备行可修改数量或删除。"
-msgstr "Equipment counts new pieces received above the starting baseline. Double-click an equipment row to edit or remove."
+msgstr ""
+"Equipment counts new pieces received above the starting baseline. Double-"
+"click an equipment row to edit or remove."
 
 msgid "还没有制作请求。请在道具或装备页选择目标。"
 msgstr "No requests yet. Choose an item or equipment piece to craft."
@@ -3829,7 +3851,9 @@ msgid "请先在游戏中核对锻造队列，再点击「制作」确认。"
 msgstr "Check the forging queue in the game, then click “Craft” to confirm."
 
 msgid "上次锻造未能确认开工。请核对游戏中的锻造队列，确认后将收取并重新盘点装备。"
-msgstr "The last forging batch may have started. Check the forging queue in the game. After you confirm, the task will collect and recount your equipment."
+msgstr ""
+"The last forging batch may have started. Check the forging queue in the "
+"game. After you confirm, the task will collect and recount your equipment."
 
 msgid "已核对"
 msgstr "I’ve checked"
@@ -3851,7 +3875,9 @@ msgstr "Cloud Gaming"
 
 #: cloud/launcher.py
 msgid "所选程序将以 ok-ap 的权限运行。请只选择可信的 Chromium 内核浏览器。"
-msgstr "The selected program will run with the same permissions as ok-ap. Choose only a trusted Chromium-based browser."
+msgstr ""
+"The selected program will run with the same permissions as ok-ap. Choose "
+"only a trusted Chromium-based browser."
 
 #: cloud/browser.py
 msgid "浏览器路径不存在：{path}"
@@ -3871,7 +3897,9 @@ msgstr "Auto Minamoto Chiyo Event"
 
 #: src/tasks/onetime/chiyo_task.py
 msgid "自动参加狩猎盛典，完成修行、游历和出征，领取结局与任务奖励。"
-msgstr "Enter the Hunting Festival, train, travel, fight and claim ending and quest rewards."
+msgstr ""
+"Enter the Hunting Festival, train, travel, fight and claim ending and quest "
+"rewards."
 
 #: src/tasks/onetime/chiyo_task.py
 msgid "已解锁结局"
@@ -3883,7 +3911,8 @@ msgstr "All Minamoto Chiyo event rewards claimed."
 
 #: src/tasks/onetime/chiyo_task.py
 msgid "源千代活动画面未能确认，已停止操作。"
-msgstr "Stopped because the Minamoto Chiyo event screen could not be verified."
+msgstr ""
+"Stopped because the Minamoto Chiyo event screen could not be verified."
 
 #: src/tasks/onetime/chiyo_task.py
 msgid "本轮结局评分"
@@ -3895,11 +3924,14 @@ msgstr "Time until Mind’s Eye unlocks"
 
 #: src/tasks/onetime/chiyo_task.py
 msgid "心眼尚未开放，当前可领取的活动奖励已领完。开放后请再次运行。"
-msgstr "All currently available rewards have been claimed. Run again when Mind’s Eye unlocks."
+msgstr ""
+"All currently available rewards have been claimed. Run again when Mind’s Eye"
+" unlocks."
 
 #: src/tasks/onetime/chiyo_task.py
 msgid "试炼结算后仍有未完成的奖励，请核对试炼记录。"
-msgstr "Some rewards are still missing after the trial. Check the trial record."
+msgstr ""
+"Some rewards are still missing after the trial. Check the trial record."
 
 #: src/tasks/onetime/commission_daily_task.py
 msgid "活动"
@@ -3911,8 +3943,55 @@ msgstr "Ancestral Spirit War Song"
 
 #: src/tasks/onetime/commission_daily_task.py
 msgid "活动委托会挑战游戏中当前选中的关卡，请先三星通关。"
-msgstr "Event commissions use the stage selected in the game. Clear it with three stars first."
+msgstr ""
+"Event commissions use the stage selected in the game. Clear it with three "
+"stars first."
 
 #: src/tasks/onetime/commission_daily_task.py
 msgid "未能确认活动入口、关卡或体力，已停止委托。"
 msgstr "Commission stopped. Could not confirm the event, stage, or stamina."
+
+msgid "全部分类"
+msgstr "All categories"
+
+msgid "全部建筑"
+msgstr "All buildings"
+
+msgid "全部稀有度"
+msgstr "All rarities"
+
+msgid "料理"
+msgstr "Dishes"
+
+msgid "收藏品"
+msgstr "Collectibles"
+
+msgid "养成材料"
+msgstr "Growth Materials"
+
+msgid "素材"
+msgstr "Components"
+
+msgid "药剂"
+msgstr "Potions"
+
+msgid "蓝色"
+msgstr "Blue"
+
+msgid "紫色"
+msgstr "Purple"
+
+msgid "金色"
+msgstr "Gold"
+
+msgid "无套装效果"
+msgstr "No set effect"
+
+msgid "元素石炉"
+msgstr "Elemental Kiln"
+
+msgid "白色"
+msgstr "White"
+
+msgid "绿色"
+msgstr "Green"

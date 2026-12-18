@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from src.data.home_buildings import HOME_DIR, ITEM_DIR
+from src.data.home_buildings import HOME_DIR, ITEM_DIR, HomeBuilding
 from src.data.home_recipes import RECIPES_BY_ID
 
 
@@ -59,10 +59,39 @@ for _recipe in RECIPES_BY_ID.values():
             TERMINAL_RECIPES[_key] = _recipe
 
 
+ITEM_BAG_CATEGORIES: tuple[tuple[str, tuple[int, ...]], ...] = (
+    ("收藏品", (31,)),
+    ("养成材料", (32,)),
+    ("素材", (33,)),
+    ("药剂", (34,)),
+    ("料理", (203, 204, 206)),
+)
+
+ITEM_RARITIES: dict[int, str] = {
+    0: "白色",
+    1: "绿色",
+    2: "蓝色",
+    3: "紫色",
+    4: "金色",
+}
+
+TERMINAL_BUILDINGS: tuple[HomeBuilding, ...] = tuple(
+    building for building in HomeBuilding if any(building in recipe.buildings for recipe in TERMINAL_RECIPES.values())
+)
+
+
 def output_ids(key: int) -> tuple[int, ...]:
     if key in FOOD_PRIORITIES:
         return tuple(p.item.item_id for p in TERMINAL_RECIPES[key].products)
     return (key,)
+
+
+def item_tab(key: int) -> int:
+    return BACKPACK_ITEMS[output_ids(key)[0]].tab
+
+
+def item_rarity(key: int) -> int:
+    return BACKPACK_ITEMS[output_ids(key)[0]].rarity
 
 
 def stock_count(stock, key: int) -> int:

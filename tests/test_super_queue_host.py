@@ -18,7 +18,7 @@ from ok.feature.FeatureSet import FeatureSet
 from ok.ui.qt.kit.theme import Theme, theme
 from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QListView
 
 from src.account import store as accounts
 from src.config import config
@@ -1288,7 +1288,10 @@ class GuiCase(QueueFixture):
         dlg.kind.setCurrentIndex(dlg.kind.findData("order"))
         self.qt_app.processEvents()
         self.assertTrue(dlg.target_search.isVisible())
-        self.assertTrue(dlg.target.view().uniformItemSizes())
+        target_view = dlg.target.view()
+        self.assertIsInstance(target_view, QListView)
+        assert isinstance(target_view, QListView)
+        self.assertTrue(target_view.uniformItemSizes())
         self.assertTrue(dlg.kiln.isVisible())
         self.assertLess(dlg.quantity.geometry().bottom(), dlg.kiln.y())
         dlg.target_search.setText("ruanmub")

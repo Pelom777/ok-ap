@@ -184,7 +184,7 @@ class ForgingCatalogTests(unittest.TestCase):
 
     def test_equipment_targets_3_level_groups_and_candidate_priority_sorting(self) -> None:
         self.assertEqual(EQUIPMENT_SLOTS, {1: "武器", 2: "上装", 3: "下装", 4: "头饰", 5: "手饰"})
-        self.assertEqual(UNSET_EQUIPMENT_GROUPS, {2: "蓝色装备", 3: "紫色武器", 4: "金色武器"})
+        self.assertEqual(UNSET_EQUIPMENT_GROUPS, {2: "无套装效果", 3: "无套装效果", 4: "无套装效果"})
         self.assertEqual(len(EQUIPMENT_TARGETS), 132)
         self.assertEqual(len(EQUIPMENT_TARGETS_BY_ID), 132)
         self.assertEqual(set(EQUIPMENT_TARGETS_BY_ID), set(range(50016, 50148)))
@@ -201,7 +201,7 @@ class ForgingCatalogTests(unittest.TestCase):
         self.assertEqual(list(EQUIPMENT_OPTION_GROUPS.keys()), ["武器", "上装", "下装", "头饰", "手饰"])
         self.assertEqual(
             list(EQUIPMENT_OPTION_GROUPS["武器"].keys()),
-            ["蓝色装备", "紫色武器", "金色武器"],
+            ["无套装效果"],
         )
         flattened = [
             key

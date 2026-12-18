@@ -17,10 +17,18 @@ ROMAN_DIFFICULTY: dict[int, str] = {
     4: "IV",
 }
 
+UNSET_EQUIPMENT_GROUP = "无套装效果"
+
 UNSET_EQUIPMENT_GROUPS: dict[int, str] = {
-    2: "蓝色装备",
-    3: "紫色武器",
-    4: "金色武器",
+    2: UNSET_EQUIPMENT_GROUP,
+    3: UNSET_EQUIPMENT_GROUP,
+    4: UNSET_EQUIPMENT_GROUP,
+}
+
+EQUIPMENT_RARITIES: dict[int, str] = {
+    2: "蓝色",
+    3: "紫色",
+    4: "金色",
 }
 
 FORGING_RECIPE_IDS: dict[str, int] = {

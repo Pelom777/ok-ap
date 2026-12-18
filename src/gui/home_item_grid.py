@@ -21,6 +21,7 @@ from PySide6.QtCore import (
     QEvent,
     QModelIndex,
     QObject,
+    QPersistentModelIndex,
     QPoint,
     QRect,
     QSize,
@@ -35,7 +36,7 @@ from shiboken6 import isValid
 
 from src.data.home_buildings import ITEM_DIR
 from src.data.home_forging import EQUIPMENT_TARGETS_BY_ID, forging_recipe_label
-from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, output_ids
+from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, item_rarity, item_tab, output_ids
 
 KEY = Qt.ItemDataRole.UserRole
 CARD_DATA = KEY + 1
@@ -44,14 +45,13 @@ _CARD_ICON_LOGICAL = 54
 _COMBO_ICON_LOGICAL = 20
 _ICON_CACHE_LIMIT = 1024
 _ELIDED_CACHE_LIMIT = 2048
-_DANGER_EQUIP_STATUSES = frozenset({"原材料不足", "该套装或难度尚未解锁", "未找到配方", "未找到建筑"})
-_WARNING_EQUIP_STATUSES = frozenset({"批次待核对", "队列被占用", "无法读取锻造铺界面"})
 
 _ICON_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="home-icon")
 _PINYIN_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="home-pinyin")
 _PINYIN_LOCK = threading.Lock()
 _WARMED_CHARS: set[str] = set()
 _INVALID_INDEX = QModelIndex()
+type _ModelIndex = QModelIndex | QPersistentModelIndex
 
 _STORE_APP_REF: weakref.ref[QCoreApplication] | None = None
 _STORE_INSTANCE: IconStore | None = None
@@ -490,6 +490,9 @@ class _StackRow:
     norm_name: str
     norm_raw_name: str
     is_priority: bool
+    tab: int
+    rarity: int
+    buildings: frozenset[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -497,6 +500,7 @@ class _EquipRow:
     key: int
     name: str
     slot_id: int
+    rarity: int
     slot_label: str
     raw_group: str
     localized_group: str
@@ -526,7 +530,7 @@ class _BaseCardModel(QAbstractListModel):
         self._applied_filter_gen = -1
         self._filter_spec: tuple | None = None
 
-    def rowCount(self, parent: QModelIndex = _INVALID_INDEX) -> int:
+    def rowCount(self, parent: _ModelIndex = _INVALID_INDEX) -> int:
         return 0 if parent.isValid() else len(self._visible_rows)
 
     def total_count(self) -> int:
@@ -586,7 +590,7 @@ class _BaseCardModel(QAbstractListModel):
 
 
 class _StackModel(_BaseCardModel):
-    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+    def data(self, index: _ModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
         if not index.isValid() or not (0 <= index.row() < len(self._visible_rows)):
             return None
         row: _StackRow = self._visible_rows[index.row()]
@@ -606,10 +610,16 @@ class _StackModel(_BaseCardModel):
         return None
 
     def _matches_row(self, row: _StackRow, filter_spec: tuple) -> bool:
-        norm_query, chinese, use_pinyin, mode = filter_spec
+        norm_query, chinese, use_pinyin, mode, category_tabs, building, rarity = filter_spec
         if mode == 1 and not row.craftable:
             return False
         if mode == 2 and not row.count:
+            return False
+        if category_tabs and row.tab not in category_tabs:
+            return False
+        if building and building not in row.buildings:
+            return False
+        if rarity is not None and row.rarity != rarity:
             return False
         if not norm_query:
             return True
@@ -621,7 +631,7 @@ class _StackModel(_BaseCardModel):
 
 
 class _EquipModel(_BaseCardModel):
-    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+    def data(self, index: _ModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
         if not index.isValid() or not (0 <= index.row() < len(self._visible_rows)):
             return None
         row: _EquipRow = self._visible_rows[index.row()]
@@ -655,10 +665,12 @@ class _EquipModel(_BaseCardModel):
         return None
 
     def _matches_row(self, row: _EquipRow, filter_spec: tuple) -> bool:
-        norm_query, _chinese, use_pinyin, slot_filter, group_filter = filter_spec
+        norm_query, _chinese, use_pinyin, slot_filter, group_filter, rarity_filter = filter_spec
         if slot_filter and row.slot_id != slot_filter:
             return False
         if group_filter and row.raw_group != group_filter:
+            return False
+        if rarity_filter and row.rarity != rarity_filter:
             return False
         if not norm_query:
             return True
@@ -675,7 +687,7 @@ class _StackDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index) -> QSize:
         return self._view.gridSize()
 
-    def paint(self, painter: QPainter, option, index: QModelIndex) -> None:
+    def paint(self, painter: QPainter, option, index: _ModelIndex) -> None:
         row: _StackRow = self._view._card_model.row_at(index.row())
         self._cache.ensure(option.font)
         painter.save()
@@ -720,7 +732,7 @@ class _EquipDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index) -> QSize:
         return self._view.gridSize()
 
-    def paint(self, painter: QPainter, option, index: QModelIndex) -> None:
+    def paint(self, painter: QPainter, option, index: _ModelIndex) -> None:
         row: _EquipRow = self._view._card_model.row_at(index.row())
         self._cache.ensure(option.font)
         painter.save()
@@ -936,6 +948,7 @@ class ItemGrid(_CardGrid):
                 bottom_role = "accent"
                 bottom_size = 12
             norm_name, norm_raw = self._normalized_pair(key, name)
+            buildings = frozenset(b.value for b in TERMINAL_RECIPES[key].buildings) if craftable else frozenset()
             rows.append(
                 _StackRow(
                     key=key,
@@ -956,6 +969,9 @@ class ItemGrid(_CardGrid):
                     norm_name=norm_name,
                     norm_raw_name=norm_raw,
                     is_priority=is_priority,
+                    tab=item_tab(key),
+                    rarity=item_rarity(key),
+                    buildings=buildings,
                 )
             )
         was_reset = self._stack_model.set_all_rows(rows)
@@ -964,10 +980,20 @@ class ItemGrid(_CardGrid):
             sb.setValue(min(scroll_pos, sb.maximum()))
         self._schedule_prefetch()
 
-    def filter_items(self, text: str, chinese: bool, mode: int = 0) -> int:
+    def filter_items(
+        self,
+        text: str,
+        chinese: bool,
+        mode: int = 0,
+        category_tabs: tuple[int, ...] = (),
+        building: str = "",
+        rarity: int | None = None,
+    ) -> int:
         norm_query = _normalize(text)
         use_pinyin = chinese and _has_ascii_letter(norm_query)
-        count, changed = self._stack_model.apply_filter((norm_query, chinese, use_pinyin, mode))
+        count, changed = self._stack_model.apply_filter(
+            (norm_query, chinese, use_pinyin, mode, tuple(category_tabs), building, rarity)
+        )
         if changed:
             self.verticalScrollBar().setValue(0)
             self._schedule_prefetch()
@@ -1013,7 +1039,10 @@ class EquipmentGrid(_CardGrid):
         qty_label = tr("制作数量")
         ordered_keys = sorted(
             EQUIPMENT_TARGETS_BY_ID,
-            key=lambda k: (k not in req_by_id, -state.equip_stock.get(k, 0), order_index[k]),
+            key=lambda k: (
+                -(req_by_id[k].current if (k in req_by_id and req_by_id[k].checked) else state.equip_stock.get(k, -1)),
+                order_index[k],
+            ),
         )
         rows: list[_EquipRow] = []
         for key in ordered_keys:
@@ -1023,35 +1052,23 @@ class EquipmentGrid(_CardGrid):
             slot_label = tr(target.slot_name)
             group_label = tr(target.group_name)
             recipe_label = tr(forging_recipe_label(target.candidates[0].recipe))
-            if req is not None:
-                if req.status in _DANGER_EQUIP_STATUSES:
-                    req_role = "danger"
-                elif req.status in _WARNING_EQUIP_STATUSES:
-                    req_role = "warning"
-                else:
-                    req_role = "accent"
-                top_left = f"+{req.remaining}"
-                top_role = req_role
-                bottom_text = f"{req.done} / {req.quantity}"
-                bottom_role = req_role
-                bottom_size = 12
+            top_left = ""
+            top_role = "text_secondary"
+            if known is not None:
+                bottom_text = f"{known:,}"
+                bottom_role = "text_secondary"
+                bottom_size = 13
             else:
-                top_left = slot_label
-                top_role = "text_secondary"
-                if known is not None:
-                    bottom_text = f"{known:,}"
-                    bottom_role = "text_secondary"
-                    bottom_size = 13
-                else:
-                    bottom_text = craft
-                    bottom_role = "accent"
-                    bottom_size = 12
+                bottom_text = craft
+                bottom_role = "accent"
+                bottom_size = 12
             localized_name = names[key]
             rows.append(
                 _EquipRow(
                     key=key,
                     name=localized_name,
                     slot_id=target.slot,
+                    rarity=target.rarity,
                     slot_label=slot_label,
                     raw_group=target.group_name,
                     localized_group=group_label,
@@ -1077,10 +1094,19 @@ class EquipmentGrid(_CardGrid):
             sb.setValue(min(scroll_pos, sb.maximum()))
         self._schedule_prefetch()
 
-    def filter_items(self, text: str, chinese: bool, slot_filter: int = 0, group_filter: str = "") -> int:
+    def filter_items(
+        self,
+        text: str,
+        chinese: bool,
+        slot_filter: int = 0,
+        group_filter: str = "",
+        rarity_filter: int = 0,
+    ) -> int:
         norm_query = _normalize(text)
         use_pinyin = chinese and _has_ascii_letter(norm_query)
-        count, changed = self._equip_model.apply_filter((norm_query, chinese, use_pinyin, slot_filter, group_filter))
+        count, changed = self._equip_model.apply_filter(
+            (norm_query, chinese, use_pinyin, slot_filter, group_filter, rarity_filter)
+        )
         if changed:
             self.verticalScrollBar().setValue(0)
             self._schedule_prefetch()
@@ -1139,10 +1165,10 @@ class ChoiceListModel(QAbstractListModel):
         self._rows_by_path: dict[Path, list[int]] = {}
         self._store.subscribe(self, self._on_icons_decoded)
 
-    def rowCount(self, parent: QModelIndex = _INVALID_INDEX) -> int:
+    def rowCount(self, parent: _ModelIndex = _INVALID_INDEX) -> int:
         return 0 if parent.isValid() else len(self._rows)
 
-    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+    def data(self, index: _ModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
         if not index.isValid() or not (0 <= index.row() < len(self._rows)):
             return None
         item = self._rows[index.row()]

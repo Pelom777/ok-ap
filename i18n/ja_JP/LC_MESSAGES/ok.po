@@ -5785,3 +5785,45 @@ msgstr "イベント依頼ではゲーム内で選択中のステージに挑戦
 #: src/tasks/onetime/commission_daily_task.py
 msgid "未能确认活动入口、关卡或体力，已停止委托。"
 msgstr "イベントの入口、ステージ、またはスタミナを確認できなかったため、依頼を停止しました。"
+
+msgid "全部分类"
+msgstr "すべての分類"
+
+msgid "全部建筑"
+msgstr "すべての建築"
+
+msgid "全部稀有度"
+msgstr "すべてのレアリティ"
+
+msgid "料理"
+msgstr "料理"
+
+msgid "收藏品"
+msgstr "コレクション"
+
+msgid "养成材料"
+msgstr "育成素材"
+
+msgid "素材"
+msgstr "素材"
+
+msgid "药剂"
+msgstr "薬"
+
+msgid "蓝色"
+msgstr "青色"
+
+msgid "紫色"
+msgstr "紫色"
+
+msgid "金色"
+msgstr "金色"
+
+msgid "无套装效果"
+msgstr "セット効果なし"
+
+msgid "白色"
+msgstr "白色"
+
+msgid "绿色"
+msgstr "緑色"
