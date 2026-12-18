@@ -8,7 +8,6 @@ from datetime import datetime
 from ok import Icon
 from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.dialogs import Dialog
-from ok.ui.qt.kit.icons import icon
 from ok.ui.qt.kit.inputs import ComboBox, NumberBox, require_focus_for_wheel
 from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.kit.table import Table
@@ -42,8 +41,7 @@ from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES
 from src.data.lang import get_lang_accessor
 from src.gui.home_item_grid import (
     ChoiceItem,
-    ChoiceListModel,
-    attach_combo_icon_loader,
+    SearchableChoiceBox,
     build_recipe_choices,
     priority_names,
     warm_pinyin_async,
@@ -128,16 +126,12 @@ class MemberDialog(Dialog):
         form = self.form = self._form("member", self.tr("成员"))
         self.kind = _choices(page.kinds, m.kind)
         self._chinese = get_lang_accessor(page).locale.startswith("zh")
-        self.target_search = QLineEdit()
-        self.target_search.setClearButtonEnabled(True)
-        self.target_search.addAction(icon("search"), QLineEdit.ActionPosition.LeadingPosition)
-        self.target_search.setPlaceholderText(
-            self.tr("搜索物品、全拼或首字母") if self._chinese else self.tr("搜索物品")
+        self.target = SearchableChoiceBox(
+            searchable=False,
+            chinese=self._chinese,
+            placeholder=self.tr("搜索物品、全拼或首字母") if self._chinese else self.tr("搜索物品"),
+            empty_text=self.tr("没有匹配的物品"),
         )
-        self.target = ComboBox()
-        self.target_model = ChoiceListModel(self.target)
-        attach_combo_icon_loader(self.target, self.target_model)
-        self.target.setSizeAdjustPolicy(ComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.label = QLineEdit(m.label)
         self.enabled = _check(self.tr("启用"), m.enabled)
         self.quantity = _number(m.options.get("quantity", 1) if m.kind == "order" else 1, 1, 99999)
@@ -147,7 +141,6 @@ class MemberDialog(Dialog):
         self.hint = Label("", "secondary", word_wrap=True)
         self.hint.setTextFormat(Qt.TextFormat.PlainText)
         form.addRow(self.tr("类型"), self.kind)
-        form.addRow("", self.target_search)
         form.addRow(self.tr("目标"), self.target)
         form.addRow(self.tr("备注"), self.label)
         form.addRow(self.tr("下单数量"), self.quantity)
@@ -212,8 +205,7 @@ class MemberDialog(Dialog):
         self.error.hide()
         self.body.addWidget(self.error)
         self.kind.currentIndexChanged.connect(self._targets)
-        self.target_search.textChanged.connect(self._filter_order_targets)
-        self.target.currentIndexChanged.connect(self._hint)
+        self.target.selection_changed.connect(self._hint)
         self.options.textChanged.connect(self._clear_error)
         self._targets()
         self.pages.stack.installEventFilter(self)
@@ -251,51 +243,29 @@ class MemberDialog(Dialog):
     def _targets(self):
         kind = self.kind.currentData()
         is_order = kind == "order"
-        with QSignalBlocker(self.target_search):
-            self.target_search.clear()
         with QSignalBlocker(self.target):
+            self.target.set_searchable(is_order)
             if is_order:
                 order_items = self.page.order_choices()
-                self.target_model.set_choices(order_items, with_icons=True)
+                self.target.set_choices(order_items, with_icons=True)
                 if self._chinese:
                     warm_pinyin_async(item.label for item in order_items)
             else:
                 choices = self.page.choices(kind)
-                self.target_model.set_choices(
+                self.target.set_choices(
                     [ChoiceItem(key=key, label=label) for key, label in choices.items()],
                     with_icons=False,
                 )
             if self.member and self.member.kind == kind:
-                self.target.setCurrentIndex(self.target.findData(self.member.target))
-            elif self.target_model.rowCount():
+                self.target.select_key(self.member.target)
+            elif self.target.choice_model.rowCount():
                 self.target.setCurrentIndex(0)
             else:
                 self.target.setCurrentIndex(-1)
-        idx = self.target.currentIndex()
-        if is_order and idx >= 0:
-            self.target_model.request_row_range(idx, idx)
-        self.target.setEnabled(bool(self.target_model.rowCount()))
-        self.form.setRowVisible(self.target_search, is_order)
+        self.target.setEnabled(bool(self.target.choice_model.rowCount()))
         self.form.setRowVisible(self.quantity, is_order)
         self.form.setRowVisible(self.kiln, is_order)
         self.form.setRowVisible(self.options, kind == "task")
-        self._hint()
-
-    def _filter_order_targets(self, text):
-        if self.kind.currentData() != "order":
-            return
-        previous = self.target.currentData()
-        with QSignalBlocker(self.target):
-            count = self.target_model.filter_choices(text, chinese=self._chinese)
-            if count:
-                idx = self.target.findData(previous) if previous is not None else -1
-                self.target.setCurrentIndex(idx if idx >= 0 else 0)
-            else:
-                self.target.setCurrentIndex(-1)
-        idx = self.target.currentIndex()
-        if idx >= 0:
-            self.target_model.request_row_range(idx, idx)
-        self.target.setEnabled(bool(count))
         self._hint()
 
     def _hint(self):
@@ -307,7 +277,13 @@ class MemberDialog(Dialog):
         self.hint.setToolTip("")
         self.form.setRowVisible(self.hint, not key or kind == "task")
         if not key:
-            self.hint.setText(self.tr("没有可用目标，请检查配置。"))
+            if kind == "order" and self.target.choice_model.rowCount():
+                has_matches = self.target.count() > 0
+                self.form.setRowVisible(self.hint, not has_matches)
+                if not has_matches:
+                    self.hint.setText(self.tr("没有匹配的物品"))
+            else:
+                self.hint.setText(self.tr("没有可用目标，请检查配置。"))
         elif kind == "task":
             task = registered(self.page.executor)[key]
             self.options.setPlaceholderText(json.dumps(task.default_config, ensure_ascii=False, default=str))
@@ -501,7 +477,7 @@ class SuperQueueTab(CustomTab):
         cached = getattr(self, "_order_choices", None)
         if cached is not None:
             return cached
-        names = {key: f"{self.tr(BACKPACK_ITEMS[key].name)} · {key}" for key in ITEM_RECIPES}
+        names = {key: self.tr(BACKPACK_ITEMS[key].name) for key in ITEM_RECIPES}
         names.update(priority_names(self))
         cached = build_recipe_choices(names, names, key_transform=str, include_icons=True)
         self._order_choices = cached

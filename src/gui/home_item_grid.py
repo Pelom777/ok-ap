@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from ok.ui.qt.kit.icons import icon as kit_icon
+from ok.ui.qt.kit.inputs import ComboBox
 from ok.ui.qt.kit.theme import theme
 from PySide6.QtCore import (
     QAbstractListModel,
@@ -24,14 +26,42 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     QPoint,
     QRect,
+    QRectF,
+    QSignalBlocker,
     QSize,
     Qt,
     QTimer,
     Signal,
     Slot,
 )
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QFrame, QListView, QStyle, QStyledItemDelegate
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFocusEvent,
+    QFont,
+    QFontMetrics,
+    QIcon,
+    QImage,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPalette,
+    QPen,
+    QPixmap,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QLabel,
+    QListView,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionComboBox,
+    QStyleOptionViewItem,
+    QStylePainter,
+    QVBoxLayout,
+    QWidget,
+)
 from shiboken6 import isValid
 
 from src.data.home_buildings import ITEM_DIR
@@ -1160,6 +1190,7 @@ class ChoiceListModel(QAbstractListModel):
         self._rows: list[ChoiceItem] = []
         self._icon_size = icon_size
         self._with_icons = False
+        self._suppress_decoration_signal = False
         self._dpr = 1.0
         self._store = icon_store()
         self._rows_by_path: dict[Path, list[int]] = {}
@@ -1185,6 +1216,18 @@ class ChoiceListModel(QAbstractListModel):
 
     def set_dpr(self, dpr: float) -> None:
         self._dpr = max(1.0, dpr)
+
+    def set_suppress_decoration_signal(self, suppress: bool) -> None:
+        self._suppress_decoration_signal = suppress
+
+    def item_at(self, row: int) -> ChoiceItem:
+        return self._rows[row]
+
+    def find_key(self, key: object) -> int:
+        for idx, item in enumerate(self._rows):
+            if item.key == key:
+                return idx
+        return -1
 
     def set_choices(self, rows: Sequence[ChoiceItem], *, with_icons: bool = False) -> None:
         self.beginResetModel()
@@ -1232,7 +1275,7 @@ class ChoiceListModel(QAbstractListModel):
                 self._rows_by_path.setdefault(item.icon_path, []).append(idx)
 
     def _on_icons_decoded(self, tokens: frozenset[tuple[Path, int]]) -> None:
-        if not self._with_icons or not self._rows_by_path:
+        if not self._with_icons or not self._rows_by_path or self._suppress_decoration_signal:
             return
         pixel_size = _scaled_pixels(self._icon_size, self._dpr)
         hit_rows: list[int] = []
@@ -1299,5 +1342,542 @@ def attach_combo_icon_loader(combo, model: ChoiceListModel) -> _ComboIconControl
     combo.setModel(model)
     combo.setIconSize(QSize(model._icon_size, model._icon_size))
     view = combo.view()
-    view.setUniformItemSizes(True)
+    if isinstance(view, QListView):
+        view.setUniformItemSizes(True)
     return _ComboIconController(combo, model)
+
+
+class _ChoicePopupDelegate(QStyledItemDelegate):
+    """Match kit ComboBox popup row styling with a left accent marker on selection."""
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: _ModelIndex) -> None:
+        opt = QStyleOptionViewItem(option)
+        view = self.parent()
+        if isinstance(view, QListView):
+            rect = opt.rect
+            viewport = view.viewport().rect()
+            rect.setLeft(max(rect.left(), viewport.left()))
+            rect.setRight(min(rect.right(), viewport.right()))
+            opt.rect = rect
+        selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        if selected:
+            opt.palette.setColor(QPalette.ColorRole.Accent, Qt.GlobalColor.transparent)
+        super().paint(painter, opt, index)
+        if selected:
+            rect = opt.rect
+            marker = QRectF(rect.left() + 6, rect.y() + (rect.height() - 15) / 2, 3, 15)
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(theme.accent())
+            painter.drawRoundedRect(marker, 1.5, 1.5)
+            painter.restore()
+
+
+class _ChoiceSearchPopup(QFrame):
+    """Non-focus-stealing dropdown popup for SearchableChoiceBox."""
+
+    item_chosen = Signal(int)
+
+    def __init__(self, model: ChoiceListModel, parent: QWidget | None = None) -> None:
+        super().__init__(
+            parent,
+            Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowDoesNotAcceptFocus,
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._model = model
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        self.view = QListView(self)
+        self.view.setObjectName("comboPopupList")
+        self.view.setViewportMargins(0, 4, 0, 4)
+        self.view.setUniformItemSizes(True)
+        self.view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.view.setMouseTracking(True)
+        self.view.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.view.setIconSize(QSize(model._icon_size, model._icon_size))
+        self.view.setModel(model)
+        theme.install(self.view)
+        self.view.setItemDelegate(_ChoicePopupDelegate(self.view))
+        self.view.clicked.connect(lambda idx: self.item_chosen.emit(idx.row()))
+        self.view.verticalScrollBar().valueChanged.connect(self.request_visible_icons)
+        layout.addWidget(self.view)
+
+        self.empty_label = QLabel(self)
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_label.setFixedHeight(40)
+        self.empty_label.hide()
+        layout.addWidget(self.empty_label)
+        self._apply_empty_style()
+        theme.changed.connect(self._apply_empty_style)
+
+    def _apply_empty_style(self) -> None:
+        self.empty_label.setStyleSheet(
+            "QLabel {"
+            f" background: {theme.color('surface_alt').name()};"
+            f" border: 1px solid {theme.color('border_strong').name()};"
+            " border-radius: 8px;"
+            f" color: {theme.color('text_secondary').name()};"
+            " padding: 0 12px;"
+            "}"
+        )
+
+    def set_empty_text(self, text: str) -> None:
+        self.empty_label.setText(text)
+
+    def current_row(self) -> int:
+        idx = self.view.currentIndex()
+        return idx.row() if idx.isValid() else -1
+
+    def set_current_row(self, row: int) -> None:
+        count = self._model.rowCount()
+        if 0 <= row < count:
+            idx = self._model.index(row)
+            self.view.setCurrentIndex(idx)
+            self.view.scrollTo(idx)
+        else:
+            self.view.clearSelection()
+            self.view.setCurrentIndex(_INVALID_INDEX)
+
+    def sync_content(self, anchor: QWidget) -> bool:
+        count = self._model.rowCount()
+        if count == 0:
+            self.view.hide()
+            if not self.empty_label.text():
+                self.empty_label.hide()
+                return False
+            self.empty_label.show()
+            height = self.empty_label.height()
+        else:
+            self.empty_label.hide()
+            self.view.show()
+            row_h = self.view.sizeHintForRow(0)
+            if row_h <= 0:
+                row_h = 33
+            visible_rows = min(count, 10)
+            height = visible_rows * row_h + 12
+
+        screen = (anchor.screen() or QApplication.primaryScreen()).availableGeometry()
+        width = min(max(1, screen.width() - 100), max(anchor.width(), 220))
+        top_left = anchor.mapToGlobal(QPoint(0, 0))
+        x = max(screen.left(), min(top_left.x(), screen.right() - width + 1))
+        below_y = top_left.y() + anchor.height() + 2
+        if below_y + height <= screen.bottom() + 1 or top_left.y() - screen.top() < height + 2:
+            y = min(below_y, screen.bottom() - height + 1)
+        else:
+            y = max(screen.top(), top_left.y() - height - 2)
+        self.setGeometry(x, y, width, height)
+        return True
+
+    def request_visible_icons(self) -> None:
+        if not self.isVisible() or not self._model.rowCount():
+            return
+        self._model.set_dpr(self.devicePixelRatioF())
+        viewport = self.view.viewport()
+        top_idx = self.view.indexAt(QPoint(4, 4))
+        bottom_idx = self.view.indexAt(QPoint(4, max(4, viewport.height() - 4)))
+        first = top_idx.row() if top_idx.isValid() else 0
+        last = bottom_idx.row() if bottom_idx.isValid() else min(self._model.rowCount() - 1, first + 12)
+        self._model.request_row_range(first, last + 2)
+
+
+class SearchableChoiceBox(ComboBox):
+    """Single-box searchable ComboBox with virtualized async icons and pinyin filtering."""
+
+    selection_changed = Signal()
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        icon_size: int = _COMBO_ICON_LOGICAL,
+        searchable: bool = True,
+        chinese: bool = True,
+        placeholder: str = "",
+        empty_text: str = "",
+    ) -> None:
+        super().__init__(parent=parent)
+        self._icon_size = icon_size
+        self._chinese = chinese
+        self._placeholder = placeholder
+        self._empty_text = empty_text
+        self._searchable = False
+        self._with_icons = False
+        self._searching = False
+        self._syncing_text = False
+        self._select_all_on_release = False
+        self._committed_key: object = None
+        self._app_filter_installed = False
+        self._window_filter_target: QWidget | None = None
+
+        self._choice_model = ChoiceListModel(self, icon_size=icon_size)
+        self._popup_model = ChoiceListModel(self, icon_size=icon_size)
+        self._icon_controller = attach_combo_icon_loader(self, self._choice_model)
+        self._search_popup = _ChoiceSearchPopup(self._popup_model, self)
+        self._search_popup.set_empty_text(empty_text)
+        self._search_popup.item_chosen.connect(self._on_popup_item_chosen)
+
+        self._store = icon_store()
+        self._store.subscribe(self, self._on_leading_icons_decoded)
+        self.currentIndexChanged.connect(self._on_combo_index_changed)
+        self.setSizeAdjustPolicy(ComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.set_searchable(searchable)
+
+    @property
+    def choice_model(self) -> ChoiceListModel:
+        return self._choice_model
+
+    def popup_view(self) -> QListView:
+        return self._search_popup.view
+
+    def is_popup_visible(self) -> bool:
+        return self._search_popup.isVisible() if self._searchable else self.view().window().isVisible()
+
+    def set_chinese(self, chinese: bool) -> None:
+        self._chinese = chinese
+
+    def set_placeholder(self, text: str) -> None:
+        self._placeholder = text
+        edit = self.lineEdit()
+        if edit is not None:
+            edit.setPlaceholderText(text)
+
+    def set_empty_text(self, text: str) -> None:
+        self._empty_text = text
+        self._search_popup.set_empty_text(text)
+
+    def set_searchable(self, enabled: bool) -> None:
+        if enabled == self._searchable:
+            return
+        self.hidePopup()
+        self._searchable = enabled
+        self._searching = False
+        self._choice_model.set_suppress_decoration_signal(enabled)
+        if enabled:
+            self.setEditable(True)
+            self.setInsertPolicy(ComboBox.InsertPolicy.NoInsert)
+            self.setCompleter(None)  # ty: ignore[invalid-argument-type]  # PySide6 stub omits None for disabling completer
+            edit = self.lineEdit()
+            assert edit is not None
+            edit.setStyleSheet("QLineEdit { border: 0; background: transparent; padding: 0 4px 0 4px; min-height: 0; }")
+            edit.setPlaceholderText(self._placeholder)
+            edit.setClearButtonEnabled(True)
+            edit.textChanged.connect(self._on_search_text_changed)
+            edit.installEventFilter(self)
+            self._sync_edit_from_committed()
+        else:
+            self.setEditable(False)
+
+    def set_choices(self, rows: Sequence[ChoiceItem], *, with_icons: bool = False) -> None:
+        self.hidePopup()
+        self._with_icons = with_icons
+        self._searching = False
+        self._committed_key = None
+        self._syncing_text = True
+        try:
+            with QSignalBlocker(self):
+                self._choice_model.set_choices(rows, with_icons=with_icons)
+                self._popup_model.set_choices(rows, with_icons=with_icons)
+                super().setCurrentIndex(-1)
+        finally:
+            self._syncing_text = False
+        if self._searchable:
+            self._sync_edit_from_committed()
+
+    def select_key(self, key: object) -> bool:
+        row = self._choice_model.find_key(key) if key is not None else -1
+        self.setCurrentIndex(row)
+        return row >= 0
+
+    def setCurrentIndex(self, index: int) -> None:
+        self._searching = False
+        if 0 <= index < self._choice_model.rowCount():
+            self._committed_key = self._choice_model.item_at(index).key
+        else:
+            self._committed_key = None
+        previous = self.currentIndex()
+        self._syncing_text = True
+        try:
+            super().setCurrentIndex(index)
+        finally:
+            self._syncing_text = False
+        if self._searchable:
+            self._popup_model.filter_choices("", chinese=self._chinese)
+            self._sync_edit_from_committed()
+        if index >= 0:
+            self._choice_model.set_dpr(self.devicePixelRatioF())
+            self._choice_model.request_row_range(index, index)
+        if index == previous:
+            self.selection_changed.emit()
+
+    def set_search_text(self, text: str) -> None:
+        edit = self.lineEdit()
+        if edit is not None:
+            edit.setText(text)
+
+    def currentData(self, role: int = Qt.ItemDataRole.UserRole):
+        if self._searchable and self._searching:
+            edit = self.lineEdit()
+            if edit is None or not edit.text().strip():
+                return None
+            row = self._search_popup.current_row()
+            if row < 0 and self._popup_model.rowCount() > 0:
+                row = 0
+            if 0 <= row < self._popup_model.rowCount():
+                item = self._popup_model.item_at(row)
+                if role == Qt.ItemDataRole.UserRole:
+                    return item.key
+                if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
+                    return item.label
+            return None
+        return super().currentData(role)
+
+    def count(self) -> int:
+        if self._searchable and self._searching:
+            return self._popup_model.rowCount()
+        return super().count()
+
+    def showPopup(self) -> None:
+        if not self._searchable:
+            super().showPopup()
+            return
+        if self._search_popup.isVisible():
+            self.hidePopup()
+            return
+        if not self._searching:
+            self._popup_model.filter_choices("", chinese=self._chinese)
+            row = self._popup_model.find_key(self._committed_key) if self._committed_key is not None else -1
+            self._search_popup.set_current_row(row if row >= 0 else (0 if self._popup_model.rowCount() else -1))
+        self._open_search_popup()
+        edit = self.lineEdit()
+        if edit is not None and not edit.hasFocus():
+            edit.setFocus(Qt.FocusReason.PopupFocusReason)
+
+    def hidePopup(self) -> None:
+        if not self._searchable:
+            super().hidePopup()
+            return
+        if self._search_popup.isVisible():
+            self._search_popup.hide()
+        self._remove_popup_filters()
+
+    def hideEvent(self, event) -> None:
+        self.hidePopup()
+        super().hideEvent(event)
+
+    def closeEvent(self, event) -> None:
+        self.hidePopup()
+        super().closeEvent(event)
+
+    def _open_search_popup(self) -> None:
+        if not self.isVisible():
+            return
+        if not self._search_popup.sync_content(self):
+            self.hidePopup()
+            return
+        self._search_popup.show()
+        self._search_popup.raise_()
+        self._install_popup_filters()
+        QTimer.singleShot(0, self._search_popup, self._search_popup.request_visible_icons)
+
+    def _install_popup_filters(self) -> None:
+        app = QApplication.instance()
+        if app is not None and not self._app_filter_installed:
+            app.installEventFilter(self)
+            self._app_filter_installed = True
+        win = self.window()
+        if win is not None and self._window_filter_target is not win:
+            if self._window_filter_target is not None and isValid(self._window_filter_target):
+                self._window_filter_target.removeEventFilter(self)
+            win.installEventFilter(self)
+            self._window_filter_target = win
+
+    def _remove_popup_filters(self) -> None:
+        app = QApplication.instance()
+        if app is not None and self._app_filter_installed:
+            app.removeEventFilter(self)
+            self._app_filter_installed = False
+        if self._window_filter_target is not None:
+            if isValid(self._window_filter_target):
+                self._window_filter_target.removeEventFilter(self)
+            self._window_filter_target = None
+
+    def _sync_edit_from_committed(self) -> None:
+        edit = self.lineEdit()
+        if edit is None:
+            return
+        self._syncing_text = True
+        try:
+            row = self._choice_model.find_key(self._committed_key) if self._committed_key is not None else -1
+            if row >= 0:
+                item = self._choice_model.item_at(row)
+                edit.setText(item.label)
+                edit.setCursorPosition(0)
+            else:
+                edit.clear()
+        finally:
+            self._syncing_text = False
+        self._refresh_leading_icon()
+
+    def paintEvent(self, event) -> None:
+        if not self._searchable:
+            super().paintEvent(event)
+            return
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        option.currentText = ""
+        if (self._searching or not self._with_icons or self._committed_key is None) and not option.currentIcon.isNull():
+            option.currentIcon = kit_icon("search")
+            option.iconSize = QSize(16, 16)
+        painter = QStylePainter(self)
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+        painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
+
+    def _refresh_leading_icon(self) -> None:
+        if self._searchable:
+            self.update()
+
+    def _on_leading_icons_decoded(self, tokens: frozenset[tuple[Path, int]]) -> None:
+        if not self._searchable or self._searching or not self._with_icons or self._committed_key is None:
+            return
+        row = self._choice_model.find_key(self._committed_key)
+        if row < 0:
+            return
+        path = self._choice_model.item_at(row).icon_path
+        if path is None:
+            return
+        pixel_size = _scaled_pixels(self._icon_size, self.devicePixelRatioF())
+        if (path, pixel_size) in tokens:
+            self.update()
+
+    def _on_combo_index_changed(self, index: int) -> None:
+        if self._searchable and self._searching:
+            return
+        if 0 <= index < self._choice_model.rowCount():
+            self._committed_key = self._choice_model.item_at(index).key
+        else:
+            self._committed_key = None
+        if self._searchable:
+            self._sync_edit_from_committed()
+        self.selection_changed.emit()
+
+    def _on_search_text_changed(self, text: str) -> None:
+        if self._syncing_text or not self._searchable:
+            return
+        self._searching = True
+        self._refresh_leading_icon()
+        count = self._popup_model.filter_choices(text, chinese=self._chinese)
+        if count > 0:
+            prev_row = self._popup_model.find_key(self._committed_key) if self._committed_key is not None else -1
+            self._search_popup.set_current_row(prev_row if (not text.strip() and prev_row >= 0) else 0)
+        else:
+            self._search_popup.set_current_row(-1)
+        if self.isVisible():
+            self._open_search_popup()
+        self.selection_changed.emit()
+
+    def _commit_popup_row(self, popup_row: int) -> None:
+        if not (0 <= popup_row < self._popup_model.rowCount()):
+            self.hidePopup()
+            return
+        item = self._popup_model.item_at(popup_row)
+        base_row = self._choice_model.find_key(item.key)
+        self._searching = False
+        self._committed_key = item.key
+        self.hidePopup()
+        self._popup_model.filter_choices("", chinese=self._chinese)
+        self._syncing_text = True
+        try:
+            with QSignalBlocker(self):
+                super().setCurrentIndex(base_row)
+        finally:
+            self._syncing_text = False
+        self._sync_edit_from_committed()
+        if base_row >= 0:
+            self._choice_model.request_row_range(base_row, base_row)
+        self.currentIndexChanged.emit(base_row)
+        self.selection_changed.emit()
+
+    def _on_popup_item_chosen(self, popup_row: int) -> None:
+        self._commit_popup_row(popup_row)
+
+    def _step_popup_highlight(self, delta: int) -> None:
+        count = self._popup_model.rowCount()
+        if count <= 0:
+            return
+        current = self._search_popup.current_row()
+        target = (0 if delta > 0 else count - 1) if current < 0 else max(0, min(count - 1, current + delta))
+        self._search_popup.set_current_row(target)
+        if self._searching:
+            self.selection_changed.emit()
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        etype = event.type()
+        edit = self.lineEdit()
+        if self._searchable and obj is edit and edit is not None:
+            if etype == QEvent.Type.FocusIn and isinstance(event, QFocusEvent):
+                if event.reason() == Qt.FocusReason.MouseFocusReason:
+                    self._select_all_on_release = True
+                else:
+                    QTimer.singleShot(0, edit, edit.selectAll)
+            elif etype == QEvent.Type.MouseButtonRelease:
+                if self._select_all_on_release:
+                    self._select_all_on_release = False
+                    if not edit.hasSelectedText():
+                        edit.selectAll()
+                if not self._search_popup.isVisible():
+                    self.showPopup()
+            elif etype == QEvent.Type.FocusOut:
+                self._select_all_on_release = False
+                self.hidePopup()
+                if self._searching and edit.text().strip() and self._popup_model.rowCount() > 0:
+                    row = self._search_popup.current_row()
+                    self._commit_popup_row(row if row >= 0 else 0)
+            elif etype == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
+                key = event.key()
+                if key == Qt.Key.Key_Down:
+                    if not self._search_popup.isVisible():
+                        self.showPopup()
+                    else:
+                        self._step_popup_highlight(1)
+                    return True
+                if key == Qt.Key.Key_Up and self._search_popup.isVisible():
+                    self._step_popup_highlight(-1)
+                    return True
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._search_popup.isVisible():
+                    row = self._search_popup.current_row()
+                    if row < 0 and self._popup_model.rowCount() > 0:
+                        row = 0
+                    self._commit_popup_row(row)
+                    return True
+                if key == Qt.Key.Key_Escape and self._search_popup.isVisible():
+                    self._searching = False
+                    self.hidePopup()
+                    self._popup_model.filter_choices("", chinese=self._chinese)
+                    self._sync_edit_from_committed()
+                    self.selection_changed.emit()
+                    return True
+        if self._search_popup.isVisible():
+            if obj is self._window_filter_target and etype in (
+                QEvent.Type.Move,
+                QEvent.Type.Resize,
+                QEvent.Type.Hide,
+                QEvent.Type.WindowDeactivate,
+            ):
+                self.hidePopup()
+            elif (
+                etype == QEvent.Type.MouseButtonPress
+                and obj is not self._search_popup
+                and isinstance(event, QMouseEvent)
+            ):
+                pos = event.globalPosition().toPoint()
+                in_self = self.rect().contains(self.mapFromGlobal(pos))
+                in_popup = self._search_popup.rect().contains(self._search_popup.mapFromGlobal(pos))
+                if not in_self and not in_popup:
+                    self.hidePopup()
+        return super().eventFilter(obj, event)

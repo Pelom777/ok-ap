@@ -28,6 +28,7 @@ from src.data.feature_list import FeatureList
 from src.data.home_orders import FOOD_PRIORITIES, ITEM_RECIPES
 from src.data.page import Page, PageNotFoundError
 from src.gui.account_config_tab import AccountConfigTab
+from src.gui.home_item_grid import SearchableChoiceBox
 from src.gui.super_queue_tab import MemberDialog, SuperQueueTab
 from src.home.orders.board import BoardScan
 from src.home.planner import Order
@@ -1287,22 +1288,31 @@ class GuiCase(QueueFixture):
             self.assertFalse(dlg.hint.isVisible())
         dlg.kind.setCurrentIndex(dlg.kind.findData("order"))
         self.qt_app.processEvents()
-        self.assertTrue(dlg.target_search.isVisible())
+        self.assertFalse(hasattr(dlg, "target_search"))
+        self.assertIsInstance(dlg.target, SearchableChoiceBox)
+        self.assertTrue(dlg.target.isEditable())
         target_view = dlg.target.view()
         self.assertIsInstance(target_view, QListView)
         assert isinstance(target_view, QListView)
         self.assertTrue(target_view.uniformItemSizes())
+        self.assertTrue(dlg.target.popup_view().uniformItemSizes())
         self.assertTrue(dlg.kiln.isVisible())
         self.assertLess(dlg.quantity.geometry().bottom(), dlg.kiln.y())
-        dlg.target_search.setText("ruanmub")
+        target_edit = dlg.target.lineEdit()
+        assert target_edit is not None
+        target_edit.setText("ruanmub")
         self.assertEqual(dlg.target.currentData(), "350000")
+        self.assertEqual(dlg.target.currentData(Qt.ItemDataRole.DisplayRole), "软木板")
         self.assertTrue(dlg.ok_button.isEnabled())
-        dlg.target_search.setText("zzzz_nonexistent")
+        target_edit.setText("zzzz_nonexistent")
         self.assertEqual(dlg.target.count(), 0)
+        self.assertIsNone(dlg.target.currentData())
+        self.assertTrue(dlg.target.isEnabled())
         self.assertFalse(dlg.ok_button.isEnabled())
+        self.assertTrue(dlg.hint.isVisible())
         dlg.kind.setCurrentIndex(dlg.kind.findData("task"))
         self.qt_app.processEvents()
-        self.assertFalse(dlg.target_search.isVisible())
+        self.assertFalse(dlg.target.isEditable())
         self.assertTrue(dlg.options.isVisible())
         self.assertFalse(dlg.kiln.isVisible())
         self.assertEqual(dlg.pages.verticalScrollBar().maximum(), 0)

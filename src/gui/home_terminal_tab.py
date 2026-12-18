@@ -49,10 +49,9 @@ from src.data.home_orders import (
 from src.data.lang import get_lang_accessor
 from src.gui.home_item_grid import (
     KEY,
-    ChoiceListModel,
     EquipmentGrid,
     ItemGrid,
-    attach_combo_icon_loader,
+    SearchableChoiceBox,
     build_recipe_choices,
     item_icon,
     priority_names,
@@ -459,7 +458,7 @@ class HomeTerminalTab(CustomTab):
         )
         self.cancel_button.setVisible(show_cancel)
         self.toolbar.setVisible(key in ("inventory", "equipment", "rules") or show_cancel)
-        self.refresh.setVisible(not self._busy and key != "equipment")
+        self.refresh.setVisible(not self._busy)
         self.stop.setVisible(self._busy)
         if key == "inventory":
             self._filter()
@@ -776,33 +775,29 @@ class HomeTerminalTab(CustomTab):
             cancel_text=self.tr("取消"),
             width=460,
         )
-        choices = ComboBox()
+        choices: SearchableChoiceBox | None = None
+        form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         if key is None:
-            search = QLineEdit()
-            search.setPlaceholderText(self._search_placeholder("inventory"))
-            search.setClearButtonEnabled(True)
-            dialog.body.addWidget(search)
-            chinese = self.chinese
             available = [k for k in TERMINAL_RECIPES if k not in self.state.rules]
-            choice_model = ChoiceListModel(choices)
-            choice_model.set_choices(build_recipe_choices(self.names, available), with_icons=True)
-            attach_combo_icon_loader(choices, choice_model)
-            if choice_model.rowCount():
+            choices = SearchableChoiceBox(
+                searchable=True,
+                chinese=self.chinese,
+                placeholder=self._search_placeholder("inventory"),
+                empty_text=self.tr("没有匹配的物品"),
+            )
+            choices.set_choices(build_recipe_choices(self.names, available), with_icons=True)
+            if choices.count():
                 choices.setCurrentIndex(0)
-
-            def filter_choices(text):
-                count = choice_model.filter_choices(text, chinese=chinese)
-                choices.setCurrentIndex(0 if count else -1)
-                dialog.ok_button.setEnabled(bool(count))
-
-            search.textChanged.connect(filter_choices)
-            dialog.ok_button.setEnabled(bool(choice_model.rowCount()))
+            choices.selection_changed.connect(
+                lambda box=choices: dialog.ok_button.setEnabled(box.currentData() is not None)
+            )
+            dialog.ok_button.setEnabled(choices.currentData() is not None)
             choices.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            dialog.body.addWidget(choices)
+            form.addRow(self.tr("物品"), choices)
         else:
             dialog.body.addWidget(Label(self.names[key], "strong"))
             dialog.add_button("delete", self.tr("删除"), variant="danger")
-        form = QFormLayout()
         threshold = NumberBox(rule.threshold, 1, MAX_QUANTITY)
         quantity = NumberBox(rule.quantity, 1, MAX_QUANTITY)
         enabled = QCheckBox(self.tr("启用"))
@@ -817,10 +812,12 @@ class HomeTerminalTab(CustomTab):
         _restore_default_cursors(dialog)
         try:
             if dialog.exec():
-                with self.store.edit(account=account) as state:
-                    state.rules[key or choices.currentData()] = Rule(
-                        int(threshold.value()), int(quantity.value()), enabled.isChecked(), kiln.isChecked()
-                    )
+                selected_key = key if key is not None else (choices.currentData() if choices is not None else None)
+                if selected_key is not None:
+                    with self.store.edit(account=account) as state:
+                        state.rules[selected_key] = Rule(
+                            int(threshold.value()), int(quantity.value()), enabled.isChecked(), kiln.isChecked()
+                        )
             elif dialog.choice == "delete":
                 with self.store.edit(account=account) as state:
                     state.rules.pop(key, None)

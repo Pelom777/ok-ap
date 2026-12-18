@@ -14,7 +14,7 @@ from ok import og
 from ok.core.start_controller import StartController
 from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.dialogs import Dialog
-from ok.ui.qt.kit.inputs import ComboBox, NumberBox
+from ok.ui.qt.kit.inputs import NumberBox
 from ok.ui.qt.kit.table import Table
 from ok.ui.qt.tasks.tasks_page import task_status, visible_tasks
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
@@ -44,7 +44,7 @@ from src.data.home_orders import (
     TERMINAL_RECIPES,
     output_ids,
 )
-from src.gui.home_item_grid import KEY, icon_path, icon_store, item_icon, matches_item
+from src.gui.home_item_grid import KEY, SearchableChoiceBox, icon_path, icon_store, item_icon, matches_item
 from src.gui.home_terminal_tab import HomeTerminalTab
 from src.home.forge import ForgeRunner, ForgeRunResult, ForgeStatus
 from src.home.orders.board import BoardScan
@@ -1250,10 +1250,10 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertNotIn(WOOD, gold_items)
         self.assertTrue(gold_items and all(BACKPACK_ITEMS[output_ids(k)[0]].rarity == 4 for k in gold_items))
 
-    def test_equipment_tab_filters_pinyin_and_hides_regular_refresh(self):
+    def test_equipment_tab_filters_and_pinyin(self):
         self.tab.tabs.set_current("equipment")
         self.app.processEvents()
-        self.assertFalse(self.tab.refresh.isVisible())
+        self.assertTrue(self.tab.refresh.isVisible())
         self.assertFalse(self.tab.item_category.isVisible())
         self.assertFalse(self.tab.item_building.isVisible())
         self.assertFalse(self.tab.item_rarity.isVisible())
@@ -1554,29 +1554,48 @@ class TerminalGuiTests(unittest.TestCase):
         self.app.processEvents()
 
     def test_rule_dialog_model_combo_filters_and_avoids_full_icon_decode_on_popup(self):
+        import time
+
         store = icon_store()
         store.clear_cache()
 
         def inspect_dialog(dialog: Dialog) -> bool:
-            combo = dialog.findChild(ComboBox)
-            search = dialog.findChild(QLineEdit)
-            assert combo is not None and search is not None
+            combo = dialog.findChild(SearchableChoiceBox)
+            assert combo is not None
+            self.assertTrue(combo.isEditable())
+            edit = combo.lineEdit()
+            assert edit is not None
             self.assertEqual(combo.count(), len(TERMINAL_RECIPES))
             combo_view = combo.view()
             self.assertIsInstance(combo_view, QListView)
             assert isinstance(combo_view, QListView)
             self.assertTrue(combo_view.uniformItemSizes())
+            self.assertTrue(combo.popup_view().uniformItemSizes())
             combo.showPopup()
             self.app.processEvents()
             combo.hidePopup()
             # Only current selection + visible popup rows are queued, never all 424 icons.
             queued_total = len(store._pixmaps) + len(store._in_flight) + len(store._pending)
             self.assertLess(queued_total, 60)
-            search.setText("ruanmub")
+            edit.setText("ruanmub")
+            deadline = time.monotonic() + 5.0
+            while store.has_pending() and time.monotonic() < deadline:
+                self.app.processEvents()
+                time.sleep(0.01)
+            self.app.processEvents()
+            self.assertEqual(edit.text(), "ruanmub")
             self.assertEqual(combo.currentData(), BOARD)
             self.assertTrue(dialog.ok_button.isEnabled())
-            search.setText("zzzz_nonexistent_item")
+            combo._commit_popup_row(0)
+            self.assertEqual(combo.currentData(), BOARD)
+            self.assertEqual(combo.count(), len(TERMINAL_RECIPES))
+            edit.setText("zzzz_nonexistent_item")
             self.assertEqual(combo.count(), 0)
+            self.assertIsNone(combo.currentData())
+            self.assertTrue(combo.isEnabled())
+            self.assertFalse(dialog.ok_button.isEnabled())
+            edit.setText("")
+            self.assertIsNone(combo.currentData())
             self.assertFalse(dialog.ok_button.isEnabled())
             return False
 

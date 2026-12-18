@@ -4,7 +4,7 @@
 「道具」「装备」「制作详情」「请求管理」四个页签。
 常规道具制作、低库存补货、家园订单与目标装备锻造统一在此排队，
 由顶部页签栏右侧「制作」按钮启动 `HomeProductionTask` 执行。
-顶部页签栏右侧（在「装备」页隐藏）和生产计划弹窗的「更新背包库存」都通过
+顶部页签栏右侧和生产计划弹窗的「更新背包库存」都通过
 ok-script 的 `start_task` 启动一次性任务 `HomeInventoryTask`
 （仅扫描常规背包，不访问装备页）。
 两个页面共用同一个任务实例，等待游戏启动时也能停止。
@@ -51,7 +51,7 @@ flowchart TD
 
 | 模块 | 职责 |
 |---|---|
-| [home_item_grid.py](../../src/gui/home_item_grid.py) | 基于 `QListView` + `QAbstractListModel` 的虚拟化网格与长下拉列表模型，内置按文件路径去重的异步 HiDPI 图标缓存（`IconStore`）、主题/字体绘制缓存与单字级拼音检索。`ItemGrid` 按常规物品 ID 显示库存、变化和可制作标记；`EquipmentGrid` 展示 132 件可锻造装备与上次盘点数；`ChoiceListModel` 供规则弹窗和超级队列下单选择器复用 |
+| [home_item_grid.py](../../src/gui/home_item_grid.py) | 基于 `QListView` + `QAbstractListModel` 的虚拟化网格与可搜索长下拉控件，内置按文件路径去重的异步 HiDPI 图标缓存（`IconStore`）、主题/字体绘制缓存与单字级拼音检索。`ItemGrid` 按常规物品 ID 显示库存、变化和可制作标记；`EquipmentGrid` 展示 132 件可锻造装备与上次盘点数；`SearchableChoiceBox` / `ChoiceListModel` 供规则弹窗和超级队列下单选择器复用 |
 | [home_terminal_tab.py](../../src/gui/home_terminal_tab.py) | 「道具 / 装备 / 制作详情 / 请求管理」四页签（延迟初始化与按页签脏标记刷新）、道具数量与生产计划弹窗、装备新增数量与候选配方弹窗、规则管理及启动/停止操作 |
 | [home_inventory_task.py](../../src/tasks/onetime/home_inventory_task.py) | `HomeInventoryTask` 只调用 `refresh()` 扫描常规背包。隐藏的 `HomeProductionTask` 由终端「制作」按钮启动，调用 `TerminalRunner.run()` 依次执行道具波次与装备锻造 |
 | [terminal.py](../../src/home/terminal.py) | `TerminalState` 记录常规库存快照、道具请求、已盘点装备 `equip_stock`、装备新增请求 `equip_requests` 和补货规则。`TerminalStore` 用短事务原子保存到 `user_data/home/terminal.json` |
