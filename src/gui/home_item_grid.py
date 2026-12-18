@@ -50,10 +50,12 @@ from PySide6.QtGui import (
     QPixmap,
 )
 from PySide6.QtWidgets import (
+    QAbstractScrollArea,
     QApplication,
     QFrame,
     QLabel,
     QListView,
+    QScrollBar,
     QStyle,
     QStyledItemDelegate,
     QStyleOptionComboBox,
@@ -1466,11 +1468,19 @@ class _ChoiceSearchPopup(QFrame):
         width = min(max(1, screen.width() - 100), max(anchor.width(), 220))
         top_left = anchor.mapToGlobal(QPoint(0, 0))
         x = max(screen.left(), min(top_left.x(), screen.right() - width + 1))
-        below_y = top_left.y() + anchor.height() + 2
-        if below_y + height <= screen.bottom() + 1 or top_left.y() - screen.top() < height + 2:
-            y = min(below_y, screen.bottom() - height + 1)
+        gap = 2
+        space_below = max(0, (screen.bottom() + 1) - (top_left.y() + anchor.height() + gap))
+        space_above = max(0, (top_left.y() - gap) - screen.top())
+        if space_below >= height:
+            y = top_left.y() + anchor.height() + gap
+        elif space_above >= height:
+            y = top_left.y() - height - gap
+        elif space_below >= space_above:
+            height = max(1, min(height, space_below))
+            y = top_left.y() + anchor.height() + gap
         else:
-            y = max(screen.top(), top_left.y() - height - 2)
+            height = max(1, min(height, space_above))
+            y = top_left.y() - height - gap
         self.setGeometry(x, y, width, height)
         return True
 
@@ -1514,6 +1524,7 @@ class SearchableChoiceBox(ComboBox):
         self._committed_key: object = None
         self._app_filter_installed = False
         self._window_filter_target: QWidget | None = None
+        self._scroll_bars: list[QScrollBar] = []
 
         self._choice_model = ChoiceListModel(self, icon_size=icon_size)
         self._popup_model = ChoiceListModel(self, icon_size=icon_size)
@@ -1531,6 +1542,10 @@ class SearchableChoiceBox(ComboBox):
     @property
     def choice_model(self) -> ChoiceListModel:
         return self._choice_model
+
+    @property
+    def is_searching(self) -> bool:
+        return self._searching
 
     def popup_view(self) -> QListView:
         return self._search_popup.view
@@ -1696,6 +1711,15 @@ class SearchableChoiceBox(ComboBox):
                 self._window_filter_target.removeEventFilter(self)
             win.installEventFilter(self)
             self._window_filter_target = win
+        if not self._scroll_bars:
+            parent = self.parentWidget()
+            while parent is not None:
+                if isinstance(parent, QAbstractScrollArea):
+                    for bar in (parent.verticalScrollBar(), parent.horizontalScrollBar()):
+                        if bar is not None:
+                            bar.valueChanged.connect(self.hidePopup)
+                            self._scroll_bars.append(bar)
+                parent = parent.parentWidget()
 
     def _remove_popup_filters(self) -> None:
         app = QApplication.instance()
@@ -1706,6 +1730,11 @@ class SearchableChoiceBox(ComboBox):
             if isValid(self._window_filter_target):
                 self._window_filter_target.removeEventFilter(self)
             self._window_filter_target = None
+        for bar in self._scroll_bars:
+            if isValid(bar):
+                with suppress(RuntimeError, TypeError):
+                    bar.valueChanged.disconnect(self.hidePopup)
+        self._scroll_bars.clear()
 
     def _sync_edit_from_committed(self) -> None:
         edit = self.lineEdit()
@@ -1774,7 +1803,7 @@ class SearchableChoiceBox(ComboBox):
         count = self._popup_model.filter_choices(text, chinese=self._chinese)
         if count > 0:
             prev_row = self._popup_model.find_key(self._committed_key) if self._committed_key is not None else -1
-            self._search_popup.set_current_row(prev_row if (not text.strip() and prev_row >= 0) else 0)
+            self._search_popup.set_current_row(prev_row if prev_row >= 0 else 0)
         else:
             self._search_popup.set_current_row(-1)
         if self.isVisible():
@@ -1816,15 +1845,75 @@ class SearchableChoiceBox(ComboBox):
         if self._searching:
             self.selection_changed.emit()
 
+    def _handle_search_focus_in(self, event: QFocusEvent) -> None:
+        edit = self.lineEdit()
+        if not self._searchable or edit is None:
+            return
+        if event.reason() == Qt.FocusReason.MouseFocusReason:
+            self._select_all_on_release = True
+        else:
+            QTimer.singleShot(0, edit, edit.selectAll)
+
+    def _handle_search_focus_out(self) -> None:
+        edit = self.lineEdit()
+        if not self._searchable or edit is None:
+            return
+        self._select_all_on_release = False
+        self.hidePopup()
+        if self._searching and edit.text().strip() and self._popup_model.rowCount() > 0:
+            row = self._search_popup.current_row()
+            self._commit_popup_row(row if row >= 0 else 0)
+
+    def _handle_search_key(self, event: QKeyEvent) -> bool:
+        if not self._searchable:
+            return False
+        key = event.key()
+        if key == Qt.Key.Key_Down:
+            if not self._search_popup.isVisible():
+                self.showPopup()
+            else:
+                self._step_popup_highlight(1)
+            return True
+        if key == Qt.Key.Key_Up and self._search_popup.isVisible():
+            self._step_popup_highlight(-1)
+            return True
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._search_popup.isVisible():
+            row = self._search_popup.current_row()
+            if row < 0 and self._popup_model.rowCount() > 0:
+                row = 0
+            self._commit_popup_row(row)
+            return True
+        if key == Qt.Key.Key_Escape and self._search_popup.isVisible():
+            self._searching = False
+            self.hidePopup()
+            self._popup_model.filter_choices("", chinese=self._chinese)
+            self._sync_edit_from_committed()
+            self.selection_changed.emit()
+            return True
+        return False
+
+    def focusInEvent(self, event: QFocusEvent) -> None:
+        super().focusInEvent(event)
+        if self._searchable:
+            self._handle_search_focus_in(event)
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        super().focusOutEvent(event)
+        if self._searchable:
+            self._handle_search_focus_out()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self._searchable and self._handle_search_key(event):
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         etype = event.type()
         edit = self.lineEdit()
         if self._searchable and obj is edit and edit is not None:
             if etype == QEvent.Type.FocusIn and isinstance(event, QFocusEvent):
-                if event.reason() == Qt.FocusReason.MouseFocusReason:
-                    self._select_all_on_release = True
-                else:
-                    QTimer.singleShot(0, edit, edit.selectAll)
+                self._handle_search_focus_in(event)
             elif etype == QEvent.Type.MouseButtonRelease:
                 if self._select_all_on_release:
                     self._select_all_on_release = False
@@ -1833,35 +1922,9 @@ class SearchableChoiceBox(ComboBox):
                 if not self._search_popup.isVisible():
                     self.showPopup()
             elif etype == QEvent.Type.FocusOut:
-                self._select_all_on_release = False
-                self.hidePopup()
-                if self._searching and edit.text().strip() and self._popup_model.rowCount() > 0:
-                    row = self._search_popup.current_row()
-                    self._commit_popup_row(row if row >= 0 else 0)
-            elif etype == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
-                key = event.key()
-                if key == Qt.Key.Key_Down:
-                    if not self._search_popup.isVisible():
-                        self.showPopup()
-                    else:
-                        self._step_popup_highlight(1)
-                    return True
-                if key == Qt.Key.Key_Up and self._search_popup.isVisible():
-                    self._step_popup_highlight(-1)
-                    return True
-                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._search_popup.isVisible():
-                    row = self._search_popup.current_row()
-                    if row < 0 and self._popup_model.rowCount() > 0:
-                        row = 0
-                    self._commit_popup_row(row)
-                    return True
-                if key == Qt.Key.Key_Escape and self._search_popup.isVisible():
-                    self._searching = False
-                    self.hidePopup()
-                    self._popup_model.filter_choices("", chinese=self._chinese)
-                    self._sync_edit_from_committed()
-                    self.selection_changed.emit()
-                    return True
+                self._handle_search_focus_out()
+            elif etype == QEvent.Type.KeyPress and isinstance(event, QKeyEvent) and self._handle_search_key(event):
+                return True
         if self._search_popup.isVisible():
             if obj is self._window_filter_target and etype in (
                 QEvent.Type.Move,

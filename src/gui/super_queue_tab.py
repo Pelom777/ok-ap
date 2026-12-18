@@ -277,7 +277,7 @@ class MemberDialog(Dialog):
         self.hint.setToolTip("")
         self.form.setRowVisible(self.hint, not key or kind == "task")
         if not key:
-            if kind == "order" and self.target.choice_model.rowCount():
+            if kind == "order" and self.target.is_searching and self.target.choice_model.rowCount():
                 has_matches = self.target.count() > 0
                 self.form.setRowVisible(self.hint, not has_matches)
                 if not has_matches:

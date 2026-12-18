@@ -17,8 +17,8 @@ from ok.ui.qt.kit.dialogs import Dialog
 from ok.ui.qt.kit.inputs import NumberBox
 from ok.ui.qt.kit.table import Table
 from ok.ui.qt.tasks.tasks_page import task_status, visible_tasks
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
+from PySide6.QtGui import QFocusEvent, QKeyEvent, QPixmap
 from PySide6.QtWidgets import QApplication, QLineEdit, QListView, QMenu
 
 from src.config import config
@@ -1601,6 +1601,98 @@ class TerminalGuiTests(unittest.TestCase):
 
         with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_dialog):
             self.tab._rule_dialog()
+
+    def test_searchable_choice_box_keyboard_focus_highlight_and_geometry(self):
+        from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
+
+        from src.gui.home_item_grid import ChoiceItem
+
+        scroll = QScrollArea()
+        scroll.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        combo = SearchableChoiceBox(searchable=True, chinese=True, placeholder="搜索", empty_text="无匹配")
+        rows = [
+            ChoiceItem(
+                key=f"k{i}",
+                label=f"普通星临者素肉丸{i}" if i == 0 else f"优质星临者素肉丸{i}",
+                norm_label=f"普通星临者素肉丸{i}" if i == 0 else f"优质星临者素肉丸{i}",
+            )
+            for i in range(12)
+        ]
+        combo.set_choices(rows, with_icons=False)
+        combo.select_key("k1")
+        layout.addWidget(combo)
+        spacer = QWidget()
+        spacer.setFixedHeight(800)
+        layout.addWidget(spacer)
+        scroll.setWidget(container)
+        scroll.resize(400, 200)
+        scroll.show()
+        self.app.processEvents()
+        self.addCleanup(scroll.close)
+
+        edit = combo.lineEdit()
+        assert edit is not None
+        # 1. Preserve original committed highlight when still matching a non-empty query.
+        edit.setText("星临者素肉丸")
+        self.assertEqual(combo.currentData(), "k1")
+        self.assertTrue(combo.is_popup_visible())
+
+        # 2. Combo-level KeyPress (Down/Up/Enter/Esc) and FocusOut work via Qt's focus proxy.
+        QCoreApplication.sendEvent(
+            combo, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
+        )
+        self.assertEqual(combo.currentData(), "k2")
+        QCoreApplication.sendEvent(
+            combo, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Up, Qt.KeyboardModifier.NoModifier)
+        )
+        self.assertEqual(combo.currentData(), "k1")
+        QCoreApplication.sendEvent(
+            combo, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+        )
+        self.assertFalse(combo.is_popup_visible())
+        self.assertEqual(combo.currentData(), "k1")
+        self.assertEqual(edit.text(), "优质星临者素肉丸1")
+
+        # Typing + Enter on combo commits highlighted item.
+        edit.setText("素肉丸3")
+        self.assertTrue(combo.is_popup_visible())
+        self.assertEqual(combo.currentData(), "k3")
+        QCoreApplication.sendEvent(
+            combo, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)
+        )
+        self.assertFalse(combo.is_popup_visible())
+        self.assertEqual(combo.currentData(), "k3")
+        self.assertEqual(edit.text(), "优质星临者素肉丸3")
+
+        # Typing + FocusOut on combo closes popup and commits highlighted match.
+        edit.setText("素肉丸4")
+        self.assertTrue(combo.is_popup_visible())
+        QCoreApplication.sendEvent(combo, QFocusEvent(QEvent.Type.FocusOut, Qt.FocusReason.TabFocusReason))
+        self.assertFalse(combo.is_popup_visible())
+        self.assertEqual(combo.currentData(), "k4")
+        self.assertEqual(edit.text(), "优质星临者素肉丸4")
+
+        # 3. Scrolling an enclosing QScrollArea hides the open popup.
+        combo.showPopup()
+        self.assertTrue(combo.is_popup_visible())
+        scroll.verticalScrollBar().setValue(40)
+        self.assertFalse(combo.is_popup_visible())
+
+        # 4. Constrained screen geometry shrinks popup to the larger side without overlapping anchor.
+        fake_screen = SimpleNamespace(availableGeometry=lambda: QRect(0, 0, 800, 600))
+        with (
+            patch.object(combo, "screen", return_value=fake_screen),
+            patch.object(combo, "mapToGlobal", return_value=QPoint(100, 300)),
+            patch.object(combo, "height", return_value=32),
+            patch.object(combo, "width", return_value=240),
+        ):
+            self.assertTrue(combo._search_popup.sync_content(combo))
+            pop_geo = combo._search_popup.geometry()
+            anchor_geo = QRect(100, 300, 240, 32)
+            self.assertFalse(pop_geo.intersects(anchor_geo))
+            self.assertTrue(QRect(0, 0, 800, 600).contains(pop_geo))
 
 
 class ForgeCascadeAndLocaleTests(unittest.TestCase):
