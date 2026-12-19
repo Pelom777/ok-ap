@@ -426,8 +426,8 @@ class BrowserSession(BrowserCaptureMethod):
             self._stream_frames.identity = ((surface, generation), stamp)
         return result
 
-    def call(self, op, *, key_deadline=None, **fields):
-        return self._run(self._call(op, fields, key_deadline))
+    def call(self, op, *, key_deadline=None, timeout=12, **fields):
+        return self._run(self._call(op, fields, key_deadline), timeout=timeout)
 
     async def _call(self, op, fields, key_deadline):
         inputs, page = self.inputs, self.page

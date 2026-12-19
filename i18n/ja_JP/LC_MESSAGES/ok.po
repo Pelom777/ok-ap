@@ -1300,10 +1300,6 @@ msgid "闪光采样的目标帧率，实际帧率取决于游戏和截图方式�
 msgstr "フラッシュ検出の目標フレームレート。実際のレートはゲームとキャプチャ方式に依存します。"
 
 #: src/tasks/trigger/auto_combat_task.py
-msgid "自动闪避与弹反"
-msgstr "自動回避・パリィ"
-
-#: src/tasks/trigger/auto_combat_task.py
 msgid "红光闪避键"
 msgstr "赤閃光回避キー"
 
@@ -1812,23 +1808,19 @@ msgstr "未検出または購入できない種"
 msgid "进出家园后未检测到加载画面，已停止移动。"
 msgstr "農園の移動時にロード画面を確認できなかったため、移動を停止しました。"
 
-#: src/tasks/trigger/auto_flash_defense_task.py
-msgid "独立检测敌人红光/黄光招式提示并自动闪避或弹反，无需开启自动战斗。"
-msgstr "自動戦闘を有効にせず、敵の赤/黄の攻撃サインを単独で検知して回避またはパリィします。"
-
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "启用红光闪避"
 msgstr "赤サイン回避を有効にする"
 
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "启用黄光弹反"
 msgstr "黄サインパリィを有効にする"
 
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "检测到红光招式提示时自动按下闪避键。"
 msgstr "赤の攻撃サインを検知すると自動で回避キーを押します。"
 
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "检测到黄光招式提示时自动按下弹反键。"
 msgstr "黄の攻撃サインを検知すると自動でパリィキーを押します。"
 

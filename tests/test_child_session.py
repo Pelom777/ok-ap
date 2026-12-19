@@ -5,7 +5,7 @@ import threading
 import time
 import unittest
 import winreg
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock, patch
@@ -156,6 +156,44 @@ class TestGameChildSessionInteraction(unittest.TestCase):
         capture = SimpleNamespace(client=client, hwnd_window=window)
         interaction = cs.GameChildSessionInteraction(capture, hwnd_window=window, client=client)
         return interaction, client, window
+
+    def test_flash_tap_does_not_send_after_handshake_exhausts_deadline(self):
+        interaction, client, _ = self._make_interaction()
+        sock = Mock()
+        now = [1.0]
+
+        def read_partial_reply(_size):
+            now[0] = 1.25
+            return b'{"ok":'
+
+        sock.recv.side_effect = read_partial_reply
+        with (
+            patch.object(client, "agent_info", return_value={"port": 1234, "token": "mock-token"}),
+            patch.object(cs.socket, "create_connection", return_value=nullcontext(sock)),
+            patch.object(cs.time, "monotonic", side_effect=lambda: now[0]),
+        ):
+            self.assertFalse(interaction.tap_flash_control("lshift", None, 0.08, 0.25))
+
+        sock.sendall.assert_called_once()
+        self.assertEqual(json.loads(sock.sendall.call_args.args[0])["cmd"], "hello")
+
+    def test_flash_cancelled_during_handshake_does_not_dispatch_tap(self):
+        interaction, client, _ = self._make_interaction()
+        cancelled = threading.Event()
+        sock = Mock()
+
+        def acknowledge_hello(_size):
+            cancelled.set()
+            return b'{"ok":true}\n'
+
+        sock.recv.side_effect = acknowledge_hello
+        with (
+            patch.object(client, "agent_info", return_value={"port": 1234, "token": "mock-token"}),
+            patch.object(cs.socket, "create_connection", return_value=nullcontext(sock)),
+        ):
+            self.assertFalse(interaction.tap_flash_control("lshift", None, 0.08, 0.25, cancelled=cancelled.is_set))
+        sock.sendall.assert_called_once()
+        self.assertEqual(json.loads(sock.sendall.call_args.args[0])["cmd"], "hello")
 
     def test_key_mapping_refcount_and_remap_while_held(self):
         key_mapping._bindings = {"w": "up", "s": "up"}
@@ -406,6 +444,26 @@ class TestChildSessionAgentEnhancements(unittest.TestCase):
         resolved = inp._key("num0")
         self.assertEqual(getattr(resolved, "vk", None), 0x60)
         self.assertEqual(inp._key("w"), "w")
+
+    def test_child_session_flash_tap_rejects_expiry_and_bounds_the_hold(self):
+        agent = cast(Any, object.__new__(agent_server.Agent))
+        agent.window = SimpleNamespace(hwnd=555)
+        agent.input = Mock()
+        agent.input._blocker.return_value = None
+        agent.input._button.return_value = "mouse-right"
+        request = {"mouse": True, "control": "right", "duration": 0.08, "deadline": 1.25}
+
+        with (
+            patch.object(child_session_agent.time, "monotonic", side_effect=[1.25, 1.1875, 1.21875]),
+            patch.object(child_session_agent.time, "sleep") as hold,
+        ):
+            self.assertFalse(agent.handle("flash_tap", request)[0]["ok"])
+            agent.input.mouse.press.assert_not_called()
+            self.assertTrue(agent.handle("flash_tap", request)[0]["ok"])
+
+        hold.assert_called_once_with(0.03125)
+        agent.input.mouse.press.assert_called_once_with("mouse-right")
+        agent.input.mouse.release.assert_called_once_with("mouse-right")
 
     def test_agent_handle_enhancements(self):
         agent = cast(Any, object.__new__(agent_server.Agent))

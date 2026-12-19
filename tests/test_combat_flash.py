@@ -74,3 +74,56 @@ class TestCombatFlash(unittest.TestCase):
         mask = np.zeros((40, 960), dtype=np.uint8)
         mask[20, 790:820] = 1
         self.assertFalse(_has_thin_arm(mask, 8, 20))
+
+    def test_dull_cross_with_bright_center_speck_is_ignored(self):
+        for dull, bright in (((80, 165, 180), self.YELLOW), ((60, 60, 175), self.RED)):
+            with self.subTest(dull=dull):
+                frame = self.cross(480, 270, dull)
+                frame[270, 480] = bright
+                self.assertIsNone(read_combat_flash(frame))
+
+    def test_white_cross_on_yellow_background_is_ignored(self):
+        frame = np.full((540, 960, 3), (120, 175, 200), dtype=np.uint8)
+        cv2.line(frame, (402, 270), (558, 270), (255, 255, 255), 2)
+        cv2.line(frame, (480, 192), (480, 348), (255, 255, 255), 2)
+        self.assertIsNone(read_combat_flash(frame))
+
+    def test_bright_yellow_corner_edge_is_ignored(self):
+        frame = np.zeros((540, 960, 3), dtype=np.uint8)
+        frame[268:360, 478:580] = (80, 220, 255)
+        frame[268:271, 380:580] = (80, 220, 255)
+        frame[180:360, 478:481] = (80, 220, 255)
+        frame[270, 480] = (200, 245, 255)
+        self.assertIsNone(read_combat_flash(frame))
+
+    def test_dull_cross_cannot_borrow_brightness_from_adjacent_white_line(self):
+        frame = self.cross(480, 270, (80, 165, 180))
+        frame[270, 480] = self.YELLOW
+        cv2.line(frame, (402, 272), (558, 272), (255, 255, 255), 1)
+        cv2.line(frame, (482, 192), (482, 348), (255, 255, 255), 1)
+        self.assertIsNone(read_combat_flash(frame))
+
+    def test_bright_cross_in_bloom_arena_with_flat_brightness_still_matches(self):
+        # Real flashes can sit over near-white bloom where V contrast is ~0
+        # but the colour ridge stands out sharply against both flanks.
+        cases = (
+            ((240, 238, 252), (140, 150, 255), "red"),
+            ((230, 245, 255), (145, 235, 255), "yellow"),
+        )
+        for bg, arm, expected in cases:
+            with self.subTest(expected=expected):
+                frame = np.full((540, 960, 3), bg, dtype=np.uint8)
+                cv2.line(frame, (402, 270), (558, 270), arm, 2)
+                cv2.line(frame, (480, 192), (480, 348), arm, 2)
+                self.assertEqual(read_combat_flash(frame), expected)
+
+    def test_thin_yellow_flash_on_yellow_ground_matches_while_wide_band_stays_rejected(self):
+        ground = np.full((540, 960, 3), (120, 175, 200), dtype=np.uint8)
+        thin = ground.copy()
+        cv2.line(thin, (402, 270), (558, 270), (110, 240, 255), 2)
+        cv2.line(thin, (480, 192), (480, 348), (110, 240, 255), 2)
+        self.assertEqual(read_combat_flash(thin), "yellow")
+
+        wide = thin.copy()
+        cv2.line(wide, (402, 270), (558, 270), (110, 240, 255), 16)
+        self.assertIsNone(read_combat_flash(wide))

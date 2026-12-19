@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from math import inf
 from threading import Event, Lock, RLock, get_ident
 from typing import TYPE_CHECKING, NoReturn, overload
@@ -21,12 +22,7 @@ from src.combat.combat_events import (
 )
 from src.combat.combat_policy import CombatPolicy
 from src.combat.combat_state import CombatOutcome, CombatResult, CombatState, SlotState
-from src.combat.flash_defense import (
-    CombatFlashDefense,
-    FlashDefenseSettings,
-    get_flash_defense_settings,
-    suppress_standalone_flash_defense,
-)
+from src.combat.flash_defense import CombatFlashDefense, FlashDefenseSettings
 from src.combat.meta import META
 from src.combat.registry import CombatMetaInput, load_plan, selected_plan, validate_meta
 from src.combat.team_manager import TeamManager, TeamSlot
@@ -70,6 +66,14 @@ class CombatScene(BaseScene):
         self.checked.clear()
 
 
+@dataclass(frozen=True)
+class _FlashPreempt:
+    thread_id: int
+    event: Event
+    dodge: bool
+    parry: bool
+
+
 class Combat:
     """管理一支队伍的战斗。默认在入战时读取所选方案，显式传入 meta 可固定打法。"""
 
@@ -88,7 +92,7 @@ class Combat:
         keep_battle_visible: Callable[[], bool] | None = None,
         interrupt_action: Callable[[], bool] | None = None,
         on_enter: Callable[[], None] | None = None,
-        flash_settings: Callable[[], FlashDefenseSettings] = get_flash_defense_settings,
+        flash_settings: Callable[[], FlashDefenseSettings] = FlashDefenseSettings,
         auto_lock_by_default: bool = False,
     ) -> None:
         self.task = task
@@ -108,7 +112,8 @@ class Combat:
         self._entry_lock_until: float | None = None
         self._next_lock_press = 0.0
         self.flash_monitor: FlashDefenseMonitor[np.ndarray] | None = None
-        self._flash_preempt: tuple[int, Event] | None = None
+        self.flash_monitor_lock = Lock()
+        self._flash_preempt: _FlashPreempt | None = None
         self._dispatch_lock = Lock()
         self._input_lock = RLock()
         self._interrupt_lock = RLock()
@@ -591,33 +596,34 @@ class Combat:
     def send_flash_signal(self, signal: FlashSignal) -> bool:
         """向异步闪避/弹反监控器发送控制或触发信号。"""
         monitor = self.flash_monitor
-        if monitor is None:
+        if monitor is None or monitor.is_stopped:
             return False
         monitor.send_signal(signal)
         return True
 
     @contextmanager
-    def preempt_perform_on_flash(self) -> Generator[Event, None, None]:
-        """仅在本次角色行动内接收来自闪光监控线程的抢占。"""
+    def preempt_perform_on_flash(self, *, dodge: bool = True, parry: bool = True) -> Generator[Event, None, None]:
+        """仅过滤本次行动的抢占，不影响发键和事件。无参时两色均可抢占。"""
         preempted = Event()
         with self.input_lock:
-            self._flash_preempt = (get_ident(), preempted)
+            self._flash_preempt = _FlashPreempt(get_ident(), preempted, dodge, parry)
         try:
             yield preempted
         finally:
             with self.input_lock:
                 self._flash_preempt = None
 
-    def on_flash_defense_sent(self) -> None:
+    def on_flash_defense_sent(self, color: str | None = None) -> None:
         """在发键成功后通知角色行动，由调度线程在检查点让出。"""
         with self.input_lock:
             pending = self._flash_preempt
             if (
                 pending is not None
+                and ((pending.dodge and color in (None, "red")) or (pending.parry and color in (None, "yellow")))
                 and self.state.policy.allow_preempt
                 and not self.is_interrupt_blocked(InterruptKind.PREEMPT)
             ):
-                pending[1].set()
+                pending.event.set()
 
     def try_break_shield(self) -> bool:
         if not self.state.hud_visible:
@@ -648,7 +654,9 @@ class Combat:
 
     def _leave(self, reason: str) -> bool:
         self._entry_lock_until = None
-        self.state.active = False
+        with self.flash_monitor_lock:
+            self.state.active = False
+            self._retire_flash_monitor()
         self.state.skip_combat_check = False
         self.state.end_reason = reason
         self.state.timers.clear()
@@ -658,6 +666,13 @@ class Combat:
         if isinstance(scene := self.task.scene, CombatScene):
             scene.checked.discard(self)
         return False
+
+    def _retire_flash_monitor(self) -> None:
+        """Called with flash_monitor_lock held."""
+        monitor = self.flash_monitor
+        self.flash_monitor = None
+        if monitor is not None:
+            monitor.stop(timeout=0)
 
     def reset_combat_state(self, reason: str = "combat reset") -> None:
         self._leave(reason)
@@ -707,8 +722,8 @@ class Combat:
         pending = self._flash_preempt
         if (
             pending is not None
-            and pending[1].is_set()
-            and pending[0] == get_ident()
+            and pending.event.is_set()
+            and pending.thread_id == get_ident()
             and not self.is_interrupt_blocked(InterruptKind.PREEMPT)
         ):
             raise FlashDefensePreempted
@@ -898,29 +913,28 @@ class Combat:
 
     def _run_scheduler(self, scheduler: BaseScheduler) -> None:
         policy = scheduler.policy
-        with suppress_standalone_flash_defense():
-            self.state.set_policy(policy)
-            self._last_break_press = -inf
-            if self.state.hud_visible:
-                self._read_optional_hud(self.task.frame)
-            if self._on_enter is not None:
-                self._on_enter()
-            auto_lock = self._auto_lock_by_default if policy.auto_lock is None else policy.auto_lock
-            if auto_lock:
-                self._next_lock_press = self.task.active_time()
-                self._entry_lock_until = self._next_lock_press + 1.6
-                self._try_entry_lock()
-            if policy.auto_dodge is False and policy.auto_parry is False:
+        self.state.set_policy(policy)
+        self._last_break_press = -inf
+        if self.state.hud_visible:
+            self._read_optional_hud(self.task.frame)
+        if self._on_enter is not None:
+            self._on_enter()
+        auto_lock = self._auto_lock_by_default if policy.auto_lock is None else policy.auto_lock
+        if auto_lock:
+            self._next_lock_press = self.task.active_time()
+            self._entry_lock_until = self._next_lock_press + 1.6
+            self._try_entry_lock()
+        if policy.auto_dodge is False and policy.auto_parry is False:
+            scheduler.run()
+            return
+        settings = self._flash_settings()
+        dodge = (settings.enabled and settings.dodge_enabled) if policy.auto_dodge is None else policy.auto_dodge
+        parry = (settings.enabled and settings.parry_enabled) if policy.auto_parry is None else policy.auto_parry
+        if dodge or parry:
+            with CombatFlashDefense(self, settings).running(dodge=dodge, parry=parry):
                 scheduler.run()
-                return
-            settings = self._flash_settings()
-            dodge = (settings.enabled and settings.dodge_enabled) if policy.auto_dodge is None else policy.auto_dodge
-            parry = (settings.enabled and settings.parry_enabled) if policy.auto_parry is None else policy.auto_parry
-            if dodge or parry:
-                with CombatFlashDefense(self, settings).running(dodge=dodge, parry=parry):
-                    scheduler.run()
-            else:
-                scheduler.run()
+        else:
+            scheduler.run()
 
     def combat_end(self) -> None:
         reason = self.state.end_reason or "combat ended"

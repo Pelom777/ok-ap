@@ -22,6 +22,23 @@ class CloudTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(key_mapping, "_bindings", {}))
 
+    def test_flash_tap_bounds_cloud_rpc_and_releases_on_cancellation(self):
+        session = SimpleNamespace(call=Mock(return_value=True))
+        capture = SimpleNamespace(connected=lambda: True, session=session)
+        interaction = CloudInteraction(capture, hwnd_window=None)
+        wait = Mock(return_value=True)
+        with patch("src.interaction.cloud_game.time.monotonic", return_value=1.0):
+            self.assertTrue(interaction.tap_flash_control("mouse_right", "right", 0.08, 0.25, wait))
+        fields = {"x": 960, "y": 540, "button": "right", "clickCount": 1}
+        self.assertEqual(
+            session.call.call_args_list,
+            [
+                call("mouse", type="mousePressed", key_deadline=1.25, timeout=0.25, **fields),
+                call("mouse", type="mouseReleased", timeout=0.25, **fields),
+            ],
+        )
+        wait.assert_called_once_with(0.08)
+
     def test_only_queue_launch_enables_cloud_recovery(self):
         from src.super_queue.model import Plan
         from src.tasks.onetime.super_queue_task import SuperQueueTask as Native

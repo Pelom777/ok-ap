@@ -1289,10 +1289,6 @@ msgstr ""
 "capture method."
 
 #: src/tasks/trigger/auto_combat_task.py
-msgid "自动闪避与弹反"
-msgstr "Auto Dodge & Parry"
-
-#: src/tasks/trigger/auto_combat_task.py
 msgid "红光闪避键"
 msgstr "Red Flash Dodge Key"
 
@@ -1835,25 +1831,19 @@ msgstr "Seeds not found or unavailable"
 msgid "进出家园后未检测到加载画面，已停止移动。"
 msgstr "No loading screen appeared after confirming travel. Movement stopped."
 
-#: src/tasks/trigger/auto_flash_defense_task.py
-msgid "独立检测敌人红光/黄光招式提示并自动闪避或弹反，无需开启自动战斗。"
-msgstr ""
-"Independently detects red/yellow attack flash cues and dodges or parries "
-"without enabling Auto Combat."
-
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "启用红光闪避"
 msgstr "Enable Red Flash Dodge"
 
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "启用黄光弹反"
 msgstr "Enable Yellow Flash Parry"
 
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "检测到红光招式提示时自动按下闪避键。"
 msgstr "Automatically presses the dodge key when a red flash cue is detected."
 
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "检测到黄光招式提示时自动按下弹反键。"
 msgstr ""
 "Automatically presses the parry key when a yellow flash cue is detected."

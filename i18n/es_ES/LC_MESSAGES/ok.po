@@ -1320,10 +1320,6 @@ msgstr ""
 "y del método de captura."
 
 #: src/tasks/trigger/auto_combat_task.py
-msgid "自动闪避与弹反"
-msgstr "Esquiva y contraataque automáticos"
-
-#: src/tasks/trigger/auto_combat_task.py
 msgid "红光闪避键"
 msgstr "Tecla de esquiva (destello rojo)"
 
@@ -1880,26 +1876,20 @@ msgstr ""
 "No apareció la pantalla de carga al entrar o salir del hogar. Se ha detenido"
 " el movimiento."
 
-#: src/tasks/trigger/auto_flash_defense_task.py
-msgid "独立检测敌人红光/黄光招式提示并自动闪避或弹反，无需开启自动战斗。"
-msgstr ""
-"Detecta de forma independiente los destellos rojos/amarillos y esquiva o "
-"hace parry sin activar el combate automático."
-
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "启用红光闪避"
 msgstr "Activar esquiva con destello rojo"
 
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "启用黄光弹反"
 msgstr "Activar parry con destello amarillo"
 
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "检测到红光招式提示时自动按下闪避键。"
 msgstr ""
 "Pulsa automáticamente la tecla de esquiva al detectar un destello rojo."
 
-#: src/tasks/trigger/auto_flash_defense_task.py
+#: src/tasks/trigger/auto_combat_task.py
 msgid "检测到黄光招式提示时自动按下弹反键。"
 msgstr ""
 "Pulsa automáticamente la tecla de parry al detectar un destello amarillo."
