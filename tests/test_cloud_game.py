@@ -597,6 +597,13 @@ class CloudTests(unittest.TestCase):
         self.assertEqual((release["type"], release["x"], release["y"]), ("mouseReleased", 600, 500))
         self.assertEqual((park["type"], park["x"], park["y"]), ("mouseMoved", 1912, 1072))
         self.assertFalse(device.buttons)
+        # keep_cursor=True skips parking so hover-bound popups remain open.
+        session.call.reset_mock()
+        with patch("src.interaction.cloud_game.time.sleep") as sleep:
+            device.click(1510, 46, down_time=0.02, keep_cursor=True)
+            self.assertEqual(sleep.call_args_list, [call(0.02)])
+        self.assertEqual(device.position, (1510, 46))
+        self.assertEqual(session.call.call_args_list[-1].kwargs["type"], "mouseReleased")
 
     def test_background_route_keeps_stop_and_target_checks(self):
         executor = SimpleNamespace(

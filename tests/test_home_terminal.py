@@ -57,7 +57,7 @@ from src.gui.home_item_grid import (
 from src.gui.home_terminal_tab import HomeTerminalTab
 from src.home.forge import ForgeRunner, ForgeRunResult, ForgeStatus
 from src.home.orders.board import BoardScan
-from src.home.planner import Batch, Order, plan_items
+from src.home.planner import PARTICLES, Batch, Order, plan_items
 from src.home.production import BatchUnconfirmed
 from src.home.reading import HomeReadError
 from src.home.scheduler import TerminalRunner
@@ -364,8 +364,25 @@ class TerminalPlanningTests(unittest.TestCase):
         self.assertEqual(state.equip_stock, {})
         self.assertEqual(state.account, "account_b")
 
+    def test_particle_stock_counts_in_preview(self):
+        # 353005 (空铁锭) via kiln needs 39 elemental particles per unit (1+3+9+26=39).
+        state = TerminalState()
+        state.snapshot({303000: 162, 350006: 2, 700: 50, 705: 28})
+        self.assertFalse(state.preview(353005, 2, kiln=True).missing)
+        self.assertEqual(state.preview(353005, 3, kiln=True).missing[PARTICLES], 39)
+
 
 class StoreTests(unittest.TestCase):
+    def test_store_persists_elemental_particle_stock_and_delta(self):
+        with self.store.edit() as state:
+            state.snapshot({WOOD: 6, 700: 100, 705: 250})
+        loaded = self.store.read()
+        self.assertEqual(loaded.stock[700], 100)
+        self.assertEqual(loaded.stock[705], 250)
+        with self.store.edit() as state:
+            state.snapshot({WOOD: 6, 700: 140, 705: 200})
+        self.assertEqual(self.store.read().delta, Counter({700: 40, 705: -50}))
+
     def test_priority_is_a_request_only_never_inventory_or_a_board_item(self):
         with self.store.edit() as state:
             state.snapshot({MEATBALLS: 4})

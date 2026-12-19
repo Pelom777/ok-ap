@@ -139,3 +139,9 @@ class GameInputTest(unittest.TestCase):
         self.fg.side_effect = [42, 42, 99]
         self.assertFalse(mouse.active_and_send_mouse_delta(42, dx=8, dy=0, steps=2))
         self.event.assert_called_once()
+
+    def test_keep_cursor_click_skips_cursor_restore(self):
+        self.cursor.return_value = (100, 100)
+        self.assertTrue(self.device.click(1510, 46, keep_cursor=True))
+        self.assertEqual(self.move.call_args_list, [call((1510, 46))])
+        self.assertIsNone(self.device._restore_position)

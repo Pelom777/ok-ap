@@ -177,8 +177,9 @@ class HomeExtractorTests(unittest.TestCase):
         self.assertNotIn("seconds", orders)
         self.assertEqual(
             [row["icon"] for row in orders["items"].values()],
-            ["shared.webp", "shared.webp", "order.webp", "order.webp", "forge_scroll.webp"],
+            ["shared.webp", "shared.webp", "order.webp", "order.webp", "forge_scroll.webp", "particle.webp"],
         )
+        self.assertEqual(orders["items"]["700"]["tab"], 10)
         self.assertEqual(
             {p.name for p in self.home.rglob("*.webp")},
             {"shared.webp", "order.webp", "forge_set.webp", "forge_scroll.webp", "particle.webp", "sword.webp"},

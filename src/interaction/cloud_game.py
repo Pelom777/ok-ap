@@ -217,7 +217,7 @@ class CloudInteraction(BaseInteraction):
         with self.lock:
             self._mouse("mouseMoved", x, y, next(iter(self.buttons - self._releasing_buttons), None))
 
-    def mouse_down(self, x=-1, y=-1, name=None, key="left"):
+    def mouse_down(self, x=-1, y=-1, name=None, key="left", *, keep_cursor=False):
         with self.lock:
             if key in self._releasing_buttons:
                 self.mouse_up(key=key)
@@ -226,7 +226,7 @@ class CloudInteraction(BaseInteraction):
             position = x >= 0 and y >= 0
             if position and (x, y) != self.position:
                 self.move(x, y)
-            if position:
+            if position and not keep_cursor:
                 self._park_after_release = True
             try:
                 self._mouse("mousePressed", *self.position, key, clickCount=1)
@@ -246,9 +246,11 @@ class CloudInteraction(BaseInteraction):
                 self._park_after_release = False
                 self.park_cursor()
 
-    def click(self, x=-1, y=-1, move_back=False, name=None, move=True, down_time=0.02, key="left"):
+    def click(
+        self, x=-1, y=-1, move_back=False, name=None, move=True, down_time=0.02, key="left", *, keep_cursor=False
+    ):
         with self.lock:
-            self.mouse_down(x, y, key=key)
+            self.mouse_down(x, y, key=key, keep_cursor=keep_cursor)
             try:
                 time.sleep(down_time)
             finally:

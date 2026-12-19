@@ -289,6 +289,17 @@ class TestGameChildSessionInteraction(unittest.TestCase):
         self.assertEqual(
             client.calls[-1], ("click", {"x": 100, "y": 200, "key": "left", "down_time": 0.02, "park": True})
         )
+        # keep_cursor=True leaves cursor on hover-bound targets (e.g. backpack elemental particle pill).
+        client.calls.clear()
+        self.assertTrue(interaction.click(1510, 46, down_time=0.02, keep_cursor=True))
+        self.assertEqual(client.calls, [("click", {"x": 1510, "y": 46, "key": "left", "down_time": 0.02})])
+        client.calls.clear()
+        self.assertTrue(interaction.mouse_down(1510, 46, key="left", keep_cursor=True))
+        self.assertTrue(interaction.mouse_up(key="left"))
+        self.assertEqual(
+            client.calls,
+            [("mouse_down", {"x": 1510, "y": 46, "key": "left"}), ("mouse_up", {"key": "left"})],
+        )
 
         # Coordinate-less combat clicks never park.
         client.calls.clear()

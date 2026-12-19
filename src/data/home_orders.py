@@ -33,6 +33,9 @@ def _load():
 
 BACKPACK_ITEMS, ORDER_DEMANDS = _load()
 
+PARTICLE_TAB = 10
+PARTICLE_IDS: frozenset[int] = frozenset(k for k, v in BACKPACK_ITEMS.items() if v.tab == PARTICLE_TAB)
+
 # Exact requests identify a real backpack stack, including its grade.
 # Equipment, construction and currencies use different ID namespaces.
 ITEM_RECIPES = {
@@ -62,7 +65,7 @@ for _recipe in RECIPES_BY_ID.values():
 ITEM_BAG_CATEGORIES: tuple[tuple[str, tuple[int, ...]], ...] = (
     ("收藏品", (31,)),
     ("养成材料", (32,)),
-    ("素材", (33,)),
+    ("素材", (33, PARTICLE_TAB)),
     ("药剂", (34,)),
     ("料理", (203, 204, 206)),
 )

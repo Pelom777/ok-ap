@@ -231,19 +231,21 @@ class GameChildSessionInteraction(ChildSessionInteraction):
         return supported
 
     @_serialized_input
-    def click(self, x=-1, y=-1, move_back=False, name=None, move=True, down_time=0.05, key="left"):
+    def click(
+        self, x=-1, y=-1, move_back=False, name=None, move=True, down_time=0.05, key="left", *, keep_cursor=False
+    ):
         BaseInteraction.click(self, x, y, move_back=move_back, name=name, move=move, down_time=down_time, key=key)
         payload: dict[str, Any] = {"x": int(x), "y": int(y), "key": key, "down_time": float(down_time)}
-        if x >= 0 and y >= 0 and not self._held_buttons:
+        if x >= 0 and y >= 0 and not keep_cursor and not self._held_buttons:
             payload["park"] = True
         return self._call_ok("click", **payload)
 
     @_serialized_input
-    def mouse_down(self, x=-1, y=-1, name=None, key="left"):
+    def mouse_down(self, x=-1, y=-1, name=None, key="left", *, keep_cursor=False):
         position = x >= 0 and y >= 0
         if self._call_ok("mouse_down", x=int(x), y=int(y), key=key):
             self._held_buttons.add(key)
-            if position:
+            if position and not keep_cursor:
                 self._park_after_release = True
             return True
         return False

@@ -12,7 +12,7 @@ from cv2.typing import MatLike
 
 from src.data.home_buildings import ITEM_DIR
 from src.data.home_forging import EQUIPMENT_TARGETS
-from src.data.home_orders import BACKPACK_ITEMS
+from src.data.home_orders import BACKPACK_ITEMS, PARTICLE_IDS
 from src.image.home_items import color_error, item_score, item_template, item_texture, reference_frame
 
 # All food subtypes share the first (all food) tab.
@@ -38,6 +38,16 @@ EQUIP_MATCH_MARGIN = 0.03
 EQUIP_BADGE_RETRY_FLOOR = 0.22
 EQUIP_OVERLAP_BADGE_THRESHOLD = 14.0
 EQUIP_OVERLAP_PATCH_THRESHOLD = 24.0
+PARTICLE_PILL = (1510, 46)
+PARTICLE_ICON_SIDE = 80
+PARTICLE_COLS = (1049, 1332)
+PARTICLE_ROWS = (164, 266, 369, 471, 574)
+PARTICLE_SEARCH_PAD = 6
+PARTICLE_CORR_MIN = 0.45
+PARTICLE_LAB_DE_MAX = 26.0
+PARTICLE_LAB_DAB_MAX = 11.0
+PARTICLE_LAB_DE_MARGIN = 4.0
+PARTICLE_LAB_DAB_MARGIN = 2.5
 
 
 def backpack_tab(item: int) -> int:
@@ -394,3 +404,89 @@ def detect_overlap_rows(
         ):
             return k
     return 0
+
+
+@dataclass(frozen=True, slots=True)
+class ParticleSlot:
+    x: int
+    y: int
+    item: int
+
+    def number(self, frame: MatLike) -> MatLike:
+        return frame[self.y + 36 : self.y + 62, self.x + 83 : self.x + 235]
+
+
+@cache
+def _particle_gallery() -> tuple[tuple[int, ...], np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    ids = tuple(sorted(PARTICLE_IDS))
+    grays: list[np.ndarray] = []
+    masks: list[np.ndarray] = []
+    labs: list[np.ndarray] = []
+    for pid in ids:
+        bgr, mask = item_template(BACKPACK_ITEMS[pid].icon, PARTICLE_ICON_SIDE)
+        grays.append(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32))
+        masks.append(mask)
+        labs.append(cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32))
+    mean_gray = np.mean(grays, axis=0).astype(np.uint8)
+    common_mask = np.bitwise_and.reduce(masks)
+    mask_bool = common_mask.astype(bool)
+    t_labs = np.stack([lab[mask_bool] for lab in labs])
+    return ids, mean_gray, common_mask, mask_bool, t_labs
+
+
+def particle_popup_visible(frame: MatLike | None) -> bool:
+    """Detect the translucent elemental-particle breakdown popup anchored under the top-right pill."""
+    if not isinstance(frame, np.ndarray):
+        return False
+    ref = reference_frame(frame)
+    return bool(
+        (ref[108:148, 1040:1585].min(axis=2) > 175).mean() > 0.70
+        and (ref[108:148, 860:1005].max(axis=2) < 90).mean() > 0.85
+        and (ref[160:245, 1040:1590].min(axis=2) > 175).mean() > 0.65
+    )
+
+
+def particle_slots(frame: MatLike) -> list[ParticleSlot] | None:
+    """Locate and color-classify every occupied particle card in the popup.
+
+    Returns ``None`` when the popup is not open or any occupied icon is ambiguous
+    or duplicated (e.g. during fade-in), signalling the caller to retry on a fresh frame.
+    """
+    ref = reference_frame(frame)
+    if not particle_popup_visible(ref):
+        return None
+    ids, mean_gray, common_mask, mask_bool, t_labs = _particle_gallery()
+    pad = PARTICLE_SEARCH_PAD
+    side = PARTICLE_ICON_SIDE
+    slots: list[ParticleSlot] = []
+    seen: set[int] = set()
+    for ry in PARTICLE_ROWS:
+        for cx in PARTICLE_COLS:
+            area = ref[ry - pad : ry + side + pad, cx - pad : cx + side + pad]
+            gray_area = cv2.cvtColor(area, cv2.COLOR_BGR2GRAY)
+            scores = cv2.matchTemplate(gray_area, mean_gray, cv2.TM_CCOEFF_NORMED, mask=common_mask)
+            scores[~np.isfinite(scores) | (scores > 1.001)] = 0
+            _, corr, _, (u, v) = cv2.minMaxLoc(scores)
+            if corr < PARTICLE_CORR_MIN:
+                continue
+            patch_lab = cv2.cvtColor(area[v : v + side, u : u + side], cv2.COLOR_BGR2LAB).astype(np.float32)[mask_bool]
+            diff = t_labs - patch_lab[None, :, :]
+            des = np.linalg.norm(diff, axis=2).mean(axis=1)
+            dabs = np.linalg.norm(diff[:, :, 1:], axis=2).mean(axis=1)
+            by_de = np.argsort(des)
+            by_dab = np.argsort(dabs)
+            best = int(by_de[0])
+            if (
+                best != int(by_dab[0])
+                or float(des[best]) > PARTICLE_LAB_DE_MAX
+                or float(dabs[best]) > PARTICLE_LAB_DAB_MAX
+                or float(des[by_de[1]] - des[best]) < PARTICLE_LAB_DE_MARGIN
+                or float(dabs[by_dab[1]] - dabs[best]) < PARTICLE_LAB_DAB_MARGIN
+            ):
+                return None
+            pid = ids[best]
+            if pid in seen:
+                return None
+            seen.add(pid)
+            slots.append(ParticleSlot(cx - pad + u, ry - pad + v, pid))
+    return slots
