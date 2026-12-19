@@ -8,7 +8,6 @@ class TestScreenshotTask(BaseGameTask):
 
     needs_frame = False  # 由手动截图入口请求新帧，跳过执行器的预取。
     ensure_main_on_start = False  # 截取当前画面，不能先点登录或切回主界面。
-    ensure_main_on_launch = False
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

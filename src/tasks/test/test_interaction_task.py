@@ -7,7 +7,6 @@ class TestInteractionTask(BaseGameTask):
     """测试不同输入方式点击账号切换按钮。"""
 
     ensure_main_on_start = False  # 在登录切号页测试输入方式，不能先登录进主界面。
-    ensure_main_on_launch = False
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

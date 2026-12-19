@@ -44,7 +44,6 @@ class TestTreasureBandTask(BaseGameTask):
     """测试任务：实时检测开锁颜色带并在覆盖层上画框，用于肉眼验证效果。"""
 
     ensure_main_on_start = False  # 调试开锁界面，不能按返回退回主界面。
-    ensure_main_on_launch = False
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

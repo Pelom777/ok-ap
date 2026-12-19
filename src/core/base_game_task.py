@@ -78,9 +78,7 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
     previous_trigger_config: str | None = None
     support_multi_account = False
     ensure_main_on_start: bool = True
-    ensure_main_on_launch: bool = True
     start_ensure_main_timeout: float = 90.0
-    _launch_ensure_main: bool = False
     default_config: dict[str, TaskConfigValue]
     config_type: dict[str, ConfigTypeSpec]
 
@@ -402,18 +400,6 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
             and not isinstance(self, TriggerTask)
             and bool(getattr(self, "needs_frame", True))
         )
-
-    def should_ensure_main_before_run(self, *, launch_ensure_main: bool = False) -> bool:
-        """统一判断一次性任务执行前是否需要先进入主界面。"""
-        if self.should_ensure_main_on_start():
-            return True
-        if not launch_ensure_main:
-            return False
-        if isinstance(self, TriggerTask) or not getattr(self, "needs_frame", True):
-            return False
-        if not getattr(self, "ensure_main_on_launch", True):
-            return False
-        return not (getattr(self, "support_multi_account", False) and (self.config or {}).get("多账户模式", False))
 
     def _has_login_out_button(self, frame=None) -> bool:
         return (
