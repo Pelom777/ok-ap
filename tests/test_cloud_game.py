@@ -644,3 +644,323 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(key_fields("ESCAPE"), key_fields("esc"))
         self.assertEqual(key_fields("rshift")[1], "ShiftRight")
         self.assertEqual(key_fields("F10")[2], 121)
+
+    def test_enter_cloud_stream_fast_path_when_frame_already_ready(self):
+        from cloud.stream_recovery import enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        capture.get_frame.return_value = object()
+        with patch("cloud.stream_recovery._page") as read_page:
+            result = enter_cloud_stream(session, capture, exit_event=threading.Event())
+        self.assertEqual(result, (True, False, None))
+        read_page.assert_not_called()
+
+    def test_enter_cloud_stream_clicks_start_waits_queue_then_enters_play(self):
+        from cloud.stream_recovery import enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        frames = iter([None, None, None, object()])
+        capture.get_frame.side_effect = lambda **kw: next(frames)
+        phases = iter(["lobby", "start", "queue", "queue", "play", "play", "play"])
+        clock_now = [0.0]
+        statuses = []
+        actions = []
+
+        def page(sess, action="read", phase=None):
+            if action == "read":
+                return next(phases)
+            actions.append((action, phase))
+            return "entering"
+
+        def wait(duration):
+            clock_now[0] += duration
+            return False
+
+        with patch("cloud.stream_recovery._page", side_effect=page):
+            result = enter_cloud_stream(
+                session,
+                capture,
+                exit_event=threading.Event(),
+                on_status=lambda phase, msg: statuses.append(phase),
+                wait=wait,
+                clock=lambda: clock_now[0],
+            )
+        self.assertEqual(result, (True, True, None))
+        self.assertEqual(actions, [("enter", "start")])
+        self.assertEqual(statuses, ["lobby", "start", "queue", "play"])
+
+    def test_enter_cloud_stream_returns_immediately_when_start_bounces_to_login(self):
+        from cloud.stream_recovery import ENTER_ERROR_MESSAGES, enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        capture.get_frame.return_value = None
+        phases = iter(["lobby", "start", "login"])
+        clock_now = [0.0]
+        statuses = []
+        actions = []
+
+        def page(sess, action="read", phase=None):
+            if action == "read":
+                return next(phases)
+            actions.append((action, phase))
+            return "entering"
+
+        def wait(duration):
+            clock_now[0] += duration
+            return False
+
+        with patch("cloud.stream_recovery._page", side_effect=page):
+            result = enter_cloud_stream(
+                session,
+                capture,
+                exit_event=threading.Event(),
+                on_status=lambda phase, msg: statuses.append(phase),
+                wait=wait,
+                clock=lambda: clock_now[0],
+                login_notify_delay=5.0,
+            )
+        self.assertEqual(result, (False, True, ENTER_ERROR_MESSAGES["login"]))
+        self.assertEqual(actions, [("enter", "start")])
+        self.assertEqual(statuses, ["lobby", "start"])
+
+    def test_enter_cloud_stream_suppresses_transient_login_during_lobby_hydration(self):
+        from cloud.stream_recovery import enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        frames = iter([None, object()])
+        capture.get_frame.side_effect = lambda **kw: next(frames)
+        phases = iter(["login", "login", "login", "start", "play"])
+        clock_now = [0.0]
+        statuses = []
+
+        def page(sess, action="read", phase=None):
+            if action == "read":
+                return next(phases)
+            return "entering"
+
+        def wait(duration):
+            clock_now[0] += duration
+            return False
+
+        with patch("cloud.stream_recovery._page", side_effect=page):
+            result = enter_cloud_stream(
+                session,
+                capture,
+                exit_event=threading.Event(),
+                on_status=lambda phase, msg: statuses.append(phase),
+                wait=wait,
+                clock=lambda: clock_now[0],
+                poll_interval=0.8,
+                login_notify_delay=5.0,
+            )
+        self.assertEqual(result, (True, True, None))
+        self.assertEqual(statuses, ["start", "play"])
+
+    def test_enter_cloud_stream_returns_login_prompt_once_unauthenticated_lobby_persists(self):
+        from cloud.stream_recovery import ENTER_ERROR_MESSAGES, enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        capture.get_frame.return_value = None
+        phases = iter(["login", "login", "login", "login"])
+        clock_now = [0.0]
+        statuses = []
+
+        def page(sess, action="read", phase=None):
+            if action == "read":
+                return next(phases)
+            return "entering"
+
+        def wait(duration):
+            clock_now[0] += 2.0
+            return False
+
+        with patch("cloud.stream_recovery._page", side_effect=page):
+            result = enter_cloud_stream(
+                session,
+                capture,
+                exit_event=threading.Event(),
+                on_status=lambda phase, msg: statuses.append(phase),
+                wait=wait,
+                clock=lambda: clock_now[0],
+                login_notify_delay=5.0,
+            )
+        self.assertEqual(result, (False, True, ENTER_ERROR_MESSAGES["login"]))
+        self.assertEqual(statuses, [])
+
+    def test_enter_cloud_stream_retries_swallowed_start_and_caps_attempts(self):
+        from cloud.stream_recovery import enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        capture.get_frame.return_value = None
+        clock_now = [0.0]
+        actions = []
+
+        def page(sess, action="read", phase=None):
+            if action == "read":
+                return "start"
+            actions.append((clock_now[0], action, phase))
+            return "start"
+
+        def wait(duration):
+            clock_now[0] += 5.0
+            return False
+
+        with patch("cloud.stream_recovery._page", side_effect=page):
+            result = enter_cloud_stream(
+                session,
+                capture,
+                exit_event=threading.Event(),
+                wait=wait,
+                clock=lambda: clock_now[0],
+                enter_retry_interval=15.0,
+                max_enter_attempts=3,
+            )
+        self.assertEqual(result[0], False)
+        self.assertTrue(result[1])
+        assert result[2] is not None
+        self.assertIn("开始游戏", result[2])
+        self.assertEqual(actions, [(0.0, "enter", "start"), (15.0, "enter", "start"), (30.0, "enter", "start")])
+
+    def test_enter_cloud_stream_handles_error_refresh_budget_and_timeout(self):
+        from cloud.stream_recovery import ERROR_WAIT, enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        capture.get_frame.return_value = None
+        clock_now = [0.0]
+        actions = []
+
+        def page(sess, action="read", phase=None):
+            if action == "read":
+                return "error"
+            actions.append((action, phase))
+            if action == "lobby":
+                return "navigating"
+            return "reloading"
+
+        def wait(duration):
+            clock_now[0] += ERROR_WAIT
+            return False
+
+        with patch("cloud.stream_recovery._page", side_effect=page):
+            result = enter_cloud_stream(
+                session,
+                capture,
+                exit_event=threading.Event(),
+                wait=wait,
+                clock=lambda: clock_now[0],
+            )
+        self.assertEqual(result[0], False)
+        assert result[2] is not None
+        self.assertIn("初始化或网络失败", result[2])
+        self.assertEqual(actions, [("reload", "error"), ("lobby", "error")])
+
+    def test_enter_cloud_stream_handles_cancel_and_window_close(self):
+        from cloud.stream_recovery import enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        capture.get_frame.return_value = None
+        cancelled = threading.Event()
+        with patch("cloud.stream_recovery._page", return_value="login") as read_page:
+            cancelled.set()
+            self.assertEqual(
+                enter_cloud_stream(session, capture, exit_event=threading.Event(), is_cancelled=cancelled.is_set),
+                (False, False, None),
+            )
+            read_page.assert_not_called()
+
+        session.connected.return_value = False
+        with patch("cloud.stream_recovery._page") as read_page:
+            ready, entered, error = enter_cloud_stream(session, capture, exit_event=threading.Event())
+            self.assertFalse(ready)
+            self.assertFalse(entered)
+            assert error is not None
+            self.assertIn("已关闭", error)
+            read_page.assert_not_called()
+
+    def test_enter_cloud_stream_times_out_when_play_never_yields_frame(self):
+        from cloud.stream_recovery import NO_FIELD_WAIT, enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        capture.get_frame.return_value = None
+        clock_now = [0.0]
+
+        def wait(duration):
+            clock_now[0] += NO_FIELD_WAIT
+            return False
+
+        with patch("cloud.stream_recovery._page", return_value="play"):
+            ready, entered, error = enter_cloud_stream(
+                session,
+                capture,
+                exit_event=threading.Event(),
+                wait=wait,
+                clock=lambda: clock_now[0],
+            )
+        self.assertFalse(ready)
+        self.assertFalse(entered)
+        assert error is not None
+        self.assertIn("超时", error)
+
+    def test_enter_cloud_stream_continues_if_lobby_becomes_ready_during_timeout_reload(self):
+        from cloud.stream_recovery import NO_FIELD_WAIT, enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        frames = iter([None, object()])
+        capture.get_frame.side_effect = lambda **kw: next(frames)
+        reads = iter(["lobby", "lobby", "start", "play"])
+        clock_now = [0.0]
+        actions = []
+
+        def page(sess, action="read", phase=None):
+            if action == "read":
+                return next(reads)
+            actions.append((action, phase))
+            if action == "reload":
+                return "start"
+            return "entering"
+
+        def wait(duration):
+            clock_now[0] += NO_FIELD_WAIT if clock_now[0] == 0.0 else duration
+            return False
+
+        with patch("cloud.stream_recovery._page", side_effect=page):
+            result = enter_cloud_stream(
+                session,
+                capture,
+                exit_event=threading.Event(),
+                wait=wait,
+                clock=lambda: clock_now[0],
+            )
+        self.assertEqual(result, (True, True, None))
+        self.assertEqual(actions, [("reload", "lobby"), ("enter", "start")])
+
+    def test_on_destroy_clears_inputs_when_browser_closes_concurrently(self):
+        capture = Mock()
+        capture.session.connected.return_value = True
+        device = CloudInteraction(capture, Mock())
+        device.keys = {"KeyW": "w"}
+        device.buttons = {"left"}
+        with patch.object(device, "release_inputs", side_effect=ConnectionError("云游戏浏览器已关闭")):
+            device.on_destroy()
+        self.assertEqual(device.keys, {})
+        self.assertEqual(device.buttons, set())

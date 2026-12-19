@@ -200,17 +200,61 @@ class WindowDevices(DeviceManager):
                     self._disconnect_cloud()
                     super().do_start(notify=False)
                 else:
-                    try:
-                        self._connect_cloud()
-                    except Exception as exc:
-                        self._disconnect_cloud()
-                        alert_error(str(exc))
+                    self._prepare_cloud()
                     preferred["connected"] = bool(self._session and self._session.connected())
-                # Selection can change on the UI thread while the browser is starting.
+                # Selection can change on the UI thread while disconnecting or switching.
                 if self.get_preferred_device() is preferred:
                     break
             if notify:
                 _devices_updated.emit(True)
+
+    def _release_native_device(self):
+        changed = False
+        if self.interaction is not None and not isinstance(self.interaction, CloudInteraction):
+            self.interaction.on_destroy()
+            self.interaction = None
+            changed = True
+        # Restore the host tracker before stopping it. DeviceManager.close() also
+        # signs out the Windows child session; switching devices must leave it running.
+        if getattr(self.hwnd_window, "is_child_session", False):
+            changed = True
+        self._leave_child_session()
+        if self.hwnd_window is not None:
+            self.hwnd_window.stop()
+            self.hwnd_window = None
+            changed = True
+        if self.capture_method is not None and not isinstance(self.capture_method, CloudCapture):
+            self.capture_method.close()
+            self.capture_method = None
+            changed = True
+        if changed:
+            communicate.overlay_source_changed.emit()  # ty: ignore[missing-attribute]
+
+    def _prepare_cloud(self):
+        self._release_native_device()
+        if self._session is not None and not self._session.connected():
+            self._disconnect_cloud()
+
+    def ensure_cloud_connected(self, *, notify=True) -> bool:
+        """Start or reuse the dedicated cloud browser when Start or a task requests it."""
+        with self._switch:
+            if self._closed or self.exit_event.is_set() or not self.cloud_selected:
+                return False
+            preferred = self.get_preferred_device()
+            if not preferred or preferred["device"] != "browser":
+                return False
+            try:
+                self._connect_cloud()
+            except Exception:
+                self._disconnect_cloud()
+                raise
+            if self._closed or self.exit_event.is_set() or not self.cloud_selected:
+                self._disconnect_cloud()
+                return False
+            preferred["connected"] = bool(self._session and self._session.connected())
+            if notify:
+                _devices_updated.emit(True)
+            return preferred["connected"]
 
     def _connect_cloud(self):
         from cloud.browser import PROFILE, BrowserSession
@@ -219,28 +263,16 @@ class WindowDevices(DeviceManager):
             if self._session.connected() and isinstance(self.interaction, CloudInteraction):
                 return
             self._disconnect_cloud()
-        if self.interaction is not None:
-            self.interaction.on_destroy()
-        self.interaction = None
-        # Restore the host tracker before stopping it. DeviceManager.close() also
-        # signs out the Windows child session; switching devices must leave it running.
-        self._leave_child_session()
-        if self.hwnd_window is not None:
-            self.hwnd_window.stop()
-        self.hwnd_window = None
-        if self.capture_method is not None:
-            self.capture_method.close()
-            self.capture_method = None
-        communicate.overlay_source_changed.emit()  # ty: ignore[missing-attribute]
+        self._release_native_device()
         self._session = session = BrowserSession(self.cloud_profile or PROFILE, self._browser_executable())
         self._unbind = _bind_task_input(session)
         session.start_browser()
-        if self.exit_event.is_set() or not self.cloud_selected:
+        if self._closed or self.exit_event.is_set() or not self.cloud_selected:
             return
         window = BrowserWindowAdapter(session)
         self.capture_method = CloudCapture(window, self.exit_event, session)
         self.interaction = CloudInteraction(self.capture_method, window)
-        # Show the newly selected game once. Refreshing a minimized game leaves it minimized.
+        # Show the newly started game once. Refreshing a minimized game leaves it minimized.
         win32gui.ShowWindow(session.hwnd, win32con.SW_SHOWNOACTIVATE)
 
     def _disconnect_cloud(self):

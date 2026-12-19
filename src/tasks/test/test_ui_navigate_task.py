@@ -11,6 +11,7 @@ class TestUINavigateTask(BaseGameTask):
     """测试任务：通过 UI 路由拓扑导航前往指定的 UI 界面。"""
 
     ensure_main_on_start = False  # 直接测试当前页面到目标页面的路由导航。
+    ensure_main_on_launch = False
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

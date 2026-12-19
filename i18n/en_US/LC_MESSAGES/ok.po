@@ -4020,3 +4020,45 @@ msgstr "White"
 
 msgid "绿色"
 msgstr "Green"
+
+msgid "请在云游戏窗口完成登录后重新启动。"
+msgstr "Please complete login in the cloud game window, then click Start again."
+
+msgid "正在官网排队，请稍候"
+msgstr "Waiting in the official cloud queue, please wait"
+
+msgid "正在点击开始游戏"
+msgstr "Clicking Start Game"
+
+msgid "正在点击继续游戏"
+msgstr "Clicking Resume Game"
+
+msgid "检测到游戏退出，准备重试"
+msgstr "Game exit detected, preparing to retry"
+
+msgid "初始化或网络失败，准备重试"
+msgstr "Initialization or network failed, preparing to retry"
+
+msgid "云游戏窗口已关闭，请重试。"
+msgstr "The cloud game window was closed. Please try again."
+
+msgid "等待云游戏画面超时，请检查云游戏窗口。"
+msgstr "Timed out waiting for the cloud game video. Check the cloud game window."
+
+msgid "未能进入云游戏，请在云游戏窗口手动点击开始游戏。"
+msgstr "Could not enter the cloud game. Click Start Game manually in the cloud game window."
+
+msgid "云游戏初始化或网络失败，请检查云游戏窗口后重试。"
+msgstr "Cloud game initialization or network failed. Check the cloud game window and try again."
+
+msgid "云游戏已退出，请检查云游戏窗口后重试。"
+msgstr "The cloud game has exited. Check the cloud game window and try again."
+
+msgid "云游戏停留在大厅未就绪，请检查云游戏窗口。"
+msgstr "The cloud game stayed in the lobby without becoming ready. Check the cloud game window."
+
+msgid "云游戏页面已离开官网，请检查云游戏窗口。"
+msgstr "The cloud game tab left the official site. Check the cloud game window."
+
+msgid "云游戏页面长时间未完成加载，请检查云游戏窗口。"
+msgstr "The cloud game page took too long to load. Check the cloud game window."

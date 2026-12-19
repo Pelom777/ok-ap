@@ -5,10 +5,12 @@
 触发任务时无法完成登录。
 
 本补丁通过两个入口覆盖全部启动方式：
-1. 一次性任务执行前（TaskExecutor._prepare_task_for_run）：重置登录状态，并按任务的
-   should_ensure_main_on_start() 在执行 run() 前调用 ensure_main() 完成登录并回到主界面。
-   DailyTask 多账户切号及截图/界面调试类任务可显式关闭该前置动作；经 DailyFeature
-   或 run_task_by_class 调用的子任务不经过此入口，不会重复归位。
+1. 一次性任务执行前（TaskExecutor._prepare_task_for_run）：重置登录状态，并在任务开启
+   should_ensure_main_on_start()，或本次刚由脚本拉起游戏/从云游戏大厅进入串流且任务未
+   显式排除时（如 SuperQueueTask、ChiyoTask、HomeProductionTask 等），统一在执行 run() 前
+   调用 ensure_main() 完成登录并回到主界面。仅多账户切号任务（含首个立即执行成员为多账户
+   任务的超级队列）与调试类任务保留原页面；经 DailyFeature 或 run_task_by_class 调用的子任务
+   不经过此入口，不会重复归位。
 2. 仅启动游戏或仅运行触发任务（StartController._do_start 未启用任何一次性任务）：
    在执行器首次调度前检查一次是否刚拉起游戏或当前正处于登录/小月卡/加载阶段；
    若是则完成登录并稳定回到主界面，若已在游戏内则不干预，避免误触返回或打断游玩。
@@ -19,6 +21,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from functools import wraps
 from typing import Protocol, cast
@@ -115,6 +118,63 @@ def _resolve_app(executor):
             if task_app is not None:
                 return task_app
     return _FallbackApp()
+
+
+def _is_multi_account_member(member, registered_tasks) -> bool:
+    if member.kind != "task":
+        return False
+    member_task = registered_tasks.get(member.target)
+    if member_task is None or not getattr(member_task, "support_multi_account", False):
+        return False
+    defaults = {
+        **(getattr(member_task, "default_config", None) or {}),
+        **(getattr(member_task, "config", None) or {}),
+    }
+    options = member.options or {}
+    return bool(options.get("多账户模式", defaults.get("多账户模式", False)))
+
+
+def _requires_login_page(task: BaseGameTask) -> bool:
+    """多账户任务启动时需停在登录页切号，不能提前进入主界面。"""
+    if getattr(task, "support_multi_account", False) and (task.config or {}).get("多账户模式", False):
+        return True
+    pending_plan = getattr(task, "pending_plan", None)
+    members = getattr(pending_plan, "members", None)
+    if not members:
+        return False
+    from src.tasks.queue_members import registered
+
+    registered_tasks = registered(task.executor)
+    enabled = [member for member in members if getattr(member, "enabled", True)]
+    if not getattr(task, "trial", False):
+        now = time.time()
+        offset = getattr(pending_plan, "offset", None)
+        due_scheduled = []
+        for order, member in enumerate(enabled):
+            if member.kind == "order" or not member.schedule:
+                continue
+            slot, _ = member.schedule.window(now, offset)
+            if slot is not None and not member.schedule.is_late(now, slot):
+                due_scheduled.append((slot, order, member))
+        if due_scheduled:
+            _, _, first_due = min(due_scheduled)
+            return _is_multi_account_member(first_due, registered_tasks)
+    for member in enabled:
+        if member.kind == "order" or member.schedule:
+            continue
+        return _is_multi_account_member(member, registered_tasks)
+    return False
+
+
+def _should_ensure_main_before_run(task: BaseGameTask, *, launch_ensure_main: bool) -> bool:
+    """统一判断一次性任务执行前是否需要先进入主界面。"""
+    if task.should_ensure_main_on_start():
+        return True
+    if not launch_ensure_main:
+        return False
+    if not getattr(task, "needs_frame", True) or not getattr(task, "ensure_main_on_launch", True):
+        return False
+    return not _requires_login_page(task)
 
 
 def _has_active_onetime_task(executor) -> bool:
@@ -249,13 +309,17 @@ def install_task_login_patch():
         original_prepare_task_for_run(self, is_trigger_task)
         if is_trigger_task:
             return
+        launch_ensure_main = bool(
+            getattr(self, "_pending_launch_ensure_main", False) or getattr(self, "_startup_login_launched", False)
+        )
         self._startup_login_pending = False
         self._startup_login_launched = False
+        self._pending_launch_ensure_main = False
         task = getattr(self, "current_task", None)
         if not isinstance(task, BaseGameTask):
             return
         task._logged_in = False
-        if not task.should_ensure_main_on_start():
+        if not _should_ensure_main_before_run(task, launch_ensure_main=launch_ensure_main):
             return
         logger.info(f"ensure main before running onetime task: {task.name}")
         prevent_sleeping(True)
@@ -281,7 +345,7 @@ def install_task_login_patch():
             launched_by_script = bool(device and not device.get("connected"))
             ok = original_start_device(self, initial_refresh_done=initial_refresh_done)
         if ok and getattr(_start_state, "in_do_start", False):
-            _start_state.launched = launched_by_script
+            _start_state.launched = launched_by_script or bool(getattr(self, "_last_start_entered_cloud", False))
         return ok
 
     def conflicts(task, controller=None):
@@ -362,14 +426,18 @@ def install_task_login_patch():
             if _has_active_onetime_task(self):
                 self._startup_login_pending = False
                 self._startup_login_launched = False
+                self._pending_launch_ensure_main = launched
             else:
                 self._startup_login_pending = True
                 self._startup_login_launched = launched
+                self._pending_launch_ensure_main = False
         return original_executor_start(self)
 
     @wraps(original_next_task)
     def next_task(self):
         if _has_active_onetime_task(self):
+            if getattr(self, "_startup_login_launched", False):
+                self._pending_launch_ensure_main = True
             self._startup_login_pending = False
             self._startup_login_launched = False
             return original_next_task(self)
@@ -379,6 +447,8 @@ def install_task_login_patch():
                 self._startup_login_pending = False
                 self._startup_login_launched = False
                 if _run_startup_login(self, launched=launched):
+                    if launched and _has_active_onetime_task(self):
+                        self._pending_launch_ensure_main = True
                     wake = getattr(self, "_wake_executor", None)
                     if callable(wake):
                         wake()

@@ -1613,6 +1613,19 @@
       ],
       "area": 900.0,
       "iscrowd": 0
+    },
+    {
+      "id": 222,
+      "image_id": 72,
+      "category_id": 222,
+      "bbox": [
+        1825.0,
+        466.0,
+        39.0,
+        30.0
+      ],
+      "area": 1170.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -2018,6 +2031,11 @@
     {
       "id": 221,
       "name": "story_remember_check",
+      "supercategory": ""
+    },
+    {
+      "id": 222,
+      "name": "login_setting",
       "supercategory": ""
     }
   ]

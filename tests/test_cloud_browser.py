@@ -498,6 +498,100 @@ class BrowserTests(unittest.TestCase):
         )
 
     @unittest.skipUnless(os.environ.get("OK_AP_CLOUD_TEST") == "1", "requires Windows with Microsoft Edge")
+    def test_keyboard_focus_moves_to_game_for_hotkeys_not_only_map(self):
+        session, _, device = self.open_offline_game()
+        evaluate = session.evaluate
+        self.assertEqual(evaluate("document.activeElement.tagName"), "BODY")
+        device.send_key("esc", down_time=0)
+        self.assertEqual(evaluate("document.activeElement.id"), "WelinkGameVideo")
+        self.assertEqual(
+            evaluate("events.filter(e => e.code === 'Escape').map(e => [e.kind, e.target])"),
+            [["keydown", "VIDEO"], ["keyup", "VIDEO"]],
+        )
+
+        # Keep existing focus when a press is already held.
+        evaluate("() => { document.activeElement.blur(); video.removeAttribute('tabindex'); events.length = 0; }")
+        self.assertEqual(evaluate("document.activeElement.tagName"), "BODY")
+        device.mouse_down(500, 400)
+        try:
+            device.send_key("e", down_time=0)
+            self.assertEqual(evaluate("document.activeElement.tagName"), "BODY")
+            self.assertEqual(
+                evaluate("events.filter(e => e.code === 'KeyE').map(e => [e.kind, e.target])"),
+                [["keydown", "BODY"], ["keyup", "BODY"]],
+            )
+        finally:
+            device.mouse_up()
+
+        # Do not steal focus from an editable element.
+        evaluate("document.body.appendChild(document.createElement('input')).focus()")
+        with self.assertRaises(RuntimeError):
+            device.send_key("esc", down_time=0)
+        self.assertEqual(evaluate("document.activeElement.tagName"), "INPUT")
+
+    @unittest.skipUnless(os.environ.get("OK_AP_CLOUD_TEST") == "1", "requires Windows with Microsoft Edge")
+    def test_keyboard_focus_recovers_after_mouseleave_window_blur_and_host_focus(self):
+        session, _, device = self.open_offline_game()
+        evaluate = session.evaluate
+        # Mirror WelinkCloudGame's M (mouseIsLeaveGameVideo) gate: keydown is dropped
+        # while M is true, blur/mouseleave set M=true, and focus on #WelinkGameVideo clears M.
+        evaluate("""() => {
+            window.wlState = {inactive: true, blurCount: 0, sent: []};
+            const host = document.getElementById('gameVideo');
+            host.tabIndex = 0;
+            video.tabIndex = -1;
+            const markInactive = e => {
+                window.wlState.inactive = true;
+                if (e.type === 'blur') window.wlState.blurCount++;
+            };
+            window.addEventListener('blur', markInactive);
+            video.addEventListener('blur', markInactive);
+            video.addEventListener('mouseleave', markInactive);
+            video.addEventListener('focus', () => { window.wlState.inactive = false; });
+            document.addEventListener('keydown', e => {
+                if (!window.wlState.inactive) window.wlState.sent.push(e.code);
+            });
+            host.focus();
+        }""")
+        self.assertEqual(evaluate("document.activeElement.id"), "gameVideo")
+        device.send_key("esc", down_time=0)
+        self.assertEqual(evaluate("document.activeElement.id"), "WelinkGameVideo")
+        self.assertEqual(evaluate("window.wlState.sent"), ["Escape"])
+
+        # After mouseleave on #WelinkGameVideo, activeElement stays #WelinkGameVideo
+        # while Welink sets inactive=true; the next Esc must re-trigger focus.
+        evaluate("() => { window.wlState.sent.length = 0; video.dispatchEvent(new MouseEvent('mouseleave')); }")
+        self.assertTrue(evaluate("window.wlState.inactive"))
+        self.assertEqual(evaluate("document.activeElement.id"), "WelinkGameVideo")
+        device.send_key("esc", down_time=0)
+        self.assertFalse(evaluate("window.wlState.inactive"))
+        self.assertEqual(evaluate("window.wlState.sent"), ["Escape"])
+
+        # Window blur also sets inactive=true without moving activeElement.
+        evaluate("() => { window.wlState.sent.length = 0; window.dispatchEvent(new Event('blur')); }")
+        self.assertTrue(evaluate("window.wlState.inactive"))
+        device.send_key("esc", down_time=0)
+        self.assertFalse(evaluate("window.wlState.inactive"))
+        self.assertEqual(evaluate("window.wlState.sent"), ["Escape"])
+
+        # While another key is held, mouseleave recovery must clear inactive without blurring.
+        device.send_key_down("w")
+        try:
+            evaluate("""() => {
+                window.wlState.sent.length = 0;
+                window.wlState.blurCount = 0;
+                video.dispatchEvent(new MouseEvent('mouseleave'));
+            }""")
+            self.assertTrue(evaluate("window.wlState.inactive"))
+            device.send_key("esc", down_time=0)
+            self.assertFalse(evaluate("window.wlState.inactive"))
+            self.assertEqual(evaluate("window.wlState.blurCount"), 0)
+            self.assertEqual(evaluate("window.wlState.sent"), ["Escape"])
+            self.assertTrue(evaluate("walking"))
+        finally:
+            device.send_key_up("w")
+
+    @unittest.skipUnless(os.environ.get("OK_AP_CLOUD_TEST") == "1", "requires Windows with Microsoft Edge")
     def test_direct_route_renewal_expires_once_while_capture_is_blocked(self):
         session, capture, device = self.open_offline_game()
         first = time.monotonic() + 0.55

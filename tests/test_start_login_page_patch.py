@@ -580,6 +580,146 @@ class TestStartLoginPagePatch(unittest.TestCase):
         source = inspect.getsource(startup_patches.install_startup_patches)
         self.assertIn("install_start_login_page_patch()", source)
 
+    def test_cloud_start_enters_lobby_and_accepts_main_or_login_page(self):
+        from src.data.page import page_main
+        from src.interaction.cloud_game import CloudCapture
+
+        session = Mock(hwnd=42)
+        session.connected.return_value = True
+        capture = CloudCapture(SimpleNamespace(hwnd=42), threading.Event(), session)
+        frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        capture.get_frame = Mock(return_value=frame)
+        controller, dm, _, _ = self._build_controller_env(
+            connected=True,
+            capture_method=capture,
+            feature_set=Mock(),
+        )
+        dm.get_preferred_device.return_value = {"device": "browser", "connected": True, "nick": "官方云游戏"}
+        with (
+            patch.object(start_login_page_patch, "communicate") as bus,
+            patch("cloud.stream_recovery.enter_cloud_stream", return_value=(True, True, None)) as enter,
+            patch.object(
+                start_login_page_patch,
+                "_is_page_login_visible",
+                side_effect=lambda f, fs, page=None: page is page_main,
+            ),
+            patch.object(start_login_page_patch, "_find_resource_update_confirm", return_value=None),
+            patch.object(controller, "resize_to_requested_size"),
+        ):
+            self.assertTrue(controller.start_device())
+            enter.assert_called_once()
+            self.assertTrue(getattr(controller, "_last_start_entered_cloud", False))
+            bus.starting_emulator.emit.assert_not_called()
+
+    def test_cloud_start_failure_and_cancel_report_correctly(self):
+        from src.interaction.cloud_game import CloudCapture
+
+        session = Mock(hwnd=42)
+        session.connected.return_value = True
+        capture = CloudCapture(SimpleNamespace(hwnd=42), threading.Event(), session)
+        controller, dm, _, _ = self._build_controller_env(
+            connected=True,
+            capture_method=capture,
+            feature_set=Mock(),
+        )
+        dm.get_preferred_device.return_value = {"device": "browser", "connected": True, "nick": "官方云游戏"}
+        with (
+            patch.object(start_login_page_patch, "communicate") as bus,
+            patch("cloud.stream_recovery.enter_cloud_stream", return_value=(False, True, "云游戏窗口已关闭，请重试。")),
+        ):
+            self.assertFalse(controller.start_device())
+            bus.starting_emulator.emit.assert_called_once_with(True, "云游戏窗口已关闭，请重试。", 0)
+
+        controller._cancel_requested.set()
+        with (
+            patch.object(start_login_page_patch, "communicate") as bus,
+            patch("cloud.stream_recovery.enter_cloud_stream", return_value=(False, False, None)),
+        ):
+            self.assertFalse(controller.start_device())
+            bus.starting_emulator.emit.assert_not_called()
+
+    def test_cloud_start_launches_browser_lazily_when_disconnected(self):
+        from src.data.page import page_main
+        from src.interaction.cloud_game import CloudCapture
+
+        session = Mock(hwnd=42)
+        session.connected.return_value = True
+        capture = CloudCapture(SimpleNamespace(hwnd=42), threading.Event(), session)
+        frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        capture.get_frame = Mock(return_value=frame)
+        controller, dm, _, _ = self._build_controller_env(
+            connected=False,
+            capture_method=capture,
+            feature_set=Mock(),
+        )
+        device = {"device": "browser", "connected": False, "nick": "官方云游戏"}
+        dm.capture_method = None
+        dm.cloud_selected = True
+        dm.get_preferred_device.return_value = device
+
+        def connect_cloud():
+            device["connected"] = True
+            dm.capture_method = capture
+            return True
+
+        dm.ensure_cloud_connected = Mock(side_effect=connect_cloud)
+        with (
+            patch.object(start_login_page_patch, "communicate") as bus,
+            patch("cloud.stream_recovery.enter_cloud_stream", return_value=(True, True, None)) as enter,
+            patch.object(
+                start_login_page_patch,
+                "_is_page_login_visible",
+                side_effect=lambda f, fs, page=None: page is page_main,
+            ),
+            patch.object(start_login_page_patch, "_find_resource_update_confirm", return_value=None),
+            patch.object(controller, "resize_to_requested_size"),
+        ):
+            self.assertTrue(controller.start_device())
+            dm.ensure_cloud_connected.assert_called_once_with()
+            enter.assert_called_once()
+            bus.starting_emulator.emit.assert_not_called()
+
+    def test_cloud_start_reports_lazy_browser_launch_failure(self):
+        from src.interaction.cloud_game import CloudCapture
+
+        session = Mock(hwnd=42)
+        session.connected.return_value = False
+        capture = CloudCapture(SimpleNamespace(hwnd=42), threading.Event(), session)
+        controller, dm, _, _ = self._build_controller_env(
+            connected=False,
+            capture_method=capture,
+            feature_set=Mock(),
+        )
+        dm.capture_method = None
+        dm.cloud_selected = True
+        dm.get_preferred_device.return_value = {"device": "browser", "connected": False, "nick": "官方云游戏"}
+        dm.ensure_cloud_connected = Mock(side_effect=OSError("Edge unavailable"))
+        with patch.object(start_login_page_patch, "communicate") as bus:
+            self.assertFalse(controller.start_device())
+            bus.starting_emulator.emit.assert_called_once_with(True, "Edge unavailable", 0)
+
+        dm.cloud_selected = False
+        dm.ensure_cloud_connected = Mock(return_value=False)
+        with patch.object(start_login_page_patch, "communicate") as bus:
+            self.assertFalse(controller.start_device())
+            bus.starting_emulator.emit.assert_called_once_with(True, None, 0)
+
+    def test_wait_until_login_page_does_not_reopen_closed_cloud_window(self):
+        from src.interaction.cloud_game import CloudCapture
+
+        session = Mock(hwnd=42)
+        session.connected.return_value = False
+        capture = CloudCapture(SimpleNamespace(hwnd=42), threading.Event(), session)
+        controller, dm, _, _ = self._build_controller_env(
+            connected=True,
+            capture_method=capture,
+            feature_set=Mock(),
+        )
+        with patch.object(start_login_page_patch, "communicate") as bus:
+            self.assertFalse(controller._wait_until_login_page(wait_for_login=True, allow_main=True))
+            dm.do_refresh.assert_not_called()
+            bus.starting_emulator.emit.assert_called_once_with(True, "云游戏窗口已关闭，请重试。", 0)
+
 
 if __name__ == "__main__":
     unittest.main()

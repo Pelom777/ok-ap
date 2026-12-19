@@ -32,18 +32,31 @@
   };
   // The surface stamp owns a hold. Each dispatch has a distinct CDP timestamp
   // so a new attempt cannot consume an earlier receipt on that surface.
-  let stamp = newStamp(), sequence = stamp, lastSurface;
+  let stamp = newStamp(), sequence = stamp, lastSurface, gameFocusLost = true, surfaceReadyAt = 0;
   const grants = new Map(), pressed = new Map();
   function currentSurface() {
     const s = surface();
     if (s) {
-      if (lastSurface && (s.el !== lastSurface.el || s.host !== lastSurface.host)) {
-        stamp = newStamp(); grants.clear(); pressed.clear();
+      if (!lastSurface || s.el !== lastSurface.el || s.host !== lastSurface.host) {
+        if (lastSurface) { stamp = newStamp(); grants.clear(); pressed.clear(); }
+        gameFocusLost = true;
+        surfaceReadyAt = performance.now() + 1500;
       }
       lastSurface = s;
     }
     return s;
   }
+  // WelinkCloudGame gates keydown on an internal leave/blur flag cleared only by
+  // focus/mouseenter/mousemove on #WelinkGameVideo; mouseleave and window blur set
+  // that flag without changing document.activeElement.
+  window.addEventListener('blur', e => {
+    if (e.target === window || (lastSurface && (e.target === lastSurface.el || e.target === lastSurface.host)))
+      gameFocusLost = true;
+  }, true);
+  window.addEventListener('mouseleave', e => {
+    if (lastSurface && (e.target === lastSurface.el || e.target === lastSurface.host))
+      gameFocusLost = true;
+  }, true);
   Object.defineProperty(window, '__okApSurface', {value:() => {
     const s = currentSurface();
     return s ? {...s, stamp} : null;
@@ -65,13 +78,28 @@
     (el === document.body || el === document.documentElement || host.contains(el));
   function keyboardFocus(s) {
     const active = document.activeElement;
-    if (active !== document.body && active !== document.documentElement) return active;
-    // A key targeted at BODY bubbles to window, but never through the game container.
-    if (pressed.size || !keyTarget(s.host,s.el)) return null;
-    if (!s.el.hasAttribute('tabindex')) s.el.setAttribute('tabindex','-1');
-    s.el.focus({preventScroll:true});
+    const canRefocus = active === document.body || active === document.documentElement ||
+      (active && s.host.contains(active) && keyTarget(s.host, active));
+    if (!canRefocus) return active;
+    const settled = performance.now() >= surfaceReadyAt;
+    if (active === s.el && !gameFocusLost && settled) return active;
+    if (pressed.size) {
+      // Avoid blur() while a key/button is held (Welink resets held keys on blur).
+      if (active === s.el) {
+        s.el.dispatchEvent(new FocusEvent('focus'));
+        if (settled) gameFocusLost = false;
+      }
+      return active;
+    }
+    // A key targeted at BODY/host bubbles to window, or misses Welink's focus state on s.el.
+    if (!keyTarget(s.host, s.el)) return null;
+    if (!s.el.hasAttribute('tabindex')) s.el.setAttribute('tabindex', '-1');
+    if (active === s.el) s.el.blur();
+    s.el.focus({preventScroll: true});
     const current = currentSurface();
-    return current?.host === s.host && current.el === s.el && document.activeElement === s.el ? s.el : null;
+    if (current?.host !== s.host || current.el !== s.el || document.activeElement !== s.el) return null;
+    if (settled) gameFocusLost = false;
+    return s.el;
   }
   let mapDown = 0, mapUp = 0;
   Object.defineProperty(window, '__okApMapInput', {value:() => {
@@ -120,8 +148,8 @@
     const s = currentSurface();
     if (!s) return null;
     const key = id.startsWith('key:');
-    // The map hotkey re-enters game keyboard control after a desktop or HUD transition.
-    const focus = id === 'key:KeyM' && action === 'down' ? keyboardFocus(s) : document.activeElement;
+    // Re-enter game keyboard control when focus drifted or Welink saw blur/mouseleave.
+    const focus = key && action === 'down' ? keyboardFocus(s) : document.activeElement;
     const [x,y] = project(s,px,py);
     const target = key ? focus : document.elementFromPoint(x,y);
     if (!target || editable(target) || !(key ? keyTarget(s.host,target) : s.host.contains(target))) return null;

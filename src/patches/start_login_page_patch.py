@@ -20,6 +20,8 @@ from functools import cache, wraps
 from typing import Protocol, cast
 
 from ok import Logger, og
+from ok.core.events import communicate
+from ok.core.notifications import alert_info
 from ok.device.capture import BaseWindowsCaptureMethod
 from ok.feature.Box import relative_box
 
@@ -31,6 +33,7 @@ from src.interaction.child_session import (
     is_child_session_window,
     track_child_session_launch,
 )
+from src.interaction.cloud_game import CloudCapture
 
 logger = Logger.get_logger(__name__)
 
@@ -48,6 +51,12 @@ def _get_login_page():
     from src.data.page import page_login
 
     return page_login
+
+
+def _get_cloud_ready_pages():
+    from src.data.page import page_claim_popup, page_login, page_main, page_small_month_card
+
+    return (page_login, page_main, page_small_month_card, page_claim_popup)
 
 
 def _normalize_feature_name(name) -> str:
@@ -137,11 +146,11 @@ def _startup_capture(device):
     return nullcontext(method)
 
 
-def _wait_until_login_page(self, first_capture=None, *, wait_for_login=True) -> bool:
+def _wait_until_login_page(self, first_capture=None, *, wait_for_login=True, allow_main=False) -> bool:
     """更新耗时不占用设备启动或任务导航的超时，直到登录页出现、取消或退出。"""
     if wait_for_login:
         logger.info("waiting for page_login after launching game")
-    login_page = _get_login_page()
+    ready_pages = _get_cloud_ready_pages() if allow_main else (_get_login_page(),)
     last_refresh = None
     last_error_log = None
     retry_update_at = 0.0
@@ -166,6 +175,11 @@ def _wait_until_login_page(self, first_capture=None, *, wait_for_login=True) -> 
             if self.exit_event.is_set() or self._cancelled():
                 return False
             if not connected:
+                if allow_main and isinstance(method, CloudCapture):
+                    message = self.tr("云游戏窗口已关闭，请重试。")
+                    logger.warning("cloud game window closed while waiting for page_login")
+                    communicate.starting_emulator.emit(True, message, 0)  # ty: ignore[missing-attribute]
+                    return False
                 now = time.monotonic()
                 if last_refresh is None or now - last_refresh >= self.LOGIN_PAGE_REFRESH_INTERVAL:
                     last_refresh = now
@@ -187,8 +201,10 @@ def _wait_until_login_page(self, first_capture=None, *, wait_for_login=True) -> 
                             logger.warning("game resource update click failed, will retry if still visible")
                         else:
                             logger.info("confirmed game resource update, waiting for page_login")
-                elif wait_for_login and _is_page_login_visible(frame, executor.feature_set, page=login_page):
-                    logger.info("page_login detected")
+                elif wait_for_login and any(
+                    _is_page_login_visible(frame, executor.feature_set, page=page) for page in ready_pages
+                ):
+                    logger.info("page_login detected" if not allow_main else "cloud game ready page detected")
                     return True
         except Exception as exc:
             now = time.monotonic()
@@ -242,8 +258,80 @@ def install_start_login_page_patch():
         dm = og.device_manager
         device = dm.get_preferred_device() if dm is not None else None
         previous = getattr(self, "_wait_login_page_after_ready", False)
+        previous_allow_main = getattr(self, "_wait_allow_main", False)
+        self._last_start_entered_cloud = False
+        method = getattr(dm, "capture_method", None)
+        if device and device.get("device") == "browser":
+            if self._cancelled() or self.exit_event.is_set():
+                return False
+            if not (isinstance(method, CloudCapture) and device.get("connected") and method.connected()):
+                ensure_cloud = getattr(dm, "ensure_cloud_connected", None)
+                if not callable(ensure_cloud):
+                    message = "云游戏窗口已关闭，请重试。"
+                    logger.error(f"cloud startup failed: {message}")
+                    communicate.starting_emulator.emit(True, self.tr(message), 0)  # ty: ignore[missing-attribute]
+                    return False
+                try:
+                    connected = bool(ensure_cloud())
+                except Exception as exc:
+                    message = str(exc)
+                    logger.error(f"cloud startup failed: {message}")
+                    communicate.starting_emulator.emit(True, message, 0)  # ty: ignore[missing-attribute]
+                    return False
+                if self._cancelled() or self.exit_event.is_set():
+                    return False
+                device = dm.get_preferred_device() if dm is not None else None
+                method = getattr(dm, "capture_method", None)
+                if not (
+                    connected
+                    and isinstance(method, CloudCapture)
+                    and device
+                    and device.get("device") == "browser"
+                    and device.get("connected")
+                    and method.connected()
+                ):
+                    if dm is not None and getattr(dm, "cloud_selected", False):
+                        message = self.tr("云游戏窗口已关闭，请重试。")
+                        logger.error(f"cloud startup failed: {message}")
+                        communicate.starting_emulator.emit(True, message, 0)  # ty: ignore[missing-attribute]
+                    else:
+                        communicate.starting_emulator.emit(True, None, 0)  # ty: ignore[missing-attribute]
+                    return False
+            from cloud.stream_recovery import enter_cloud_stream
+
+            def notify_status(phase, message):
+                logger.info(f"cloud startup [{phase}]: {message}")
+                if phase in ("queue", "start", "resume", "ended", "error"):
+                    alert_info(self.tr(message))
+
+            ready, entered_from_lobby, error = enter_cloud_stream(
+                method.session,
+                method,
+                exit_event=self.exit_event,
+                is_cancelled=lambda: self._cancel_requested.is_set(),
+                on_status=notify_status,
+                frame_wait=self.LOGIN_PAGE_CAPTURE_BUSY_WAIT,
+            )
+            if not ready:
+                if self._cancelled():
+                    return False
+                if error:
+                    message = self.tr(error)
+                    logger.error(f"cloud startup failed: {message}")
+                    communicate.starting_emulator.emit(True, message, 0)  # ty: ignore[missing-attribute]
+                return False
+            self._last_start_entered_cloud = entered_from_lobby
+            self._wait_login_page_after_ready = entered_from_lobby
+            self._wait_allow_main = entered_from_lobby
+            try:
+                return original_start_device(self, initial_refresh_done=initial_refresh_done)
+            finally:
+                self._wait_login_page_after_ready = previous
+                self._wait_allow_main = previous_allow_main
+
         if device_uses_child_session(dm, device):
             self._wait_login_page_after_ready = False
+            self._wait_allow_main = False
 
             def mark_launched():
                 self._wait_login_page_after_ready = True
@@ -253,17 +341,21 @@ def install_start_login_page_patch():
                     return original_start_device(self, initial_refresh_done=initial_refresh_done)
             finally:
                 self._wait_login_page_after_ready = previous
+                self._wait_allow_main = previous_allow_main
 
         launched_by_script = bool(device and not device.get("connected"))
         self._wait_login_page_after_ready = launched_by_script
+        self._wait_allow_main = False
         try:
             return original_start_device(self, initial_refresh_done=initial_refresh_done)
         finally:
             self._wait_login_page_after_ready = previous
+            self._wait_allow_main = previous_allow_main
 
     @wraps(original_wait_until_device_ready)
     def wait_until_device_ready(self, refresh_first=True):
         launched = getattr(self, "_wait_login_page_after_ready", False)
+        allow_main = getattr(self, "_wait_allow_main", False)
         self._login_first_capture = None
         try:
             if not original_wait_until_device_ready(self, refresh_first=launched or refresh_first):
@@ -272,8 +364,11 @@ def install_start_login_page_patch():
         finally:
             del self._login_first_capture
         self._wait_login_page_after_ready = False
+        self._wait_allow_main = False
         if not launched and first_capture is None:
             return True
+        if allow_main:
+            return self._wait_until_login_page(first_capture, wait_for_login=launched, allow_main=True)
         return self._wait_until_login_page(first_capture, wait_for_login=launched)
 
     @wraps(original_check_resolution)

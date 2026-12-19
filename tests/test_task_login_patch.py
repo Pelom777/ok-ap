@@ -658,6 +658,180 @@ class TestTaskLoginPatch(unittest.TestCase):
         self._run_controller_start(connected=False, task=daily, executor=executor)
         self.assertFalse(getattr(executor, "_startup_login_pending", False))
 
+    def test_cloud_entry_marks_trigger_only_start_as_launched(self):
+        executor = _make_executor(paused=True)
+        device_manager = Mock()
+        device_manager.uses_child_session.return_value = False
+        device_manager.get_preferred_device.return_value = {
+            "device": "browser",
+            "connected": True,
+            "nick": "官方云游戏",
+        }
+        with (
+            patch.object(og, "device_manager", device_manager),
+            patch.object(og, "executor", executor, create=True),
+            patch.object(start_controller, "Handler"),
+            patch.object(start_controller, "communicate"),
+            patch.object(executor, "_start_thread_locked"),
+        ):
+            controller = start_controller.StartController({"start_timeout": 10}, executor.exit_event)
+
+            def fake_inner_start(self_ctrl, initial_refresh_done=False):
+                self_ctrl._last_start_entered_cloud = True
+                return True
+
+            with (
+                patch.object(controller, "check_auto_hdr"),
+                patch.object(controller, "check_gpu_driver_post_processing"),
+                patch.object(start_controller.StartController, "start_device", fake_inner_start),
+            ):
+                # Reinstall wrapper around our fake inner start_device.
+                self.stack.enter_context(patch.object(task_login_patch, "_PATCH_INSTALLED", False))
+                task_login_patch.install_task_login_patch()
+                self.assertTrue(controller.do_start(None))
+            self.assertTrue(getattr(executor, "_startup_login_pending", False))
+            self.assertTrue(getattr(executor, "_startup_login_launched", False))
+
+    def test_onetime_launch_unifies_ensure_main_for_super_queue_and_opt_out_tasks(self):
+        from src.tasks.onetime.chiyo_task import ChiyoTask
+
+        for cls in (SuperQueueTask, CloudSuperQueueTask, HomeProductionTask, ChiyoTask):
+            with self.subTest(task=cls.__name__):
+                executor = _make_executor()
+                task = self._build_task(cls, executor)
+                task.ensure_main = Mock()
+                task.run = Mock(side_effect=lambda ex=executor: ex.exit_event.set())
+                executor.onetime_tasks = [task]
+                executor.next_frame = Mock(return_value=np.zeros((1080, 1920, 3), dtype=np.uint8))
+
+                with (
+                    patch.object(task_login_patch._start_state, "armed", True, create=True),
+                    patch.object(task_login_patch._start_state, "launched", True, create=True),
+                    patch.object(executor, "_start_thread_locked"),
+                ):
+                    task._enabled = True
+                    executor.enqueue_onetime_task(task)
+                    executor.start()
+
+                self.assertFalse(getattr(executor, "_startup_login_pending", False))
+                self.assertTrue(getattr(executor, "_pending_launch_ensure_main", False))
+                executor.execute()
+
+                task.ensure_main.assert_called_once_with(time_out=90.0)
+                task.run.assert_called_once_with()
+                self.assertFalse(getattr(executor, "_pending_launch_ensure_main", False))
+
+    def test_onetime_launch_preserves_login_page_for_multi_account_and_debug_tasks(self):
+        executor = _make_executor()
+        daily = self._build_task(DailyTask, executor)
+        daily.config = {**daily.default_config, "多账户模式": True}
+        queue = self._build_task(SuperQueueTask, executor)
+        queue.pending_plan = Plan(
+            (
+                Member("order", "1001"),
+                Member("task", f"{type(daily).__module__}.{type(daily).__name__}"),
+            )
+        )
+        executor.onetime_tasks = [daily, queue]
+        for task in (daily, queue):
+            with self.subTest(multi_account_task=type(task).__name__):
+                self.assertFalse(task_login_patch._should_ensure_main_before_run(task, launch_ensure_main=True))
+
+        queue.pending_plan = Plan((Member("order", "1001"), Member("route", "demo")))
+        self.assertTrue(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=False))
+
+        for cls in (TestScreenshotTask, TestInteractionTask, TestTreasureBandTask, TestUINavigateTask):
+            with self.subTest(debug_task=cls.__name__):
+                debug_task = self._build_task(cls, executor)
+                self.assertFalse(task_login_patch._should_ensure_main_before_run(debug_task, launch_ensure_main=True))
+
+    def test_onetime_launch_keeps_daily_task_runner_summary_and_handles_disabled_or_scheduled_members(self):
+        from datetime import datetime
+
+        executor = _make_executor()
+        daily = self._build_task(DailyTask, executor)
+        daily.config = {**daily.default_config, "多账户模式": False, "家园每日": True}
+        self.assertFalse(task_login_patch._should_ensure_main_before_run(daily, launch_ensure_main=True))
+
+        daily.config = {
+            **daily.default_config,
+            "多账户模式": False,
+            "家园每日": False,
+            "委托每日": False,
+            "每日收菜": False,
+        }
+        self.assertTrue(task_login_patch._should_ensure_main_before_run(daily, launch_ensure_main=True))
+
+        daily.config = {**daily.default_config, "多账户模式": True}
+        daily_target = f"{type(daily).__module__}.{type(daily).__name__}"
+        queue = self._build_task(SuperQueueTask, executor)
+        executor.onetime_tasks = [daily, queue]
+
+        # Disabled leading route must not mask the first enabled multi-account member.
+        queue.pending_plan = Plan(
+            (
+                Member("route", "demo", enabled=False),
+                Member("task", daily_target, enabled=True),
+            )
+        )
+        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+
+        # Disabled leading multi-account member must not block ensure_main for an enabled route.
+        queue.pending_plan = Plan(
+            (
+                Member("task", daily_target, enabled=False),
+                Member("route", "demo", enabled=True),
+            )
+        )
+        self.assertTrue(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+
+        # Due scheduled multi-account member takes priority over loop route unless running a trial.
+        now = datetime.now()
+        due_schedule = Schedule(mode="daily", clock=now.strftime("%H:%M"), grace=600)
+        queue.pending_plan = Plan(
+            (
+                Member("route", "demo"),
+                Member("task", daily_target, schedule=due_schedule),
+            )
+        )
+        queue.trial = False
+        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+        queue.trial = True
+        self.assertTrue(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+
+    def test_next_task_transfers_startup_login_launched_when_onetime_task_arrives(self):
+        executor = _make_executor(paused=True)
+        task = self._build_task(SuperQueueTask, executor)
+        task._enabled = True
+        executor.onetime_tasks = [task]
+        executor._startup_login_pending = True
+        executor._startup_login_launched = True
+        executor._pending_launch_ensure_main = False
+
+        executor.next_task()
+        self.assertFalse(executor._startup_login_pending)
+        self.assertFalse(executor._startup_login_launched)
+        self.assertTrue(executor._pending_launch_ensure_main)
+
+    def test_next_task_preserves_launched_when_startup_login_is_interrupted_by_onetime_task(self):
+        executor = _make_executor(paused=False)
+        task = self._build_task(SuperQueueTask, executor)
+        executor.onetime_tasks = [task]
+        executor._startup_login_pending = True
+        executor._startup_login_launched = True
+        executor._pending_launch_ensure_main = False
+
+        def interrupt_with_onetime(ex, *, launched):
+            task._enabled = True
+            return True
+
+        with patch.object(task_login_patch, "_run_startup_login", side_effect=interrupt_with_onetime):
+            self.assertEqual(executor.next_task(), (None, False, False))
+        self.assertFalse(executor._startup_login_pending)
+        self.assertFalse(executor._startup_login_launched)
+        self.assertTrue(executor._pending_launch_ensure_main)
+
     def test_startup_login_waits_until_capture_available_when_not_launched(self):
         executor = _make_executor(paused=True)
         executor.device_manager.capture_method.connected.return_value = False

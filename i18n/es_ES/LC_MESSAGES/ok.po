@@ -4087,3 +4087,45 @@ msgstr "Blanco"
 
 msgid "绿色"
 msgstr "Verde"
+
+msgid "请在云游戏窗口完成登录后重新启动。"
+msgstr "Completa el inicio de sesión en la ventana de juego en la nube y vuelve a iniciar."
+
+msgid "正在官网排队，请稍候"
+msgstr "Esperando en la cola oficial, por favor espera"
+
+msgid "正在点击开始游戏"
+msgstr "Haciendo clic en Iniciar juego"
+
+msgid "正在点击继续游戏"
+msgstr "Haciendo clic en Continuar juego"
+
+msgid "检测到游戏退出，准备重试"
+msgstr "Se detectó la salida del juego, preparando reintento"
+
+msgid "初始化或网络失败，准备重试"
+msgstr "Error de inicialización o de red, preparando reintento"
+
+msgid "云游戏窗口已关闭，请重试。"
+msgstr "La ventana del juego en la nube se cerró. Inténtalo de nuevo."
+
+msgid "等待云游戏画面超时，请检查云游戏窗口。"
+msgstr "Se agotó el tiempo de espera del vídeo del juego en la nube. Revisa la ventana del juego en la nube."
+
+msgid "未能进入云游戏，请在云游戏窗口手动点击开始游戏。"
+msgstr "No se pudo entrar al juego en la nube. Haz clic manualmente en Iniciar juego en la ventana del juego en la nube."
+
+msgid "云游戏初始化或网络失败，请检查云游戏窗口后重试。"
+msgstr "Falló la inicialización o la red del juego en la nube. Revisa la ventana e inténtalo de nuevo."
+
+msgid "云游戏已退出，请检查云游戏窗口后重试。"
+msgstr "El juego en la nube se ha cerrado. Revisa la ventana e inténtalo de nuevo."
+
+msgid "云游戏停留在大厅未就绪，请检查云游戏窗口。"
+msgstr "El juego en la nube permaneció en la sala sin estar listo. Revisa la ventana del juego en la nube."
+
+msgid "云游戏页面已离开官网，请检查云游戏窗口。"
+msgstr "La página del juego en la nube salió del sitio oficial. Revisa la ventana del juego en la nube."
+
+msgid "云游戏页面长时间未完成加载，请检查云游戏窗口。"
+msgstr "La página del juego en la nube tardó demasiado en cargar. Revisa la ventana del juego en la nube."
