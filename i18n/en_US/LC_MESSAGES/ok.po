@@ -4052,3 +4052,9 @@ msgstr "The cloud game tab left the official site. Check the cloud game window."
 
 msgid "云游戏页面长时间未完成加载，请检查云游戏窗口。"
 msgstr "The cloud game page took too long to load. Check the cloud game window."
+
+msgid "道具制作"
+msgstr "Item crafting"
+
+msgid "装备在开工盘点的起始件数基础上按新增入包件数核销。双击装备行可修改数量。"
+msgstr "Equipment counts new pieces received above the starting baseline. Double-click an equipment row to edit."

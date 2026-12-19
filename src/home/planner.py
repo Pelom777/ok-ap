@@ -1,12 +1,15 @@
 """Plan backpack item requests. No screenshots, clocks, or mutable inventory here."""
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
 from itertools import combinations, product
 
 from src.data.home_buildings import HomeBuilding
-from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, ITEM_RECIPES, TERMINAL_RECIPES
+from src.data.home_forging import EQUIPMENT_TARGETS_BY_ID
+from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, ITEM_RECIPES, PARTICLE_IDS, TERMINAL_RECIPES
+from src.data.home_recipes import ForgingRecipe, IngredientSlot
 
 # The nine currencies are interchangeable and only visible in the kiln picker.
 PARTICLES = -1
@@ -349,3 +352,234 @@ def plan_orders(orders, stock, *, kiln=False, buildings=None):
             if not plan.missing:
                 return list(group), plan
     return [], Plan()
+
+
+def _binary_max(feasible: Callable[[int], bool], limit: int) -> int:
+    if limit <= 0 or not feasible(1):
+        return 0
+    low = high = 1
+    while high < limit:
+        probe = min(limit, high * 2)
+        if feasible(probe):
+            low = high = probe
+        else:
+            high = probe
+            break
+    else:
+        return low
+    while low + 1 < high:
+        mid = (low + high) // 2
+        if feasible(mid):
+            low = mid
+        else:
+            high = mid
+    return low
+
+
+def max_item_quantity(item: int, stock, *, kiln: bool = False, limit: int = 99999) -> int:
+    """Return the maximum additional quantity of ``item`` craftable from ``stock``, including elemental particles."""
+    if item not in TERMINAL_RECIPES or limit <= 0:
+        return 0
+    available = Counter(stock)
+    if PARTICLES not in available:
+        available[PARTICLES] = sum(available[pid] for pid in PARTICLE_IDS)
+    return _binary_max(lambda n: not plan_items([Order(item, n)], available, kiln=kiln).missing, limit)
+
+
+def _consume_forging_slot(slot: IngredientSlot, needed: int, remaining: Counter[int]) -> bool:
+    need = needed
+    for opt in slot.options:
+        have = min(need, remaining[opt.item.item_id] // opt.count)
+        if have:
+            remaining[opt.item.item_id] -= have * opt.count
+            need -= have
+            if not need:
+                return True
+    partials = [
+        opt
+        for opt in slot.options
+        if opt.item.item_id in TERMINAL_RECIPES and 0 < remaining[opt.item.item_id] < opt.count
+    ]
+    partials.sort(key=lambda opt: opt.count - remaining[opt.item.item_id])
+    for opt in partials:
+        part = plan_items([Order(opt.item.item_id, opt.count)], remaining, extra=False, kiln=False)
+        if not part.missing:
+            remaining.subtract(part.kept)
+            remaining.subtract(part.used)
+            need -= 1
+            if not need:
+                return True
+    craftable = sorted(
+        (opt for opt in slot.options if opt.item.item_id in TERMINAL_RECIPES),
+        key=lambda opt: opt.count,
+    )
+    for opt in craftable:
+        made = _binary_max(
+            lambda k, o=opt: (
+                not plan_items([Order(o.item.item_id, k * o.count)], remaining, extra=False, kiln=False).missing
+            ),
+            need,
+        )
+        if made:
+            part = plan_items([Order(opt.item.item_id, made * opt.count)], remaining, extra=False, kiln=False)
+            remaining.subtract(part.kept)
+            remaining.subtract(part.used)
+            need -= made
+            if not need:
+                return True
+    return False
+
+
+def max_forging_quantity(recipe: ForgingRecipe, stock, *, limit: int = 999) -> int:
+    """Return the maximum number of ``recipe`` crafts supported by ``stock``, recursively crafting backpack inputs."""
+    if limit <= 0:
+        return 0
+    available = Counter(stock)
+    particle_slots = [s for s in recipe.ingredients if all(o.item.item_type == 10 for o in s.options)]
+    fixed_slots = [s.options[0] for s in recipe.ingredients if len(s.options) == 1 and s.options[0].item.item_type == 3]
+    multi_slots = [
+        s for s in recipe.ingredients if len(s.options) > 1 and all(o.item.item_type == 3 for o in s.options)
+    ]
+    if len(particle_slots) + len(fixed_slots) + len(multi_slots) != len(recipe.ingredients):
+        return 0
+
+    upper = limit
+    for slot in particle_slots:
+        upper = min(upper, sum(available[opt.item.item_id] // opt.count for opt in slot.options))
+    for slot in multi_slots:
+        if all(opt.item.item_id not in TERMINAL_RECIPES for opt in slot.options):
+            upper = min(upper, sum(available[opt.item.item_id] // opt.count for opt in slot.options))
+    if upper <= 0:
+        return 0
+
+    def feasible(n: int) -> bool:
+        remaining = Counter(available)
+        if fixed_slots:
+            fixed_orders = [Order(opt.item.item_id, opt.count * n) for opt in fixed_slots]
+            plan = plan_items(fixed_orders, remaining, extra=False, kiln=False)
+            if plan.missing:
+                return False
+            remaining.subtract(plan.kept)
+            remaining.subtract(plan.used)
+        return all(_consume_forging_slot(slot, n, remaining) for slot in multi_slots)
+
+    return _binary_max(feasible, upper)
+
+
+def _merge_forging_plan(target: Plan, part: Plan, remaining: Counter[int]) -> None:
+    target.used.update(part.kept)
+    target.used.update(part.used)
+    target.jobs.extend(part.jobs)
+    target.missing.update(part.missing)
+    remaining.subtract(part.kept)
+    remaining.subtract(part.used)
+
+
+def plan_forging(recipe: ForgingRecipe, quantity: int, stock) -> Plan:
+    """Plan material consumption and recursive sub-crafting for ``quantity`` crafts of ``recipe``."""
+    if quantity <= 0:
+        raise ValueError("Quantity must be positive")
+    remaining = Counter(stock)
+    plan = Plan()
+    particle_slots = [s for s in recipe.ingredients if all(o.item.item_type == 10 for o in s.options)]
+    fixed_slots = [s.options[0] for s in recipe.ingredients if len(s.options) == 1 and s.options[0].item.item_type == 3]
+    multi_slots = [
+        s for s in recipe.ingredients if len(s.options) > 1 and all(o.item.item_type == 3 for o in s.options)
+    ]
+
+    for slot in particle_slots:
+        need = quantity
+        for opt in slot.options:
+            pid = opt.item.item_id
+            have = min(need, remaining[pid] // opt.count)
+            if have:
+                used = have * opt.count
+                remaining[pid] -= used
+                plan.used[pid] += used
+                need -= have
+                if not need:
+                    break
+        if need:
+            first = slot.options[0]
+            pid = first.item.item_id
+            total = first.count * need
+            used = min(remaining[pid], total)
+            if used:
+                remaining[pid] -= used
+                plan.used[pid] += used
+            plan.missing[pid] += total - used
+
+    if fixed_slots:
+        fixed_orders = [Order(opt.item.item_id, opt.count * quantity) for opt in fixed_slots]
+        _merge_forging_plan(plan, plan_items(fixed_orders, remaining, extra=False, kiln=False), remaining)
+
+    for slot in multi_slots:
+        need = quantity
+        for opt in slot.options:
+            item_id = opt.item.item_id
+            have = min(need, remaining[item_id] // opt.count)
+            if have:
+                used = have * opt.count
+                remaining[item_id] -= used
+                plan.used[item_id] += used
+                need -= have
+                if not need:
+                    break
+        if not need:
+            continue
+        partials = [
+            opt
+            for opt in slot.options
+            if opt.item.item_id in TERMINAL_RECIPES and 0 < remaining[opt.item.item_id] < opt.count
+        ]
+        partials.sort(key=lambda opt: opt.count - remaining[opt.item.item_id])
+        for opt in partials:
+            part = plan_items([Order(opt.item.item_id, opt.count)], remaining, extra=False, kiln=False)
+            if not part.missing:
+                _merge_forging_plan(plan, part, remaining)
+                need -= 1
+                if not need:
+                    break
+        if not need:
+            continue
+        craftable = sorted(
+            (opt for opt in slot.options if opt.item.item_id in TERMINAL_RECIPES),
+            key=lambda opt: opt.count,
+        )
+        for opt in craftable:
+            made = _binary_max(
+                lambda k, o=opt: (
+                    not plan_items([Order(o.item.item_id, k * o.count)], remaining, extra=False, kiln=False).missing
+                ),
+                need,
+            )
+            if made:
+                part = plan_items([Order(opt.item.item_id, made * opt.count)], remaining, extra=False, kiln=False)
+                _merge_forging_plan(plan, part, remaining)
+                need -= made
+                if not need:
+                    break
+        if need:
+            first = slot.options[0]
+            part = plan_items([Order(first.item.item_id, first.count * need)], remaining, extra=False, kiln=False)
+            _merge_forging_plan(plan, part, remaining)
+
+    return plan
+
+
+def plan_equipment(item: int, quantity: int, stock) -> Plan:
+    """Plan materials for ``quantity`` crafts of ``item`` using its highest-drop-rate forging recipe."""
+    target = EQUIPMENT_TARGETS_BY_ID.get(item)
+    if target is None or not target.candidates:
+        raise ValueError(f"Invalid equipment target: {item}")
+    plan = plan_forging(target.candidates[0].recipe, quantity, stock)
+    plan.targets[item] = quantity
+    return plan
+
+
+def max_equipment_quantity(item: int, stock, *, limit: int = 999) -> int:
+    """Return max craftable quantity for ``item`` using its highest-drop-rate forging recipe."""
+    target = EQUIPMENT_TARGETS_BY_ID.get(item)
+    if target is None or not target.candidates or limit <= 0:
+        return 0
+    return max_forging_quantity(target.candidates[0].recipe, stock, limit=limit)

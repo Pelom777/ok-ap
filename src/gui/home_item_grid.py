@@ -68,7 +68,15 @@ from shiboken6 import isValid
 
 from src.data.home_buildings import ITEM_DIR
 from src.data.home_forging import EQUIPMENT_TARGETS_BY_ID, forging_recipe_label
-from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, item_rarity, item_tab, output_ids
+from src.data.home_orders import (
+    BACKPACK_ITEMS,
+    FOOD_PRIORITIES,
+    PARTICLE_IDS,
+    TERMINAL_RECIPES,
+    item_rarity,
+    item_tab,
+    output_ids,
+)
 
 KEY = Qt.ItemDataRole.UserRole
 CARD_DATA = KEY + 1
@@ -208,7 +216,29 @@ def _path_icon(path: Path) -> QIcon:
     return QIcon(str(path))
 
 
+@lru_cache(maxsize=1)
+def _generic_particle_icon() -> QIcon:
+    source = QImage(str(BACKPACK_ITEMS[min(PARTICLE_IDS)].icon))
+    if source.isNull():
+        return QIcon()
+    gray = source.convertToFormat(QImage.Format.Format_Grayscale8).convertToFormat(QImage.Format.Format_ARGB32)
+    painter = QPainter(gray)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+    painter.drawImage(0, 0, source)
+    painter.end()
+    return QIcon(QPixmap.fromImage(gray))
+
+
+def forging_recipe_icon(icon_name: str | None) -> QIcon:
+    if not icon_name:
+        return QIcon()
+    path = ITEM_DIR / Path(icon_name).name
+    return _path_icon(path) if path.is_file() else QIcon()
+
+
 def item_icon(key: int) -> QIcon:
+    if key == -1:
+        return _generic_particle_icon()
     return _path_icon(icon_path(key))
 
 

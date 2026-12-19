@@ -4119,3 +4119,9 @@ msgstr "La página del juego en la nube salió del sitio oficial. Revisa la vent
 
 msgid "云游戏页面长时间未完成加载，请检查云游戏窗口。"
 msgstr "La página del juego en la nube tardó demasiado en cargar. Revisa la ventana del juego en la nube."
+
+msgid "道具制作"
+msgstr "Fabricación de objetos"
+
+msgid "装备在开工盘点的起始件数基础上按新增入包件数核销。双击装备行可修改数量。"
+msgstr "El equipo cuenta las piezas nuevas sobre la base inicial. Haz doble clic en una fila de equipo para editar la cantidad."

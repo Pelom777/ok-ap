@@ -15,11 +15,12 @@ from ok.core.start_controller import StartController
 from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.dialogs import Dialog
 from ok.ui.qt.kit.inputs import NumberBox
+from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.kit.table import Table
 from ok.ui.qt.tasks.tasks_page import task_status, visible_tasks
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
 from PySide6.QtGui import QFocusEvent, QKeyEvent, QPixmap
-from PySide6.QtWidgets import QApplication, QLineEdit, QListView, QMenu
+from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit, QListView, QMenu
 
 from src.config import config
 from src.data.home_forging import (
@@ -364,12 +365,83 @@ class TerminalPlanningTests(unittest.TestCase):
         self.assertEqual(state.equip_stock, {})
         self.assertEqual(state.account, "account_b")
 
-    def test_particle_stock_counts_in_preview(self):
-        # 353005 (空铁锭) via kiln needs 39 elemental particles per unit (1+3+9+26=39).
+    def test_particle_stock_counts_in_max_craftable_and_preview(self):
         state = TerminalState()
-        state.snapshot({303000: 162, 350006: 2, 700: 50, 705: 28})
-        self.assertFalse(state.preview(353005, 2, kiln=True).missing)
-        self.assertEqual(state.preview(353005, 3, kiln=True).missing[PARTICLES], 39)
+        # 303004 (镜铁矿) needs 3 x 303001 (闪锡矿) + 1 arbitrary elemental particle.
+        state.snapshot({303001: 30, 700: 3, 701: 2})
+        self.assertEqual(state.max_craftable(303004), 5)
+        self.assertFalse(state.preview(303004, 5).missing)
+        self.assertEqual(state.preview(303004, 6).missing, {PARTICLES: 1})
+
+        # Existing pending kiln request consumes both ore and particle budget.
+        state.request(303004, 2)
+        self.assertEqual(state.max_craftable(303004), 3)
+
+        # Multi-step kiln chain: 353005 (空铁锭) from 81 风铜矿 + 1 木炭 needs 39 particles with kiln=True.
+        chain = TerminalState()
+        chain.snapshot({303000: 81, 350006: 1, 700: 20, 705: 19})
+        self.assertEqual(chain.max_craftable(353005, kiln=False), 0)
+        self.assertEqual(chain.max_craftable(353005, kiln=True), 1)
+        chain.snapshot({303000: 81, 350006: 1, 700: 20, 705: 18})
+        self.assertEqual(chain.max_craftable(353005, kiln=True), 0)
+        chain.snapshot({303000: 81, 350006: 1})
+        self.assertEqual(chain.max_craftable(353005, kiln=True), 0)
+
+    def test_max_forgeable_uses_highest_drop_rate_recipe_recursive_inputs_and_element_particles(self):
+        # 50016 (历战勇士之剑): highest-drop-rate candidate is azure_thunder_guard_1:
+        # 3 黄玉 (353007), 5 粗糙皮革 (313001), 10 青铜锭 (353016), 50 雷元素微粒 (705).
+        # 2nd candidate uses 月麻布 (313013) instead of 粗糙皮革, so having only 月麻布 gives 0.
+        state = TerminalState()
+        state.snapshot({353007: 30, 313013: 50, 353016: 100, 705: 500})
+        self.assertEqual(state.max_forgeable(SWORD), 0)
+
+        # Wrong element particle (702 火 instead of 705 雷) gives 0.
+        state.snapshot({353007: 30, 313001: 50, 353016: 100, 702: 500})
+        self.assertEqual(state.max_forgeable(SWORD), 0)
+
+        # Delivery reservation and pending item requests reduce forgeable stock.
+        state.snapshot({353007: 30, 313001: 50, 353016: 35, 705: 500})
+        self.assertEqual(state.max_forgeable(SWORD), 3)
+        state.order({353016: 15}, kiln=False)
+        self.assertEqual(state.max_forgeable(SWORD), 2)
+
+        # 50137 (云啸风吟): top candidate gale_guard_4:
+        # 5 云棉布 (313011 <- 3 云棉 305902), 400 风元素微粒 (703),
+        # gems: 24 黄玉 (353007) / 12 蓝晶 (353012) / 12 白银 (303018),
+        # ingots: 20 镜铁锭 (353002 <- 3 镜铁矿 303004 + 1 木炭 350006) / 10 空铁锭 (353005 <- 3 空铁矿 303007 + 1 木炭 350006).
+        wind = TerminalState()
+        wind.snapshot(
+            {
+                305902: 75,  # crafts 25 云棉布 -> 5 crafts
+                703: 2000,  # 5 crafts
+                353007: 48,  # 2 crafts
+                353012: 24,  # 2 crafts
+                303018: 12,  # 1 craft -> total 5 gem crafts
+                353002: 40,  # 2 in-stock 镜铁锭 crafts
+                353005: 10,  # 1 in-stock 空铁锭 craft
+                303007: 60,  # + 20 空铁锭 = 2 crafts (needs 20 木炭)
+                303004: 60,  # + 20 镜铁锭 = 1 craft (needs 20 木炭)
+                350006: 20,  # shared 木炭 -> optimal allocates to 空铁锭 (+2) => 5 total
+            }
+        )
+        self.assertEqual(wind.max_forgeable(50137), 5)
+
+        # Partial in-stock ingot remainder (15 镜铁锭 needs only 5 more = 5 木炭).
+        partial = TerminalState()
+        partial.snapshot({313011: 5, 703: 400, 353007: 24, 353002: 15, 303004: 15, 303007: 30, 350006: 5})
+        self.assertEqual(partial.max_forgeable(50137), 1)
+
+        # preview_equipment aligns with max_forgeable: 0 missing at max, exact shortages above max.
+        exact = wind.preview_equipment(50137, 5)
+        self.assertEqual(exact.targets, Counter({50137: 5}))
+        self.assertFalse(exact.missing)
+        self.assertEqual(exact.used[703], 2000)
+        self.assertEqual(exact.production[313011], 25)
+        self.assertEqual(exact.production[353005], 20)
+        over = wind.preview_equipment(50137, 6)
+        self.assertEqual(over.missing[703], 400)
+        self.assertGreater(over.missing[305902], 0)
+        self.assertGreater(over.missing[353007], 0)
 
 
 class StoreTests(unittest.TestCase):
@@ -1120,95 +1192,162 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertEqual(self.tab.details.item(0, 4).text(), "订单预留 3")
         self.assertIn("未全部确认交付", self.tab.caption.text())
 
-    def test_two_step_confirmation_and_cancel(self):
+    def test_single_page_item_dialog_links_quantity_and_plan_and_cancel(self):
         self.assertTrue(self.tab.grid.index_for_key(BOARD).isValid())
         opened = []
 
         def choose(dialog):
             opened.append(dialog.title_label.text())
             self.assertFalse(self.store.read().requests)
-            if len(opened) == 1:
-                next(button for button in dialog.findChildren(Button) if button.text() == "+10").click()
+            self.assertEqual(dialog.cancel_button.text(), "取消")
+            self.assertEqual(dialog.ok_button.text(), "确认")
+            table = dialog.findChild(Table)
+            assert table is not None
+            self.assertEqual(
+                [table.horizontalHeaderItem(c).text() for c in range(4)], ["物品", "使用库存", "需制作", "缺少"]
+            )
+            self.assertTrue(all(not table.item(r, 0).icon().isNull() for r in range(table.rowCount())))
+            rows_before = {
+                table.item(r, 0).data(KEY): [table.item(r, c).text() for c in range(1, 4)]
+                for r in range(table.rowCount())
+            }
+            self.assertEqual(rows_before[BOARD], ["—", "1", "—"])
+            self.assertEqual(rows_before[WOOD], ["3", "—", "—"])
+            next(button for button in dialog.findChildren(Button) if button.text() == "+10").click()
+            rows_after = {
+                table.item(r, 0).data(KEY): [table.item(r, c).text() for c in range(1, 4)]
+                for r in range(table.rowCount())
+            }
+            self.assertEqual(rows_after[BOARD], ["—", "11", "—"])
+            self.assertEqual(rows_after[WOOD], ["33", "—", "—"])
+            next(button for button in dialog.findChildren(Button) if button.text() == "+10").click()
+            rows_over = {
+                table.item(r, 0).data(KEY): [table.item(r, c).text() for c in range(1, 4)]
+                for r in range(table.rowCount())
+            }
+            self.assertEqual(rows_over[BOARD], ["—", "21", "—"])
+            self.assertEqual(rows_over[WOOD], ["60", "—", "3"])
+            next(button for button in dialog.findChildren(Button) if button.text() == "-10").click()
             return True
 
         with (
-            patch.object(Dialog, "exec", autospec=True, side_effect=[True, False]),
+            patch.object(Dialog, "exec", autospec=True, return_value=False),
             patch.object(self.tab, "_launch") as launch,
         ):
             self.tab._choose(BOARD)
             launch.assert_not_called()
+            self.assertFalse(self.store.read().requests)
         with (
             patch.object(Dialog, "exec", autospec=True, side_effect=choose),
             patch.object(self.tab, "_ready", return_value=True),
             patch.object(self.tab, "_launch") as launch,
         ):
             self.tab._choose(BOARD)
-            self.assertEqual(len(opened), 2)
+            self.assertEqual(opened, ["道具制作"])
             self.assertEqual(self.store.read().pending[0].quantity, 11)
             launch.assert_not_called()
-            self.assertEqual(self.tab.tabs.current_key(), "details")
+            self.assertEqual(self.tab.tabs.current_key(), "inventory")
+            self.assertEqual(self.tab.tabs.item("details").count_label.text(), "1")
+            self.tab.tabs.set_current("details")
             self.assertEqual(self.tab.history.rowCount(), 1)
 
-    def test_missing_inputs_block_confirmation_and_recheck_after_stock_change(self):
-        def reject(dialog):
-            self.assertFalse(dialog.ok_button.isEnabled())
-            return False
+    def test_missing_inputs_and_stock_change_still_allow_submission(self):
+        def accept_missing(dialog):
+            self.assertTrue(dialog.ok_button.isEnabled())
+            self.assertEqual(dialog.ok_button.text(), "确认")
+            self.assertEqual(dialog.cancel_button.text(), "取消")
+            self.assertFalse(any(b.text() in ("下一页", "上一步", "更新背包库存") for b in dialog.findChildren(Button)))
+            return True
 
-        with patch.object(Dialog, "exec", autospec=True, side_effect=reject):
-            self.tab._plan_dialog(BRICK, 1)
-        plan = self.tab.state.preview(BOARD, 2)
+        with patch.object(Dialog, "exec", autospec=True, side_effect=accept_missing):
+            self.tab._choose_quantity(BRICK, 1, False)
+        self.assertEqual([(r.item, r.quantity) for r in self.store.read().pending], [(BRICK, 1)])
+
         with self.store.edit() as state:
             state.snapshot({WOOD: 3})
         with patch.object(self.tab, "_ready", return_value=True), patch.object(self.tab, "_launch") as launch:
-            self.tab._submit(BOARD, 2, plan)
+            self.tab._submit(BOARD, 2)
             launch.assert_not_called()
-        self.assertFalse(self.store.read().requests)
+        self.assertEqual([(r.item, r.quantity) for r in self.store.read().pending], [(BRICK, 1), (BOARD, 2)])
 
-    def test_stale_inventory_returns_to_review_without_submitting(self):
-        task, controller = self.inventory_task()
+    def test_unupdated_and_uncertain_inventory_allows_direct_submission(self):
         with self.store.edit() as state:
-            state.stale = True
-        self.tab._tick()
-        with patch.object(Dialog, "exec", return_value=True), patch.object(TerminalState, "preview") as preview:
-            self.tab._plan_dialog(BOARD, 6, True)
-        preview.assert_not_called()
-        self.assertTrue(controller.is_task_pending(task))
-        self.queue_pending_task(controller)
-        with (
-            patch("src.home.scheduler.claim_home") as collect,
-            patch("src.home.scheduler.HomeInventory.scan", return_value=Counter({WOOD: 18})) as scan,
-        ):
-            task.run()
-            task.disable()
-            collect.assert_called_once_with(task)
-            scan.assert_called_once_with()
-        with patch.object(self.tab, "_plan_dialog", return_value=False) as review:
-            self.tab._tick()
-            review.assert_called_once_with(BOARD, 6, True)
-        self.assertEqual(self.tab.state.stock, {WOOD: 18})
-        self.assertFalse(self.store.read().requests)
+            state.updated = 0
+            state.stock.clear()
+            state.stale = False
+            state.uncertain[BRICK] = 1
+        self.tab._tick(force=True)
 
-    def test_failed_update_does_not_reopen_the_plan(self):
-        task, controller = self.inventory_task()
+        def accept_direct(dialog):
+            self.assertTrue(dialog.ok_button.isEnabled())
+            self.assertEqual(dialog.ok_button.text(), "确认")
+            self.assertFalse(any(b.text() == "更新背包库存" for b in dialog.findChildren(Button)))
+            return True
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=accept_direct):
+            self.tab._choose_quantity(BOARD, 4, True)
+        self.assertEqual([(r.item, r.quantity, r.kiln) for r in self.store.read().pending], [(BOARD, 4, True)])
+        self.assertEqual(self.tab.tabs.current_key(), "inventory")
+
+    def test_unified_item_and_equip_dialogs_link_recipe_icons_and_omit_equip_gray_hint(self):
         with self.store.edit() as state:
-            state.stale = True
-        self.tab._tick()
-        with patch.object(Dialog, "exec", return_value=True):
-            self.tab._plan_dialog(BOARD, 1)
-        self.queue_pending_task(controller)
-        with (
-            patch("src.home.scheduler.claim_home", side_effect=HomeReadError("no inventory")),
-            self.assertRaises(HomeReadError),
-        ):
-            task.run()
-        task.disable()
-        task.info_set("Error", "no inventory")
-        with patch.object(self.tab, "_plan_dialog") as review:
-            self.tab._tick()
-            review.assert_not_called()
-        self.assertEqual(self.tab.message.text(), "no inventory")
-        self.assertTrue(self.tab.refresh.isVisible())
-        self.assertFalse(self.store.read().requests)
+            state.snapshot({303000: 162, 350006: 2, 700: 78, 353007: 30, 313001: 50, 353016: 30, 705: 150})
+        self.tab._tick(force=True)
+
+        # Item dialog: kiln toggle refreshes both MAX and recipe rows, and generic PARTICLES row has an icon.
+        def check_kiln_item(dialog):
+            box = dialog.findChild(NumberBox)
+            kiln = dialog.findChild(QCheckBox)
+            table = dialog.findChild(Table)
+            assert box is not None and kiln is not None and table is not None
+            self.assertEqual((dialog.cancel_button.text(), dialog.ok_button.text()), ("取消", "确认"))
+            self.assertNotIn(PARTICLES, [table.item(r, 0).data(KEY) for r in range(table.rowCount())])
+            kiln.setChecked(True)
+            box.plus_button.click()
+            self.assertEqual(box.value(), 2)
+            keys = [table.item(r, 0).data(KEY) for r in range(table.rowCount())]
+            self.assertIn(PARTICLES, keys)
+            for row in range(table.rowCount()):
+                self.assertFalse(table.item(row, 0).icon().isNull())
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=check_kiln_item):
+            self.tab._choose_quantity(353005, 1, False)
+
+        # Equipment dialog: same 4-column table linked live to quantity, all rows have icons, no gray hint text.
+        def check_equip(dialog):
+            box = dialog.findChild(NumberBox)
+            table = dialog.findChild(Table)
+            assert box is not None and table is not None
+            self.assertEqual((dialog.cancel_button.text(), dialog.ok_button.text()), ("取消", "确认"))
+            self.assertEqual(
+                [table.horizontalHeaderItem(c).text() for c in range(4)], ["物品", "使用库存", "需制作", "缺少"]
+            )
+            texts = [lbl.text() for lbl in dialog.findChildren(Label)]
+            self.assertFalse(any("不消耗织造图谱" in t for t in texts))
+            self.assertTrue(any("苍雷之卫 I" in t and "20%" in t for t in texts))
+            box.plus_button.click()
+            self.assertEqual(box.value(), 3)
+            rows_max = {
+                table.item(r, 0).data(KEY): [table.item(r, c).text() for c in range(1, 4)]
+                for r in range(table.rowCount())
+            }
+            self.assertEqual(rows_max[SWORD], ["—", "3", "—"])
+            self.assertEqual(rows_max[705], ["150", "—", "—"])
+            self.assertTrue(all(vals[2] == "—" for vals in rows_max.values()))
+            for row in range(table.rowCount()):
+                self.assertFalse(table.item(row, 0).icon().isNull())
+            box.setValue(4)
+            rows_over = {
+                table.item(r, 0).data(KEY): [table.item(r, c).text() for c in range(1, 4)]
+                for r in range(table.rowCount())
+            }
+            self.assertEqual(rows_over[SWORD], ["—", "4", "—"])
+            self.assertEqual(rows_over[705], ["150", "—", "50"])
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=check_equip):
+            self.tab._equip_dialog(SWORD)
 
     def test_add_edit_disable_and_delete_rule(self):
         def create(dialog):
@@ -1240,6 +1379,83 @@ class TerminalGuiTests(unittest.TestCase):
             self.tab._rule_dialog(BOARD)
         self.assertEqual(self.store.read().rules, {})
 
+    def test_quantity_dialogs_use_min_max_side_buttons_and_leave_rules_unchanged(self):
+        with self.store.edit() as state:
+            state.snapshot({WOOD: 36, 303000: 162, 350006: 2, 700: 78, 353007: 30, 313001: 50, 353016: 30, 705: 150})
+        self.tab._tick(force=True)
+
+        # Item dialog: MIN/MAX labels, MAX jumps to craftable max (12), MIN jumps to 1, and over-order resets via MAX.
+        def check_item_dialog(dialog):
+            box = dialog.findChild(NumberBox)
+            self.assertIsNotNone(box)
+            self.assertEqual((box.minus_button.text(), box.plus_button.text()), ("MIN", "MAX"))
+            self.assertFalse(box.minus_button.autoRepeat())
+            self.assertFalse(box.plus_button.autoRepeat())
+            self.assertFalse(box.minus_button.isEnabled())
+            self.assertTrue(box.plus_button.isEnabled())
+            box.plus_button.click()
+            self.assertEqual(box.value(), 12)
+            self.assertTrue(box.minus_button.isEnabled())
+            self.assertFalse(box.plus_button.isEnabled())
+            box.setValue(50)
+            self.assertTrue(box.plus_button.isEnabled())
+            box.plus_button.click()
+            self.assertEqual(box.value(), 12)
+            box.minus_button.click()
+            self.assertEqual(box.value(), 1)
+            self.assertFalse(box.minus_button.isEnabled())
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=check_item_dialog):
+            self.tab._choose_quantity(BOARD, 1, False)
+
+        # Item dialog: toggling elemental kiln checkbox refreshes MAX live with particle stock included.
+        def check_kiln_toggle(dialog):
+            box = dialog.findChild(NumberBox)
+            kiln = dialog.findChild(QCheckBox)
+            self.assertIsNotNone(box)
+            self.assertIsNotNone(kiln)
+            self.assertFalse(box.plus_button.isEnabled())
+            kiln.setChecked(True)
+            self.assertTrue(box.plus_button.isEnabled())
+            box.plus_button.click()
+            self.assertEqual(box.value(), 2)
+            kiln.setChecked(False)
+            self.assertFalse(box.plus_button.isEnabled())
+            box.minus_button.click()
+            self.assertEqual(box.value(), 1)
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=check_kiln_toggle):
+            self.tab._choose_quantity(353005, 1, False)
+
+        # Equipment dialog: MIN/MAX uses highest-drop-rate recipe (50016 -> 3 crafts from stock + 150 thunder particles).
+        def check_equip_dialog(dialog):
+            box = dialog.findChild(NumberBox)
+            self.assertIsNotNone(box)
+            self.assertEqual((box.minus_button.text(), box.plus_button.text()), ("MIN", "MAX"))
+            self.assertTrue(box.plus_button.isEnabled())
+            box.plus_button.click()
+            self.assertEqual(box.value(), 3)
+            self.assertFalse(box.plus_button.isEnabled())
+            box.minus_button.click()
+            self.assertEqual(box.value(), 1)
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=check_equip_dialog):
+            self.tab._equip_dialog(SWORD)
+
+        # Rule dialog: keeps default -/+ icon buttons unchanged.
+        def check_rule_dialog(dialog):
+            boxes = dialog.findChildren(NumberBox)
+            self.assertEqual(len(boxes), 2)
+            for box in boxes:
+                self.assertEqual((box.minus_button.text(), box.plus_button.text()), ("", ""))
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=check_rule_dialog):
+            self.tab._rule_dialog()
+
     def test_inventory_category_and_building_filters(self):
         self.assertFalse(hasattr(self.tab, "mode"))
         self.assertEqual(
@@ -1258,6 +1474,8 @@ class TerminalGuiTests(unittest.TestCase):
         materials = set(self.tab.grid.visible_keys())
         self.assertIn(WOOD, materials)
         self.assertIn(BOARD, materials)
+        self.assertIn(700, materials)
+        self.assertIn(708, materials)
         self.assertNotIn(MEATBALLS, materials)
         self.assertNotIn(HIGH, materials)
 
@@ -1367,7 +1585,7 @@ class TerminalGuiTests(unittest.TestCase):
             return True
 
         with patch.object(Dialog, "exec", side_effect=change_owner):
-            self.tab._plan_dialog(BOARD, 1)
+            self.tab._choose_quantity(BOARD, 1, False)
         self.assertEqual([req.quantity for req in self.store.read().pending], [2])
         self.assertEqual(self.store.read().account, "other")
 
@@ -1427,22 +1645,38 @@ class TerminalGuiTests(unittest.TestCase):
             box = dialog.findChild(NumberBox)
             assert box is not None
             self.assertEqual(box.value(), 1)
-            next(btn for btn in dialog.findChildren(Button) if btn.text() == "+5").click()
-            self.assertEqual(box.value(), 6)
             recipe_table = dialog.findChild(Table)
             assert recipe_table is not None
-            self.assertEqual(recipe_table.rowCount(), len(EQUIPMENT_TARGETS_BY_ID[CLOUD_RING].candidates))
-            rate_cell = recipe_table.item(0, 1)
-            assert rate_cell is not None
-            self.assertTrue(rate_cell.text().endswith("%"))
+            headers = [recipe_table.horizontalHeaderItem(c) for c in range(4)]
+            self.assertEqual([h.text() for h in headers if h is not None], ["物品", "使用库存", "需制作", "缺少"])
+
+            def missing_by_key() -> dict[int, str]:
+                out: dict[int, str] = {}
+                for r in range(recipe_table.rowCount()):
+                    key_cell = recipe_table.item(r, 0)
+                    miss_cell = recipe_table.item(r, 3)
+                    assert key_cell is not None and miss_cell is not None
+                    out[key_cell.data(KEY)] = miss_cell.text()
+                return out
+
+            self.assertEqual(missing_by_key()[702], "200")
+            next(btn for btn in dialog.findChildren(Button) if btn.text() == "+5").click()
+            self.assertEqual(box.value(), 6)
+            self.assertEqual(missing_by_key()[702], "1200")
+            for r in range(recipe_table.rowCount()):
+                icon_cell = recipe_table.item(r, 0)
+                assert icon_cell is not None
+                self.assertFalse(icon_cell.icon().isNull())
+            self.assertTrue(any("%" in lbl.text() for lbl in dialog.findChildren(Label)))
             return True
 
         with patch.object(Dialog, "exec", autospec=True, side_effect=place_order):
             self.tab.equip_grid.item_activated.emit(CLOUD_RING)
 
-        self.assertEqual(self.tab.tabs.current_key(), "details")
+        self.assertEqual(self.tab.tabs.current_key(), "equipment")
         self.assertEqual(self.tab.tabs.item("details").count_label.text(), "1")
         self.assertTrue(self.tab.continue_button.isEnabled())
+        self.tab.tabs.set_current("details")
         self.assertTrue(self.tab.cancel_button.isVisible())
         self.assertEqual(self.tab.details.rowCount(), 1)
         self.assertEqual(self.tab.details.item(0, 1).text(), "—")
@@ -1476,11 +1710,12 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertEqual(active_card[4], "17")
         self.tab.tabs.set_current("details")
 
-        # Double-click in details to edit quantity from 6 -> 4 (preserving done=2)
+        # Double-click in details to edit quantity from 6 -> 4 (preserving done=2); no delete button in dialog.
         def edit_order(dialog: Dialog) -> bool:
             box = dialog.findChild(NumberBox)
             assert box is not None
             self.assertEqual(box.value(), 6)
+            self.assertFalse(any(btn.text() == "删除" for btn in dialog.findChildren(Button)))
             box.setValue(4)
             return True
 
@@ -1490,13 +1725,9 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertEqual(self.store.read().equip_requests[0].done, 2)
         self.assertEqual(self.tab.history.item(0, 2).text(), "2 / 4")
 
-        # Double-click in history to delete request -> card retains counted stock "17"
-        def delete_order(dialog: Dialog) -> bool:
-            dialog.choice = "delete"
-            return False
-
-        with patch.object(Dialog, "exec", autospec=True, side_effect=delete_order):
-            self.tab.history.cellDoubleClicked.emit(0, 0)
+        # Clearing pending requests via cancel_button removes the equipment request while retaining stock "17".
+        with patch.object(Dialog, "exec", autospec=True, return_value=True):
+            self.tab._cancel()
         self.assertEqual(self.store.read().equip_requests, [])
         self.assertEqual(self.tab.details.rowCount(), 0)
         self.assertFalse(self.tab.continue_button.isEnabled())
@@ -1854,6 +2085,7 @@ class ForgeCascadeAndLocaleTests(unittest.TestCase):
                 "上次盘点",
                 "上次盘点 {count}",
                 "首选配方",
+                "道具制作",
                 "装备制作",
                 "编辑装备请求",
                 "已入包 {done} / {quantity}",
@@ -1869,7 +2101,7 @@ class ForgeCascadeAndLocaleTests(unittest.TestCase):
                 "部分装备未能完成，已保留请求。",
                 "部分请求原料不足或未解锁，已保留请求。",
                 "道具按背包净增量确认；装备在开工盘点的起始件数基础上按新增入包件数核销。",
-                "装备在开工盘点的起始件数基础上按新增入包件数核销。双击装备行可修改数量或删除。",
+                "装备在开工盘点的起始件数基础上按新增入包件数核销。双击装备行可修改数量。",
                 "还没有制作请求。请在道具或装备页选择目标。",
                 "锻造铺",
             }
