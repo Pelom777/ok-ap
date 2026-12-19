@@ -11,7 +11,13 @@ from cloud.route import SuperQueueTask
 from cloud.route_recovery import CloudRouteStalled, ShinyProgress
 from cloud.stream_recovery import CloudStreamInterrupted, recover_stream
 from src.combat import CombatTeamError
-from src.interaction.cloud_game import CloudInteraction, key_fields
+from src.interaction.cloud_game import (
+    CLOUD_SCROLL_CHUNK_TICKS,
+    CLOUD_WHEEL_TICK_BUDGET,
+    CloudInteraction,
+    cloud_scroll_budget,
+    key_fields,
+)
 from src.interaction.key_mapping import key_mapping
 from src.route.base_scheduler import RoutePause
 from src.route.navigation import RouteNavigationError, RouteNavigationMixin, RoutePathBlocked
@@ -173,9 +179,12 @@ class CloudTests(unittest.TestCase):
             self.assertEqual(device.position, (1912, 1072))
             task.click_at(800, 700)
             task.scroll(650, 500, -2)
-            wheel = session.call.call_args_list[-2].kwargs
+            wheels = [c.kwargs for c in session.call.call_args_list[-3:-1]]
             park = session.call.call_args_list[-1].kwargs
-            self.assertEqual((wheel["type"], wheel["x"], wheel["y"], wheel["deltaY"]), ("mouseWheel", 650, 500, 240))
+            self.assertEqual(
+                [(w["type"], w["x"], w["y"], w["deltaY"]) for w in wheels],
+                [("mouseWheel", 650, 500, 120), ("mouseWheel", 650, 500, 120)],
+            )
             self.assertEqual((park["type"], park["x"], park["y"]), ("mouseMoved", 1912, 1072))
             session.call.reset_mock()
             self.assertFalse(map_mixin.active_and_send_mouse_delta(202))
@@ -466,8 +475,10 @@ class CloudTests(unittest.TestCase):
             task.scroll(800, 600, -9, step=4, step_sleep=0.06)
 
         parks = [e for e in events if e[:3] == ("mouseMoved", 1912, 1072)]
+        moves = [e for e in events if e[:3] == ("mouseMoved", 800, 600)]
         wheels = [e for e in events if e[0] == "mouseWheel"]
-        self.assertEqual(len(wheels), 3)
+        self.assertEqual(moves, [("mouseMoved", 800, 600, None)])
+        self.assertEqual(wheels, [("mouseWheel", 800, 600, 120)] * 9)
         self.assertEqual(len(parks), 1)
         self.assertEqual(events[-1], ("mouseMoved", 1912, 1072, None))
 
@@ -497,8 +508,124 @@ class CloudTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "cancelled"):
                 abort_task.scroll(800, 600, -9, step=4, step_sleep=0.06)
 
-        self.assertEqual([e for e in events if e[0] == "mouseWheel"], [("mouseWheel", 800, 600, 480)])
+        self.assertEqual([e for e in events if e[0] == "mouseWheel"], [("mouseWheel", 800, 600, 120)] * 4)
         self.assertEqual(events[-1], ("mouseMoved", 1912, 1072, None))
+
+    def test_cloud_scroll_splits_ticks_ignores_zero_and_syncs_initial_position(self):
+        events = []
+
+        def record(op, **fields):
+            events.append((fields["type"], fields["x"], fields["y"], fields.get("deltaY")))
+            return True
+
+        capture = SimpleNamespace(session=SimpleNamespace(call=record, hwnd=77), connected=lambda: True)
+        interaction = CloudInteraction(capture, SimpleNamespace(hwnd=77))
+
+        interaction.scroll(960, 540, 0)
+        self.assertEqual(events, [])
+
+        # Default position is (960, 540), but the first scroll still moves once to sync cursor position.
+        interaction.scroll(960, 540, -1)
+        self.assertEqual(events, [("mouseMoved", 960, 540, None), ("mouseWheel", 960, 540, 120)])
+
+        # Subsequent scroll at the same point skips redundant mouseMoved and emits one event per tick.
+        events.clear()
+        interaction.scroll(960, 540, 3)
+        self.assertEqual(events, [("mouseWheel", 960, 540, -120)] * 3)
+
+        # Negative coordinates reuse the synced position without moving.
+        events.clear()
+        interaction.scroll(-1, -1, -2)
+        self.assertEqual(events, [("mouseWheel", 960, 540, 120)] * 2)
+
+        # New target coordinates move once before dispatching all ticks.
+        events.clear()
+        interaction.scroll(500, 400, -2)
+        self.assertEqual(
+            events,
+            [
+                ("mouseMoved", 500, 400, None),
+                ("mouseWheel", 500, 400, 120),
+                ("mouseWheel", 500, 400, 120),
+            ],
+        )
+
+    def test_cloud_large_unchunked_scroll_interrupts_between_slices_and_parks(self):
+        from ok.task.task import BaseTask
+
+        from cloud import launcher
+        from src.core.base_mixin.framework_override_mixin import FrameworkOverrideMixin
+        from src.interaction import mouse
+
+        events = []
+
+        def record(op, **fields):
+            events.append((fields["type"], fields["x"], fields["y"], fields.get("deltaY")))
+            return True
+
+        capture = SimpleNamespace(session=SimpleNamespace(call=record, hwnd=77), connected=lambda: True)
+        interaction = CloudInteraction(capture, SimpleNamespace(hwnd=77))
+        manager = SimpleNamespace(interaction=interaction)
+        resets = 0
+
+        def cancel_on_second_slice():
+            nonlocal resets
+            resets += 1
+            if resets >= 2:
+                raise TaskDisabledException()
+
+        class _CancelScrollTask(FrameworkOverrideMixin, BaseTask):
+            width, height = 1920, 1080
+
+            def get_game_hwnd(self):
+                return 77
+
+            def sleep(self, timeout):
+                pass
+
+        task = object.__new__(_CancelScrollTask)
+        task._executor = SimpleNamespace(
+            device_manager=manager,
+            interaction=interaction,
+            nullable_frame=lambda: None,
+            reset_scene=cancel_on_second_slice,
+        )
+        with (
+            patch.object(mouse, "window_input_handlers"),
+            patch.object(launcher, "og", SimpleNamespace(device_manager=manager)),
+            patch("src.interaction.cloud_game.time.sleep"),
+        ):
+            launcher._bind_task_input(capture.session)
+            with self.assertRaises(TaskDisabledException):
+                task.scroll(600, 500, CLOUD_SCROLL_CHUNK_TICKS * 3)
+
+        moves = [e for e in events if e[:3] == ("mouseMoved", 600, 500)]
+        wheels = [e for e in events if e[0] == "mouseWheel"]
+        self.assertEqual(moves, [("mouseMoved", 600, 500, None)])
+        self.assertEqual(wheels, [("mouseWheel", 600, 500, -120)] * (CLOUD_SCROLL_CHUNK_TICKS * 2))
+        self.assertEqual(events[-1], ("mouseMoved", 1912, 1072, None))
+
+    def test_cloud_scroll_budget_only_expands_cloud_loops(self):
+        from src.home.production import scroll_views
+        from src.home.reading import HomeReadError
+
+        cloud_interaction = CloudInteraction(SimpleNamespace(session=Mock(), connected=lambda: True), None)
+        native_task = SimpleNamespace(executor=SimpleNamespace(interaction=Mock()), loop=Mock(return_value=[]))
+        cloud_task = SimpleNamespace(
+            executor=SimpleNamespace(interaction=cloud_interaction), loop=Mock(return_value=[])
+        )
+
+        self.assertEqual(cloud_scroll_budget(native_task, 200, 7), 0.0)
+        self.assertAlmostEqual(cloud_scroll_budget(cloud_task, -200, 7), 200 * 7 * CLOUD_WHEEL_TICK_BUDGET)
+
+        for task, expected in (
+            (native_task, 13.0),
+            (cloud_task, 13.0 + 200 * 7 * CLOUD_WHEEL_TICK_BUDGET),
+        ):
+            panel = SimpleNamespace(task=task, on_building=lambda _: True)
+            with self.assertRaises(HomeReadError):
+                next(scroll_views(panel, (0, 0, 1, 1), lambda: None, 4, ticks=200))
+            self.assertAlmostEqual(task.loop.call_args.args[0], expected)
 
     def test_camera_wrap_rearms_held_movement(self):
         events = []

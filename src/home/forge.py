@@ -207,8 +207,10 @@ class ForgePanel:
         self,
         scroll: Callable[[], None],
         limit: int,
+        *,
+        ticks: int = 0,
     ) -> Generator[MatLike, None, None]:
-        return scroll_views(self, FORGE_CARD_GRID, scroll, limit)
+        return scroll_views(self, FORGE_CARD_GRID, scroll, limit, ticks=ticks)
 
     def _select_visible_set(self, frame: MatLike, recipe: ForgingRecipe) -> MatLike | None:
         def cards(current):
@@ -227,12 +229,14 @@ class ForgePanel:
         for _ in self._scroll_views(
             lambda: self.task.scroll_relative(*FORGE_SCROLL_POS, FORGE_SCROLL_TOP_TICKS, after_sleep=0.30),
             4,
+            ticks=FORGE_SCROLL_TOP_TICKS,
         ):
             pass
 
         for current in self._scroll_views(
             lambda: self.task.scroll_relative(*FORGE_SCROLL_POS, FORGE_SCROLL_ROW_TICKS, after_sleep=0.28),
             MAX_FORGE_SCROLLS,
+            ticks=FORGE_SCROLL_ROW_TICKS,
         ):
             if self.on_set(current, recipe):
                 return current

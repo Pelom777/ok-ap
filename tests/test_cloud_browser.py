@@ -732,6 +732,20 @@ class BrowserTests(unittest.TestCase):
             evaluate("document.querySelector('#cover').remove()")
         device.scroll(450, 550, 1)
         self.assertEqual(evaluate("events.filter(e => e.kind === 'wheel').length"), 1)
+        evaluate("""() => {
+            window.welinkWheel = [];
+            video.addEventListener('mousewheel', e => {
+                let d = e.wheelDelta ? e.wheelDelta / 120 : 0;
+                window.welinkWheel.push(0 < d ? 120 : -120);
+                e.preventDefault();
+            });
+            events.length = 0;
+        }""")
+        device.scroll(450, 550, 0)
+        device.scroll(450, 550, -4)
+        device.scroll(450, 550, 3)
+        self.assertEqual(evaluate("window.welinkWheel"), [-120, -120, -120, -120, 120, 120, 120])
+        self.assertEqual(evaluate("events.filter(e => e.kind === 'wheel' && e.trusted).length"), 7)
 
     @unittest.skipUnless(os.environ.get("OK_AP_CLOUD_TEST") == "1", "requires Windows with Microsoft Edge")
     def test_game_track_is_bound_before_reading_and_canvas_uses_its_own_track(self):

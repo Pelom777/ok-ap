@@ -30,7 +30,7 @@ from src.image.home_recipes import (
     visible_recipe_tabs,
 )
 from src.image.stability import hamming_distance, perceptual_hash
-from src.interaction.cloud_game import CloudInteraction
+from src.interaction.cloud_game import CloudInteraction, cloud_scroll_budget
 
 QUEUE_CAPACITY = 4
 IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
@@ -83,11 +83,19 @@ def count_idle_slots(task, frame: MatLike) -> int:
     )
 
 
-def scroll_views(panel, region, scroll: Callable[[], None], limit: int) -> Generator[MatLike, None, None]:
+def scroll_views(
+    panel,
+    region,
+    scroll: Callable[[], None],
+    limit: int,
+    *,
+    ticks: int = 0,
+) -> Generator[MatLike, None, None]:
     """只交付新页面。滚轮可能丢失，连续三次没有位移才判定边界。"""
     previous = None
     misses = pages = 0
-    for frame in panel.task.loop(5 + limit * 2, raise_if_time_out=False):
+    timeout = 5 + limit * 2 + cloud_scroll_budget(panel.task, ticks, limit + 3)
+    for frame in panel.task.loop(timeout, raise_if_time_out=False):
         if frame is None or not panel.on_building(frame):
             continue
         fingerprint = perceptual_hash(crop(frame, *region))
@@ -220,9 +228,9 @@ class ProductionPanel:
             raise HomeReadError("Screenshot timed out while reading home production")
         return frame
 
-    def _scroll_views(self, region, scroll, limit):
+    def _scroll_views(self, region, scroll, limit, *, ticks: int = 0):
         """Yield the initial view and each changed view, including the last page."""
-        return scroll_views(self, region, scroll, limit)
+        return scroll_views(self, region, scroll, limit, ticks=ticks)
 
     def _select_visible_recipe(self, frame, recipe: HomeRecipe):
         return select_card(
@@ -248,12 +256,14 @@ class ProductionPanel:
             RECIPE_GRID,
             lambda: self.task.scroll_relative(0.46, 0.49, 90, after_sleep=0.35),
             MAX_RECIPE_SCROLLS,
+            ticks=90,
         ):
             pass
         views = self._scroll_views(
             RECIPE_GRID,
             lambda: self.task.scroll_relative(0.46, 0.49, page_scroll, after_sleep=0.30),
             MAX_RECIPE_SCROLLS,
+            ticks=page_scroll,
         )
         for current in views:
             if self.on_recipe(current, recipe):
