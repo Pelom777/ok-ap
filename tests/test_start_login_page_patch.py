@@ -33,11 +33,11 @@ def _load_login_source_frame():
     images = {image["id"]: image["file_name"] for image in coco["images"]}
     categories = {cat["id"]: cat["name"] for cat in coco["categories"]}
     for ann in coco["annotations"]:
-        if categories[ann["category_id"]] == FeatureList.login_out.value:
+        if categories[ann["category_id"]] == FeatureList.login_setting.value:
             frame = cv2.imread(str(SOURCE_DIR / images[ann["image_id"]]))
             assert frame is not None
             return frame
-    raise AssertionError("login_out annotation not found in ok_templates/coco_annotations.json")
+    raise AssertionError("login_setting annotation not found in ok_templates/coco_annotations.json")
 
 
 def _update_frame():
@@ -135,7 +135,7 @@ class TestStartLoginPagePatch(unittest.TestCase):
                 method.get_frame.side_effect = [np.zeros_like(login), login]
                 features = Mock()
                 features.find_feature.side_effect = lambda frame, name, **kw: (
-                    [object()] if frame is login and name == FeatureList.login_out.value else []
+                    [object()] if frame is login and name == FeatureList.login_setting.value else []
                 )
                 controller, _, _, _ = self._build_controller_env(
                     connected=False, capture_method=method, feature_set=features, mock_ready=False
@@ -509,7 +509,7 @@ class TestStartLoginPagePatch(unittest.TestCase):
 
         feature_set = Mock()
         feature_set.find_feature.side_effect = lambda frame, name, **kwargs: (
-            [object()] if frame is login_frame and name == FeatureList.login_out.value else []
+            [object()] if frame is login_frame and name == FeatureList.login_setting.value else []
         )
 
         controller, device_manager, communicate, _ = self._build_controller_env(
@@ -717,6 +717,17 @@ class TestStartLoginPagePatch(unittest.TestCase):
         )
         with patch.object(start_login_page_patch, "communicate") as bus:
             self.assertFalse(controller._wait_until_login_page(wait_for_login=True, allow_main=True))
+            dm.do_refresh.assert_not_called()
+            bus.starting_emulator.emit.assert_called_once_with(True, "云游戏窗口已关闭，请重试。", 0)
+
+        # Even if a concurrent device refresh clears capture_method to None after the first frame,
+        # the cloud startup wait must still exit cleanly with the closed-window message.
+        dm.capture_method = None
+        splash = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        with patch.object(start_login_page_patch, "communicate") as bus:
+            self.assertFalse(
+                controller._wait_until_login_page(first_capture=(capture, splash), wait_for_login=True, allow_main=True)
+            )
             dm.do_refresh.assert_not_called()
             bus.starting_emulator.emit.assert_called_once_with(True, "云游戏窗口已关闭，请重试。", 0)
 

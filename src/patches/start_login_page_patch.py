@@ -151,6 +151,9 @@ def _wait_until_login_page(self, first_capture=None, *, wait_for_login=True, all
     if wait_for_login:
         logger.info("waiting for page_login after launching game")
     ready_pages = _get_cloud_ready_pages() if allow_main else (_get_login_page(),)
+    cloud_capture = (
+        first_capture[0] if first_capture is not None and isinstance(first_capture[0], CloudCapture) else None
+    )
     last_refresh = None
     last_error_log = None
     retry_update_at = 0.0
@@ -171,11 +174,17 @@ def _wait_until_login_page(self, first_capture=None, *, wait_for_login=True, all
                 with _startup_capture(device_manager) as method:
                     connected = method is not None and method.connected()
                     frame = method.get_frame(busy_wait=self.LOGIN_PAGE_CAPTURE_BUSY_WAIT) if connected else None
+            if isinstance(method, CloudCapture):
+                cloud_capture = method
 
             if self.exit_event.is_set() or self._cancelled():
                 return False
             if not connected:
-                if allow_main and isinstance(method, CloudCapture):
+                if allow_main and (
+                    isinstance(method, CloudCapture)
+                    or cloud_capture is not None
+                    or (method is None and getattr(device_manager, "cloud_selected", False))
+                ):
                     message = self.tr("云游戏窗口已关闭，请重试。")
                     logger.warning("cloud game window closed while waiting for page_login")
                     communicate.starting_emulator.emit(True, message, 0)  # ty: ignore[missing-attribute]

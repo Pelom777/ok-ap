@@ -800,6 +800,66 @@ class TestTaskLoginPatch(unittest.TestCase):
         queue.trial = True
         self.assertTrue(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
 
+    def test_onetime_launch_honors_persisted_timing_history_and_debug_queue_members(self):
+        import time as time_mod
+        from datetime import datetime, timedelta
+
+        from src.super_queue.scheduler import History
+        from src.super_queue.store import TimingStore
+
+        self.enterContext(chdir(self.enterContext(TemporaryDirectory())))
+        executor = _make_executor()
+        daily = self._build_task(DailyTask, executor)
+        daily.config = {**daily.default_config, "多账户模式": True}
+        daily_target = f"{type(daily).__module__}.{type(daily).__name__}"
+        debug_interaction = self._build_task(TestInteractionTask, executor)
+        debug_interaction.visible = True
+        debug_target = f"{type(debug_interaction).__module__}.{type(debug_interaction).__name__}"
+        debug_screenshot = self._build_task(TestScreenshotTask, executor)
+        debug_screenshot.visible = True
+        screenshot_target = f"{type(debug_screenshot).__module__}.{type(debug_screenshot).__name__}"
+        queue = self._build_task(SuperQueueTask, executor)
+        executor.onetime_tasks = [daily, debug_interaction, debug_screenshot, queue]
+
+        now_ts = time_mod.time()
+        due_schedule = Schedule(mode="daily", clock=datetime.fromtimestamp(now_ts).strftime("%H:%M"), grace=600)
+        slot, _ = due_schedule.window(now_ts)
+        assert slot is not None
+
+        # Scheduled normal member A already consumed this slot; multi-account member B will run first.
+        member_a = Member("route", "demo", schedule=due_schedule)
+        member_b = Member("task", daily_target, schedule=due_schedule)
+        plan = Plan((member_a, member_b), production=False)
+        store = TimingStore(plan)
+        store.save({member_a.id: History(last_slot=slot, start=slot, end=slot + 5), member_b.id: History()})
+        queue.pending_plan = plan
+        queue.trial = False
+        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+
+        # Loop normal member A is still in cooldown; multi-account member B will run first.
+        cool_a = Member("route", "demo", cooldown=600)
+        loop_b = Member("task", daily_target)
+        cool_plan = Plan((cool_a, loop_b), production=False)
+        TimingStore(cool_plan).save({cool_a.id: History(start=now_ts - 20, end=now_ts - 10), loop_b.id: History()})
+        queue.pending_plan = cool_plan
+        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+
+        # Only a future scheduled multi-account member exists: stay on login page while waiting.
+        future_clock = (datetime.fromtimestamp(now_ts) + timedelta(minutes=10)).strftime("%H:%M")
+        future_plan = Plan((Member("task", daily_target, schedule=Schedule(mode="daily", clock=future_clock)),))
+        queue.pending_plan = future_plan
+        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+
+        # Debug tasks with ensure_main_on_launch=False placed first in a queue also keep the current page.
+        for target in (debug_target, screenshot_target):
+            with self.subTest(debug_member=target):
+                queue.pending_plan = Plan((Member("task", target), Member("route", "demo")), production=False)
+                self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+
+        # A plain route first in the queue still runs launch ensure_main.
+        queue.pending_plan = Plan((Member("route", "demo"), Member("task", debug_target)), production=False)
+        self.assertTrue(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+
     def test_next_task_transfers_startup_login_launched_when_onetime_task_arrives(self):
         executor = _make_executor(paused=True)
         task = self._build_task(SuperQueueTask, executor)

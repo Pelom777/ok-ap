@@ -209,6 +209,7 @@ def enter_cloud_stream(
     since = clock()
     refreshes = 0
     enter_attempts = 0
+    entered_clicked = False
     last_enter = float("-inf")
 
     def notify(phase):
@@ -230,16 +231,17 @@ def enter_cloud_stream(
         if phase != "play":
             entered_from_lobby = True
         if phase != previous:
-            entered_before_login = enter_attempts > 0
+            clicked_before_login = entered_clicked
             previous, since = phase, now
             if phase in ("login", "queue", "play"):
                 enter_attempts = 0
+                entered_clicked = False
                 last_enter = float("-inf")
             if phase == "login":
                 # Clicking Start/Resume bounced to a login dialog: return immediately so
                 # the player can sign in in the open cloud window and start again.
                 # Otherwise wait briefly so an already-signed-in lobby can finish restoring its session.
-                if entered_before_login or login_notify_delay <= 0:
+                if clicked_before_login or login_notify_delay <= 0:
                     return False, entered_from_lobby, ENTER_ERROR_MESSAGES["login"]
             else:
                 notify(phase)
@@ -268,6 +270,7 @@ def enter_cloud_stream(
                 enter_attempts += 1
                 if result == "entering":
                     entered_from_lobby = True
+                    entered_clicked = True
         elif phase in ("error", "ended"):
             if now - since >= ERROR_WAIT:
                 if refreshes >= 2:
@@ -286,6 +289,7 @@ def enter_cloud_stream(
                     refreshes += 1
                     since = now
                     enter_attempts = 0
+                    entered_clicked = False
                     last_enter = float("-inf")
                     if on_status is not None:
                         on_status("navigating", f"正在刷新云游戏页面 ({refreshes}/2)")
@@ -303,6 +307,7 @@ def enter_cloud_stream(
                     refreshes += 1
                     since = now
                     enter_attempts = 0
+                    entered_clicked = False
                     last_enter = float("-inf")
                     if on_status is not None:
                         on_status("navigating", f"正在刷新云游戏页面 ({refreshes}/1)")

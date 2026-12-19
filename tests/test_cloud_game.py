@@ -729,6 +729,42 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(actions, [("enter", "start")])
         self.assertEqual(statuses, ["lobby", "start"])
 
+    def test_enter_cloud_stream_does_not_treat_skipped_enter_click_as_login_bounce(self):
+        from cloud.stream_recovery import enter_cloud_stream
+
+        session = Mock()
+        session.connected.return_value = True
+        capture = Mock()
+        frames = iter([None, object()])
+        capture.get_frame.side_effect = lambda **kw: next(frames)
+        phases = iter(["start", "login", "login", "start", "play"])
+        enter_results = iter(["login", "entering"])
+        clock_now = [0.0]
+        statuses = []
+
+        def page(sess, action="read", phase=None):
+            if action == "read":
+                return next(phases)
+            return next(enter_results)
+
+        def wait(duration):
+            clock_now[0] += duration
+            return False
+
+        with patch("cloud.stream_recovery._page", side_effect=page):
+            result = enter_cloud_stream(
+                session,
+                capture,
+                exit_event=threading.Event(),
+                on_status=lambda phase, msg: statuses.append(phase),
+                wait=wait,
+                clock=lambda: clock_now[0],
+                poll_interval=0.8,
+                login_notify_delay=5.0,
+            )
+        self.assertEqual(result, (True, True, None))
+        self.assertEqual(statuses, ["start", "start", "play"])
+
     def test_enter_cloud_stream_suppresses_transient_login_during_lobby_hydration(self):
         from cloud.stream_recovery import enter_cloud_stream
 

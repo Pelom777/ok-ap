@@ -120,50 +120,66 @@ def _resolve_app(executor):
     return _FallbackApp()
 
 
-def _is_multi_account_member(member, registered_tasks) -> bool:
+def _member_skips_launch_ensure_main(member, registered_tasks) -> bool:
     if member.kind != "task":
         return False
     member_task = registered_tasks.get(member.target)
-    if member_task is None or not getattr(member_task, "support_multi_account", False):
+    if member_task is None:
         return False
-    defaults = {
-        **(getattr(member_task, "default_config", None) or {}),
-        **(getattr(member_task, "config", None) or {}),
-    }
-    options = member.options or {}
-    return bool(options.get("多账户模式", defaults.get("多账户模式", False)))
+    if getattr(member_task, "support_multi_account", False):
+        defaults = {
+            **(getattr(member_task, "default_config", None) or {}),
+            **(getattr(member_task, "config", None) or {}),
+        }
+        options = member.options or {}
+        if options.get("多账户模式", defaults.get("多账户模式", False)):
+            return True
+    if not getattr(member_task, "needs_frame", True):
+        return True
+    return not getattr(member_task, "ensure_main_on_launch", True) and not member_task.should_ensure_main_on_start()
+
+
+def _first_queue_member(task: BaseGameTask):
+    from dataclasses import replace
+
+    from src.account.store import account_key
+    from src.super_queue.model import Plan
+    from src.super_queue.scheduler import Scheduler, State
+    from src.super_queue.store import TimingStore
+
+    pending_plan = getattr(task, "pending_plan", None)
+    if not isinstance(pending_plan, Plan) or not pending_plan.members:
+        return None
+    trial = bool(getattr(task, "trial", False))
+    plan = pending_plan
+    if trial:
+        plan = replace(plan, production=False, members=tuple(m for m in plan.members if not m.schedule))
+    plan = replace(plan, account=account_key(plan.account))
+    try:
+        history = {} if trial else TimingStore(plan).load()
+    except (OSError, ValueError, TypeError):
+        history = {}
+    scheduler = Scheduler(State(plan, history=history))
+    blocked = {m.id for m in scheduler.members.values() if m.kind == "order"}
+    now = time.time()
+    key = scheduler.select(now, production=False, blocked=blocked)
+    if key is None and scheduler.next_at is not None:
+        key = scheduler.select(scheduler.next_at, production=False, blocked=blocked)
+    if key is None:
+        return None
+    return scheduler.members.get(key)
 
 
 def _requires_login_page(task: BaseGameTask) -> bool:
-    """多账户任务启动时需停在登录页切号，不能提前进入主界面。"""
+    """多账户或首个成员显式排除归位时保留当前/登录页，不提前进入主界面。"""
     if getattr(task, "support_multi_account", False) and (task.config or {}).get("多账户模式", False):
         return True
-    pending_plan = getattr(task, "pending_plan", None)
-    members = getattr(pending_plan, "members", None)
-    if not members:
+    first_member = _first_queue_member(task)
+    if first_member is None:
         return False
     from src.tasks.queue_members import registered
 
-    registered_tasks = registered(task.executor)
-    enabled = [member for member in members if getattr(member, "enabled", True)]
-    if not getattr(task, "trial", False):
-        now = time.time()
-        offset = getattr(pending_plan, "offset", None)
-        due_scheduled = []
-        for order, member in enumerate(enabled):
-            if member.kind == "order" or not member.schedule:
-                continue
-            slot, _ = member.schedule.window(now, offset)
-            if slot is not None and not member.schedule.is_late(now, slot):
-                due_scheduled.append((slot, order, member))
-        if due_scheduled:
-            _, _, first_due = min(due_scheduled)
-            return _is_multi_account_member(first_due, registered_tasks)
-    for member in enabled:
-        if member.kind == "order" or member.schedule:
-            continue
-        return _is_multi_account_member(member, registered_tasks)
-    return False
+    return _member_skips_launch_ensure_main(first_member, registered(task.executor))
 
 
 def _should_ensure_main_before_run(task: BaseGameTask, *, launch_ensure_main: bool) -> bool:
