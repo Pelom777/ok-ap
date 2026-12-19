@@ -692,10 +692,10 @@ class TestTaskLoginPatch(unittest.TestCase):
             self.assertTrue(getattr(executor, "_startup_login_pending", False))
             self.assertTrue(getattr(executor, "_startup_login_launched", False))
 
-    def test_onetime_launch_unifies_ensure_main_for_super_queue_and_opt_out_tasks(self):
+    def test_onetime_launch_unifies_ensure_main_for_opt_out_tasks_and_defers_super_queue(self):
         from src.tasks.onetime.chiyo_task import ChiyoTask
 
-        for cls in (SuperQueueTask, CloudSuperQueueTask, HomeProductionTask, ChiyoTask):
+        for cls in (HomeProductionTask, ChiyoTask):
             with self.subTest(task=cls.__name__):
                 executor = _make_executor()
                 task = self._build_task(cls, executor)
@@ -719,38 +719,46 @@ class TestTaskLoginPatch(unittest.TestCase):
 
                 task.ensure_main.assert_called_once_with(time_out=90.0)
                 task.run.assert_called_once_with()
+                self.assertFalse(task._launch_ensure_main)
                 self.assertFalse(getattr(executor, "_pending_launch_ensure_main", False))
 
-    def test_onetime_launch_preserves_login_page_for_multi_account_and_debug_tasks(self):
+        for cls in (SuperQueueTask, CloudSuperQueueTask):
+            with self.subTest(deferred_host=cls.__name__):
+                executor = _make_executor()
+                task = self._build_task(cls, executor)
+                task.ensure_main = Mock()
+                seen_launch = []
+
+                def observe_run(host=task, ex=executor):
+                    seen_launch.append(host._launch_ensure_main)
+                    ex.exit_event.set()
+
+                task.run = Mock(side_effect=observe_run)
+                executor.onetime_tasks = [task]
+                executor.next_frame = Mock(return_value=np.zeros((1080, 1920, 3), dtype=np.uint8))
+
+                with (
+                    patch.object(task_login_patch._start_state, "armed", True, create=True),
+                    patch.object(task_login_patch._start_state, "launched", True, create=True),
+                    patch.object(executor, "_start_thread_locked"),
+                ):
+                    task._enabled = True
+                    executor.enqueue_onetime_task(task)
+                    executor.start()
+
+                self.assertTrue(getattr(executor, "_pending_launch_ensure_main", False))
+                executor.execute()
+
+                task.ensure_main.assert_not_called()
+                self.assertEqual(seen_launch, [True])
+                self.assertFalse(getattr(executor, "_pending_launch_ensure_main", False))
+
+    def test_onetime_launch_preserves_login_page_for_multi_account_daily_debug_and_queue_hosts(self):
         executor = _make_executor()
         daily = self._build_task(DailyTask, executor)
         daily.config = {**daily.default_config, "多账户模式": True}
-        queue = self._build_task(SuperQueueTask, executor)
-        queue.pending_plan = Plan(
-            (
-                Member("order", "1001"),
-                Member("task", f"{type(daily).__module__}.{type(daily).__name__}"),
-            )
-        )
-        executor.onetime_tasks = [daily, queue]
-        for task in (daily, queue):
-            with self.subTest(multi_account_task=type(task).__name__):
-                self.assertFalse(task_login_patch._should_ensure_main_before_run(task, launch_ensure_main=True))
+        self.assertFalse(task_login_patch._should_ensure_main_before_run(daily, launch_ensure_main=True))
 
-        queue.pending_plan = Plan((Member("order", "1001"), Member("route", "demo")))
-        self.assertTrue(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
-        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=False))
-
-        for cls in (TestScreenshotTask, TestInteractionTask, TestTreasureBandTask, TestUINavigateTask):
-            with self.subTest(debug_task=cls.__name__):
-                debug_task = self._build_task(cls, executor)
-                self.assertFalse(task_login_patch._should_ensure_main_before_run(debug_task, launch_ensure_main=True))
-
-    def test_onetime_launch_keeps_daily_task_runner_summary_and_handles_disabled_or_scheduled_members(self):
-        from datetime import datetime
-
-        executor = _make_executor()
-        daily = self._build_task(DailyTask, executor)
         daily.config = {**daily.default_config, "多账户模式": False, "家园每日": True}
         self.assertFalse(task_login_patch._should_ensure_main_before_run(daily, launch_ensure_main=True))
 
@@ -763,102 +771,190 @@ class TestTaskLoginPatch(unittest.TestCase):
         }
         self.assertTrue(task_login_patch._should_ensure_main_before_run(daily, launch_ensure_main=True))
 
-        daily.config = {**daily.default_config, "多账户模式": True}
-        daily_target = f"{type(daily).__module__}.{type(daily).__name__}"
-        queue = self._build_task(SuperQueueTask, executor)
-        executor.onetime_tasks = [daily, queue]
+        for cls in (
+            SuperQueueTask,
+            CloudSuperQueueTask,
+            TestScreenshotTask,
+            TestInteractionTask,
+            TestTreasureBandTask,
+            TestUINavigateTask,
+        ):
+            with self.subTest(task=cls.__name__):
+                task = self._build_task(cls, executor)
+                self.assertFalse(task_login_patch._should_ensure_main_before_run(task, launch_ensure_main=True))
 
-        # Disabled leading route must not mask the first enabled multi-account member.
-        queue.pending_plan = Plan(
-            (
-                Member("route", "demo", enabled=False),
-                Member("task", daily_target, enabled=True),
-            )
-        )
-        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+    def test_super_queue_defers_launch_ensure_main_to_actual_dispatched_member(self):
+        from datetime import datetime
+        from types import SimpleNamespace
 
-        # Disabled leading multi-account member must not block ensure_main for an enabled route.
-        queue.pending_plan = Plan(
-            (
-                Member("task", daily_target, enabled=False),
-                Member("route", "demo", enabled=True),
-            )
-        )
-        self.assertTrue(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+        from src.home.terminal import TerminalStore
+        from src.tasks.onetime.chiyo_task import ChiyoTask
 
-        # Due scheduled multi-account member takes priority over loop route unless running a trial.
-        now = datetime.now()
-        due_schedule = Schedule(mode="daily", clock=now.strftime("%H:%M"), grace=600)
-        queue.pending_plan = Plan(
-            (
-                Member("route", "demo"),
-                Member("task", daily_target, schedule=due_schedule),
-            )
-        )
-        queue.trial = False
-        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
-        queue.trial = True
-        self.assertTrue(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(chdir(root))
+        home_store = TerminalStore(root / "home.json")
+        self.enterContext(patch("src.tasks.onetime.super_queue_task.terminal_store", home_store))
 
-    def test_onetime_launch_honors_persisted_timing_history_and_debug_queue_members(self):
-        import time as time_mod
-        from datetime import datetime, timedelta
+        def run_launched(executor, host):
+            executor.next_frame = Mock(return_value=np.zeros((1080, 1920, 3), dtype=np.uint8))
+            with (
+                patch.object(task_login_patch._start_state, "armed", True, create=True),
+                patch.object(task_login_patch._start_state, "launched", True, create=True),
+                patch.object(executor, "_start_thread_locked"),
+            ):
+                host._enabled = True
+                executor.enqueue_onetime_task(host)
+                executor.start()
+            executor.execute()
 
-        from src.super_queue.scheduler import History
-        from src.super_queue.store import TimingStore
-
-        self.enterContext(chdir(self.enterContext(TemporaryDirectory())))
+        # 1. Schedule boundary crosses 12:00 between launch preparation and _dispatch():
+        #    host never leaves login page before acquiring the scheduled multi-account DailyTask.
         executor = _make_executor()
         daily = self._build_task(DailyTask, executor)
         daily.config = {**daily.default_config, "多账户模式": True}
+        daily.ensure_main = Mock()
+        daily.run = Mock(side_effect=lambda: executor.exit_event.set())
         daily_target = f"{type(daily).__module__}.{type(daily).__name__}"
-        debug_interaction = self._build_task(TestInteractionTask, executor)
-        debug_interaction.visible = True
-        debug_target = f"{type(debug_interaction).__module__}.{type(debug_interaction).__name__}"
-        debug_screenshot = self._build_task(TestScreenshotTask, executor)
-        debug_screenshot.visible = True
-        screenshot_target = f"{type(debug_screenshot).__module__}.{type(debug_screenshot).__name__}"
-        queue = self._build_task(SuperQueueTask, executor)
-        executor.onetime_tasks = [daily, debug_interaction, debug_screenshot, queue]
+        host = self._build_task(SuperQueueTask, executor)
+        host.ensure_main = Mock()
+        host.run_route = Mock()
+        host.sleep = Mock()
+        executor.onetime_tasks = [daily, host]
 
-        now_ts = time_mod.time()
-        due_schedule = Schedule(mode="daily", clock=datetime.fromtimestamp(now_ts).strftime("%H:%M"), grace=600)
-        slot, _ = due_schedule.window(now_ts)
-        assert slot is not None
+        noon = datetime(2026, 12, 19, 12, 0, 1).timestamp()
+        host.pending_plan = Plan(
+            (
+                Member("route", "demo"),
+                Member("task", daily_target, schedule=Schedule(mode="daily", clock="12:00", grace=600)),
+            ),
+            production=False,
+        )
+        with patch("src.tasks.onetime.super_queue_task.time.time", return_value=noon):
+            run_launched(executor, host)
+        host.ensure_main.assert_not_called()
+        daily.ensure_main.assert_not_called()
+        host.run_route.assert_not_called()
+        daily.run.assert_called_once_with()
+        self.assertFalse(host._launch_ensure_main)
 
-        # Scheduled normal member A already consumed this slot; multi-account member B will run first.
-        member_a = Member("route", "demo", schedule=due_schedule)
-        member_b = Member("task", daily_target, schedule=due_schedule)
-        plan = Plan((member_a, member_b), production=False)
-        store = TimingStore(plan)
-        store.save({member_a.id: History(last_slot=slot, start=slot, end=slot + 5), member_b.id: History()})
-        queue.pending_plan = plan
-        queue.trial = False
-        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+        # 2. Trial skips scheduled multi-account DailyTask and runs loop route -> route calls ensure_main once.
+        executor = _make_executor()
+        daily = self._build_task(DailyTask, executor)
+        daily.config = {**daily.default_config, "多账户模式": True}
+        daily.ensure_main = Mock()
+        daily.run = Mock()
+        host = self._build_task(SuperQueueTask, executor)
+        host.ensure_main = Mock()
+        host.run_route = Mock(side_effect=lambda _plan: executor.exit_event.set())
+        host.sleep = Mock()
+        executor.onetime_tasks = [daily, host]
+        host.pending_plan = Plan(
+            (
+                Member("route", "demo"),
+                Member("task", daily_target, schedule=Schedule(mode="daily", clock="12:00", grace=600)),
+            ),
+            production=False,
+        )
+        host.trial = True
+        fake_route = SimpleNamespace(runnable=True)
+        with patch("src.tasks.onetime.super_queue_task.route_store.load", return_value=fake_route):
+            run_launched(executor, host)
+        host.ensure_main.assert_called_once_with(time_out=90.0)
+        host.run_route.assert_called_once_with(fake_route)
+        daily.run.assert_not_called()
+        self.assertFalse(host._launch_ensure_main)
 
-        # Loop normal member A is still in cooldown; multi-account member B will run first.
-        cool_a = Member("route", "demo", cooldown=600)
-        loop_b = Member("task", daily_target)
-        cool_plan = Plan((cool_a, loop_b), production=False)
-        TimingStore(cool_plan).save({cool_a.id: History(start=now_ts - 20, end=now_ts - 10), loop_b.id: History()})
-        queue.pending_plan = cool_plan
-        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+        # 3. Single route via single_route_key calls ensure_main once inside _single() (not twice).
+        executor = _make_executor()
+        host = self._build_task(SuperQueueTask, executor)
+        host.ensure_main = Mock()
+        host.run_route = Mock(side_effect=lambda _plan: executor.exit_event.set())
+        executor.onetime_tasks = [host]
+        host.single_route_key = "demo"
+        with patch("src.tasks.onetime.super_queue_task.route_store.load", return_value=fake_route):
+            run_launched(executor, host)
+        host.ensure_main.assert_called_once_with(time_out=90.0)
+        host.run_route.assert_called_once_with(fake_route)
+        self.assertFalse(host._launch_ensure_main)
 
-        # Only a future scheduled multi-account member exists: stay on login page while waiting.
-        future_clock = (datetime.fromtimestamp(now_ts) + timedelta(minutes=10)).strftime("%H:%M")
-        future_plan = Plan((Member("task", daily_target, schedule=Schedule(mode="daily", clock=future_clock)),))
-        queue.pending_plan = future_plan
-        self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+        # 4. order + debug member preserve _launch_ensure_main; ChiyoTask consumes it only on first run.
+        executor = _make_executor()
+        debug_shot = self._build_task(TestScreenshotTask, executor)
+        debug_shot.visible = True
+        debug_shot.ensure_main = Mock()
+        debug_shot.run = Mock()
+        chiyo = self._build_task(ChiyoTask, executor)
+        chiyo.ensure_main = Mock()
+        chiyo_runs = 0
 
-        # Debug tasks with ensure_main_on_launch=False placed first in a queue also keep the current page.
-        for target in (debug_target, screenshot_target):
-            with self.subTest(debug_member=target):
-                queue.pending_plan = Plan((Member("task", target), Member("route", "demo")), production=False)
-                self.assertFalse(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+        def chiyo_run():
+            nonlocal chiyo_runs
+            chiyo_runs += 1
+            if chiyo_runs >= 2:
+                host._enabled = False
+                executor.exit_event.set()
 
-        # A plain route first in the queue still runs launch ensure_main.
-        queue.pending_plan = Plan((Member("route", "demo"), Member("task", debug_target)), production=False)
-        self.assertTrue(task_login_patch._should_ensure_main_before_run(queue, launch_ensure_main=True))
+        chiyo.run = Mock(side_effect=chiyo_run)
+        host = self._build_task(SuperQueueTask, executor)
+        host.ensure_main = Mock()
+        host.sleep = Mock()
+        executor.onetime_tasks = [debug_shot, chiyo, host]
+        debug_target = f"{type(debug_shot).__module__}.{type(debug_shot).__name__}"
+        chiyo_target = f"{type(chiyo).__module__}.{type(chiyo).__name__}"
+        from src.data.home_orders import ITEM_RECIPES
+
+        order_item = str(next(iter(ITEM_RECIPES)))
+        host.pending_plan = Plan(
+            (
+                Member("order", order_item),
+                Member("task", debug_target),
+                Member("task", chiyo_target),
+            ),
+            production=False,
+        )
+        run_launched(executor, host)
+        host.ensure_main.assert_not_called()
+        debug_shot.ensure_main.assert_not_called()
+        debug_shot.run.assert_called()
+        chiyo.ensure_main.assert_called_once_with(time_out=90.0)
+        self.assertEqual(chiyo_runs, 2)
+        self.assertFalse(host._launch_ensure_main)
+
+        # 5. Single-account DailyTask keeps DailyTaskRunner summary when sub-tasks enabled,
+        #    and clears _launch_ensure_main so a following ChiyoTask does not re-run ensure_main.
+        executor = _make_executor()
+        daily = self._build_task(DailyTask, executor)
+        daily.config = {**daily.default_config, "多账户模式": False, "家园每日": True}
+        daily.ensure_main = Mock()
+        daily.run = Mock()
+        chiyo = self._build_task(ChiyoTask, executor)
+        chiyo.ensure_main = Mock()
+
+        def stop_after_chiyo():
+            host._enabled = False
+            executor.exit_event.set()
+
+        chiyo.run = Mock(side_effect=stop_after_chiyo)
+        host = self._build_task(SuperQueueTask, executor)
+        host.ensure_main = Mock()
+        host.sleep = Mock()
+        executor.onetime_tasks = [daily, chiyo, host]
+        host.pending_plan = Plan(
+            (Member("task", daily_target), Member("task", chiyo_target)),
+            production=False,
+        )
+        run_launched(executor, host)
+        host.ensure_main.assert_not_called()
+        daily.ensure_main.assert_not_called()
+        daily.run.assert_called_once_with()
+        chiyo.ensure_main.assert_not_called()
+        chiyo.run.assert_called_once_with()
+        self.assertFalse(host._launch_ensure_main)
+
+        # 6. Cancelling SuperQueueTask before run clears the deferred launch flag.
+        host._launch_ensure_main = True
+        host.disable()
+        self.assertFalse(host._launch_ensure_main)
 
     def test_next_task_transfers_startup_login_launched_when_onetime_task_arrives(self):
         executor = _make_executor(paused=True)

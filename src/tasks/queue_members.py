@@ -224,15 +224,36 @@ class MemberSession:
                 exit_after_task=False,
             ),
         ):
-            if getattr(task, "should_ensure_main_on_start", lambda: False)():
+            launch = bool(getattr(self.host, "_launch_ensure_main", False))
+            should_ensure = (
+                task.should_ensure_main_before_run(launch_ensure_main=launch)
+                if hasattr(task, "should_ensure_main_before_run")
+                else getattr(task, "should_ensure_main_on_start", lambda: False)()
+            )
+            if should_ensure:
                 task.ensure_main(time_out=task.start_ensure_main_timeout)
+                self.host._launch_ensure_main = False
             # Only opt-in tasks can repeat a failed run() without duplicating side effects.
             self.retry_allowed = getattr(task, "queue_replay_safe", False) is True
-            with (
-                _temporary(self.host, needs_frame=getattr(task, "needs_frame", True)),
-                self.host.use_sleep_check(task.sleep_check, task.sleep_check_interval),
+            try:
+                with (
+                    _temporary(self.host, needs_frame=getattr(task, "needs_frame", True)),
+                    self.host.use_sleep_check(task.sleep_check, task.sleep_check_interval),
+                ):
+                    returned = task.run()
+            finally:
+                if launch and getattr(task, "_logged_in", False):
+                    self.host._launch_ensure_main = False
+            if (
+                launch
+                and getattr(self.host, "_launch_ensure_main", False)
+                and (
+                    getattr(task, "ensure_main_on_launch", True)
+                    or (getattr(task, "support_multi_account", False) and not config.get("多账户模式", False))
+                )
             ):
-                returned = task.run()
+                # e.g. single-account DailyTask delegates ensure_main() to DailyTaskRunner.
+                self.host._launch_ensure_main = False
             if self.result is not None:
                 return self.result
             if isinstance(returned, (Yield, Defer, Done)):

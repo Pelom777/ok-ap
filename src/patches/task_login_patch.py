@@ -7,10 +7,10 @@
 本补丁通过两个入口覆盖全部启动方式：
 1. 一次性任务执行前（TaskExecutor._prepare_task_for_run）：重置登录状态，并在任务开启
    should_ensure_main_on_start()，或本次刚由脚本拉起游戏/从云游戏大厅进入串流且任务未
-   显式排除时（如 SuperQueueTask、ChiyoTask、HomeProductionTask 等），统一在执行 run() 前
-   调用 ensure_main() 完成登录并回到主界面。仅多账户切号任务（含首个立即执行成员为多账户
-   任务的超级队列）与调试类任务保留原页面；经 DailyFeature 或 run_task_by_class 调用的子任务
-   不经过此入口，不会重复归位。
+   显式排除时（如 ChiyoTask、HomeProductionTask 等），统一在执行 run() 前调用
+   ensure_main() 完成登录并回到主界面。多账户切号任务、调试类任务保留原页面；超级队列
+   宿主不提前归位，将一次性启动标记延迟到实际选中成员后再按成员策略执行；经 DailyFeature
+   或 run_task_by_class 调用的子任务不经过此入口，不会重复归位。
 2. 仅启动游戏或仅运行触发任务（StartController._do_start 未启用任何一次性任务）：
    在执行器首次调度前检查一次是否刚拉起游戏或当前正处于登录/小月卡/加载阶段；
    若是则完成登录并稳定回到主界面，若已在游戏内则不干预，避免误触返回或打断游玩。
@@ -21,7 +21,6 @@
 from __future__ import annotations
 
 import threading
-import time
 from collections.abc import Callable
 from functools import wraps
 from typing import Protocol, cast
@@ -120,77 +119,9 @@ def _resolve_app(executor):
     return _FallbackApp()
 
 
-def _member_skips_launch_ensure_main(member, registered_tasks) -> bool:
-    if member.kind != "task":
-        return False
-    member_task = registered_tasks.get(member.target)
-    if member_task is None:
-        return False
-    if getattr(member_task, "support_multi_account", False):
-        defaults = {
-            **(getattr(member_task, "default_config", None) or {}),
-            **(getattr(member_task, "config", None) or {}),
-        }
-        options = member.options or {}
-        if options.get("多账户模式", defaults.get("多账户模式", False)):
-            return True
-    if not getattr(member_task, "needs_frame", True):
-        return True
-    return not getattr(member_task, "ensure_main_on_launch", True) and not member_task.should_ensure_main_on_start()
-
-
-def _first_queue_member(task: BaseGameTask):
-    from dataclasses import replace
-
-    from src.account.store import account_key
-    from src.super_queue.model import Plan
-    from src.super_queue.scheduler import Scheduler, State
-    from src.super_queue.store import TimingStore
-
-    pending_plan = getattr(task, "pending_plan", None)
-    if not isinstance(pending_plan, Plan) or not pending_plan.members:
-        return None
-    trial = bool(getattr(task, "trial", False))
-    plan = pending_plan
-    if trial:
-        plan = replace(plan, production=False, members=tuple(m for m in plan.members if not m.schedule))
-    plan = replace(plan, account=account_key(plan.account))
-    try:
-        history = {} if trial else TimingStore(plan).load()
-    except (OSError, ValueError, TypeError):
-        history = {}
-    scheduler = Scheduler(State(plan, history=history))
-    blocked = {m.id for m in scheduler.members.values() if m.kind == "order"}
-    now = time.time()
-    key = scheduler.select(now, production=False, blocked=blocked)
-    if key is None and scheduler.next_at is not None:
-        key = scheduler.select(scheduler.next_at, production=False, blocked=blocked)
-    if key is None:
-        return None
-    return scheduler.members.get(key)
-
-
-def _requires_login_page(task: BaseGameTask) -> bool:
-    """多账户或首个成员显式排除归位时保留当前/登录页，不提前进入主界面。"""
-    if getattr(task, "support_multi_account", False) and (task.config or {}).get("多账户模式", False):
-        return True
-    first_member = _first_queue_member(task)
-    if first_member is None:
-        return False
-    from src.tasks.queue_members import registered
-
-    return _member_skips_launch_ensure_main(first_member, registered(task.executor))
-
-
 def _should_ensure_main_before_run(task: BaseGameTask, *, launch_ensure_main: bool) -> bool:
     """统一判断一次性任务执行前是否需要先进入主界面。"""
-    if task.should_ensure_main_on_start():
-        return True
-    if not launch_ensure_main:
-        return False
-    if not getattr(task, "needs_frame", True) or not getattr(task, "ensure_main_on_launch", True):
-        return False
-    return not _requires_login_page(task)
+    return task.should_ensure_main_before_run(launch_ensure_main=launch_ensure_main)
 
 
 def _has_active_onetime_task(executor) -> bool:
@@ -336,7 +267,9 @@ def install_task_login_patch():
             return
         task._logged_in = False
         if not _should_ensure_main_before_run(task, launch_ensure_main=launch_ensure_main):
+            task._launch_ensure_main = launch_ensure_main
             return
+        task._launch_ensure_main = False
         logger.info(f"ensure main before running onetime task: {task.name}")
         prevent_sleeping(True)
         try:

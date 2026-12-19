@@ -46,6 +46,7 @@ class SuperQueueTask(BaseRouteTask):
     """Only this task owns the executor while the queue runs. GUI commands never drive the game."""
 
     ensure_main_on_start = False
+    ensure_main_on_launch = False  # 延迟到实际锁定成员后再归位，避免耗时归位跨过预约时间导致多账户无法切号。
     owns_game = True
     scroll_cursor_delay = 0.06
     once_sleep_time = 0.45
@@ -61,6 +62,7 @@ class SuperQueueTask(BaseRouteTask):
         self.progress = None
         self._capturing = False
         self._preparing_member = False
+        self._launch_ensure_main = False
         self._queue = None
         self._timing: TimingStore | None = None
         self.snapshot: State | None = None
@@ -85,6 +87,7 @@ class SuperQueueTask(BaseRouteTask):
         if self.pending_plan is not None:
             self.pending_plan = None
             self.trial = False
+        self._launch_ensure_main = False
         super().disable()
 
     def next_frame(self):
@@ -103,6 +106,7 @@ class SuperQueueTask(BaseRouteTask):
         self._preparing_member = True
         try:
             self.ensure_main(time_out=self.start_ensure_main_timeout)
+            self._launch_ensure_main = False
         finally:
             self._preparing_member = False
 
@@ -124,6 +128,7 @@ class SuperQueueTask(BaseRouteTask):
     def _single(self, key):
         self.executor.check_enabled()
         self.ensure_main(time_out=self.start_ensure_main_timeout)
+        self._launch_ensure_main = False
         if self.single_kind != "patrol":
             try:
                 self.run_route(route_store.load(key))
@@ -251,6 +256,7 @@ class SuperQueueTask(BaseRouteTask):
             self._tasks.clear()
             self.single_kind = ""
             self.trial = False
+            self._launch_ensure_main = False
 
     def _dispatch(self):
         queue = self.queue
