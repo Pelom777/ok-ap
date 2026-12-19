@@ -143,10 +143,13 @@ class RegionSettle:
         return self._peak_delta >= self.min_bounce_ratio or now - self.started_at >= self.min_wait
 
     def bounced(self, settled: ArrayLike) -> bool:
-        """滚后曾离开原位且停稳后又弹回原位（双向均超阈值），排除悬停高亮与渐入等单向变化。"""
+        """滚后曾偏离滚前画面且停稳后弹回滚前位置，排除单向渐入、悬停高亮与正常翻页。"""
+        if self._peak is None or self._peak_delta < self.min_bounce_ratio:
+            return False
+        settled_delta = changed_pixel_ratio(self.before, settled)
         return (
-            self._peak is not None
-            and self._peak_delta >= self.min_bounce_ratio
+            settled_delta < self.min_bounce_ratio
+            and self._peak_delta - settled_delta >= self.min_bounce_ratio
             and changed_pixel_ratio(self._peak, settled) >= self.min_bounce_ratio
         )
 

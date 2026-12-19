@@ -239,11 +239,19 @@ class ProductionPanelTests(unittest.TestCase):
         self.assertEqual(len(yielded), 1)
         self.assertEqual(scroll.call_count, 3)
 
-        # 3) One-way persistent brightness/hover change (no snap-back) is NOT treated as a bounce.
+        # 3) One-way persistent brightness/hover change (single- or multi-stage fade-in, no return) is NOT a bounce.
         scroll.reset_mock()
         now[0] = 0.0
         hover_only = np.full((64, 96, 3), 52, dtype=np.uint8)  # uniform +12 keeps pHash identical, no snap-back
         self.task.loop = Mock(return_value=[page0] + [hover_only] * 5 + [hover_only] * 9 * 2)
+        yielded = list(panel._scroll_views((0.2, 0.15, 0.7, 0.9), scroll, 5))
+        self.assertEqual(len(yielded), 1)
+        self.assertEqual(scroll.call_count, 3)
+
+        scroll.reset_mock()
+        now[0] = 0.0
+        fade_end = np.full((64, 96, 3), 64, dtype=np.uint8)  # 40 -> 52 -> 64 monotonic fade still keeps pHash identical
+        self.task.loop = Mock(return_value=[page0, hover_only] + [fade_end] * 5 + [fade_end] * 9 * 2)
         yielded = list(panel._scroll_views((0.2, 0.15, 0.7, 0.9), scroll, 5))
         self.assertEqual(len(yielded), 1)
         self.assertEqual(scroll.call_count, 3)
@@ -359,11 +367,36 @@ class ProductionPanelTests(unittest.TestCase):
         self.assertTrue(one_way.update(s_peak, 0.25))
         self.assertFalse(one_way.bounced(s_peak))
 
+        # Multi-stage monotonic fade-in (40 -> 52 -> 64) and normal A -> mid -> B scroll never return to before.
+        fade0 = np.full((16, 16, 3), 40, dtype=np.uint8)
+        fade1 = np.full((16, 16, 3), 52, dtype=np.uint8)
+        fade2 = np.full((16, 16, 3), 64, dtype=np.uint8)
+        multi_fade = RegionSettle(fade0, 0.0, settle_seconds=0.18, min_wait=0.36)
+        self.assertFalse(multi_fade.update(fade1, 0.05))
+        self.assertFalse(multi_fade.update(fade2, 0.10))
+        self.assertTrue(multi_fade.update(fade2, 0.30))
+        self.assertFalse(multi_fade.bounced(fade2))
+
+        s_other = stability_sample(np.roll(base, 20, axis=0))
+        normal_scroll = RegionSettle(s0, 0.0, settle_seconds=0.18, min_wait=0.36)
+        self.assertFalse(normal_scroll.update(s_peak, 0.05))
+        self.assertFalse(normal_scroll.update(s_other, 0.10))
+        self.assertTrue(normal_scroll.update(s_other, 0.30))
+        self.assertFalse(normal_scroll.bounced(s_other))
+
         elastic = RegionSettle(s0, 0.0, settle_seconds=0.18, min_wait=0.36)
         self.assertFalse(elastic.update(s_peak, 0.05))
         self.assertFalse(elastic.update(s0, 0.20))
         self.assertTrue(elastic.update(s0, 0.40))
         self.assertTrue(elastic.bounced(s0))
+
+        # True round-trip bounce with minor residual noise/animation still confirms bounce.
+        s0_noisy = stability_sample(noisy)
+        elastic_noisy = RegionSettle(s0, 0.0, settle_seconds=0.18, min_wait=0.36)
+        self.assertFalse(elastic_noisy.update(s_peak, 0.05))
+        self.assertFalse(elastic_noisy.update(s0_noisy, 0.20))
+        self.assertTrue(elastic_noisy.update(s0_noisy, 0.40))
+        self.assertTrue(elastic_noisy.bounced(s0_noisy))
 
     def test_resonance_searches_the_open_all_page_without_switching_tabs(self):
         panel = self.building(HomeBuilding.RESONANCE)
