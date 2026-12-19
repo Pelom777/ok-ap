@@ -25,6 +25,7 @@ from src.home.harvest import claim_home
 from src.home.inventory import HomeInventory
 from src.home.production import (
     QUEUE_CAPACITY,
+    SCROLL_AFTER_SLEEP,
     BatchUnconfirmed,
     InsufficientMaterials,
     RecipeNotFoundError,
@@ -227,14 +228,18 @@ class ForgePanel:
             return selected
 
         for _ in self._scroll_views(
-            lambda: self.task.scroll_relative(*FORGE_SCROLL_POS, FORGE_SCROLL_TOP_TICKS, after_sleep=0.30),
+            lambda: self.task.scroll_relative(
+                *FORGE_SCROLL_POS, FORGE_SCROLL_TOP_TICKS, after_sleep=SCROLL_AFTER_SLEEP
+            ),
             4,
             ticks=FORGE_SCROLL_TOP_TICKS,
         ):
             pass
 
         for current in self._scroll_views(
-            lambda: self.task.scroll_relative(*FORGE_SCROLL_POS, FORGE_SCROLL_ROW_TICKS, after_sleep=0.28),
+            lambda: self.task.scroll_relative(
+                *FORGE_SCROLL_POS, FORGE_SCROLL_ROW_TICKS, after_sleep=SCROLL_AFTER_SLEEP
+            ),
             MAX_FORGE_SCROLLS,
             ticks=FORGE_SCROLL_ROW_TICKS,
         ):

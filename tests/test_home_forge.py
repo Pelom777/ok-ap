@@ -661,10 +661,51 @@ class ForgeAutomationTests(unittest.TestCase):
         self.assertEqual(len(self.scrolls), 1)
         self.assertIn(self.scrolls[0][2], (-19, -20))
         self.scroll_relative_mock.assert_called_once_with(
-            0.42, 0.65, -19, after_sleep=0.19, step=SCROLL_CHUNK_TICKS, step_sleep=SCROLL_CHUNK_SLEEP
+            0.42, 0.65, -19, after_sleep=0, step=SCROLL_CHUNK_TICKS, step_sleep=SCROLL_CHUNK_SLEEP
         )
         # Two unchanged backpack frames simulate missed Esc presses before the menu appears.
         self.assertEqual(self.send_key_mock.call_args_list, [call("esc", after_sleep=0.4)] * 3)
+
+    def test_home_inventory_confirms_boundary_on_elastic_bounce_and_retries_swallowed_wheel(self) -> None:
+        from collections import Counter
+
+        page = fixture_frame("inventory.jpg", 167, 160)
+        bounced = page.copy()
+        bounced[241:912, 265:1310] = np.roll(page[241:912, 265:1310], -30, axis=0)
+        bag = HomeInventory(self.task)
+
+        # 1) Elastic bounce on bottom of ordinary tab confirms boundary in 1 scroll instead of 3.
+        self.scroll_relative_mock.reset_mock()
+        self._replay_frames([bounced, page, page, page, page])
+        stock: Counter[int] = Counter()
+        with patch("src.home.inventory.recognize", return_value=["10"]):
+            bag._read_tab(33, page, {300000, 999999}, stock)
+        self.assertEqual(self.scroll_relative_mock.call_count, 1)
+
+        # 2) Swallowed wheel (no bounce) retries all 3 times before exiting.
+        self.scroll_relative_mock.reset_mock()
+        self._replay_frames([page] * 30)
+        stock = Counter()
+        with patch("src.home.inventory.recognize", return_value=["10"]):
+            bag._read_tab(33, page, {300000, 999999}, stock)
+        self.assertEqual(self.scroll_relative_mock.call_count, 3)
+
+        # 3) Equipment tab also exits on 1 confirmed bounce and retries 3 times on swallowed wheel.
+        eq_page = _paste_fixture("equip_slot1_p1.webp", 167, 160)
+        eq_bounced = eq_page.copy()
+        eq_bounced[241:865, 265:1310] = np.roll(eq_page[241:865, 265:1310], -30, axis=0)
+        dagger = EQUIPMENT_TARGETS["equip_50021"]
+        assert dagger.item.icon is not None
+
+        self.scroll_relative_mock.reset_mock()
+        self._replay_frames([eq_bounced, eq_page, eq_page, eq_page, eq_page])
+        self.assertEqual(bag._read_equip_tab(1, eq_page, dagger.item.icon), 24)
+        self.assertEqual(self.scroll_relative_mock.call_count, 1)
+
+        self.scroll_relative_mock.reset_mock()
+        self._replay_frames([eq_page] * 30)
+        self.assertEqual(bag._read_equip_tab(1, eq_page, dagger.item.icon), 24)
+        self.assertEqual(self.scroll_relative_mock.call_count, 3)
 
     def test_building_navigator_ensure_list_closes_forge_detail_when_queue_occluded(self) -> None:
         forge_sprite = cv2.imread(str(ROOT / "tests/fixtures/home_buildings/forge.png"))
@@ -731,7 +772,7 @@ class ForgeAutomationTests(unittest.TestCase):
         changfeng = _paste_fixture("detail_changfeng_4.webp", 965, 268)
         diff_blank = np.full((1080, 1920, 3), 220, np.uint8)
         diff_blank[200:320, 420:540] = 90
-        self._replay_frames([blank_grid] * 4 + [diff_blank, grid_top, grid_top, changfeng])
+        self._replay_frames([blank_grid] * 16 + [diff_blank, grid_top, grid_top, grid_top, grid_top, changfeng])
         selected = self.panel.open_recipe(blank_grid, FORGING_RECIPES["gale_guard_4"])
         self.assertIs(selected, changfeng)
         self.assertIn((FORGE_SCROLL_POS[0], FORGE_SCROLL_POS[1], FORGE_SCROLL_TOP_TICKS), self.scrolls)

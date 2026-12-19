@@ -16,12 +16,14 @@ from src.home.buildings import BuildingNavigator
 from src.home.production import (
     QUALITY_SWITCH,
     QUEUE_CAPACITY,
+    SCROLL_AFTER_SLEEP,
     BatchUnconfirmed,
     ProductionPanel,
     RecipeNotFoundError,
 )
 from src.home.reading import HomeReadError
 from src.image.home_recipes import recipe_tab_pos
+from src.image.stability import RegionSettle, changed_pixel_ratio, stability_sample
 from src.tasks.onetime.home_order_task import HomeOrderTask
 from tests.test_home_fixtures import fixture_frame, screen_executor
 
@@ -162,6 +164,13 @@ class ProductionPanelTests(unittest.TestCase):
         last = first.copy()
         last[30:52, 26:43] = 200
         initial = object()
+
+        def moved(frame):
+            return [frame] * 5  # >= 0.18s settle once motion is observed
+
+        def unchanged(frame):
+            return [frame] * 9  # >= 0.36s min_wait when no motion is observed
+
         for building, recipe_key, tabbed, page_scroll in (
             (HomeBuilding.COOKING_SHOP, "small_popo_cake", True, -18),
             (HomeBuilding.MILL, "salt", False, -16),
@@ -173,16 +182,188 @@ class ProductionPanelTests(unittest.TestCase):
                 panel.on_recipe = Mock(return_value=False)
                 panel._select_visible_recipe = Mock(return_value=None)
                 panel.on_building = Mock(return_value=True)
-                self.task.loop = Mock(side_effect=[[last, middle] + [first] * 4, [first] + [last] * 4])
+                now = [0.0]
+                self.task.active_time = lambda: now[0]
+                self.task.sleep = Mock(side_effect=lambda seconds: now.__setitem__(0, now[0] + seconds))
+                self.task.loop = Mock(
+                    side_effect=[
+                        [
+                            last,
+                            *moved(middle),
+                            *moved(first),
+                            *unchanged(first),
+                            *unchanged(first),
+                            *unchanged(first),
+                        ],
+                        [first, *moved(last), *unchanged(last), *unchanged(last), *unchanged(last)],
+                    ]
+                )
                 self.task.scroll_relative = Mock()
 
                 self.assertEqual(building.has_recipe_tabs, tabbed)
                 self.assertIsNone(panel._search_recipe_panel(initial, HOME_RECIPES[recipe_key]))
-                up = call(0.46, 0.49, 90, after_sleep=0.35)
-                down = call(0.46, 0.49, page_scroll, after_sleep=0.30)
+                up = call(0.46, 0.49, 90, after_sleep=SCROLL_AFTER_SLEEP)
+                down = call(0.46, 0.49, page_scroll, after_sleep=SCROLL_AFTER_SLEEP)
                 self.assertEqual(self.task.scroll_relative.call_args_list, [up] * 5 + [down] * 4)
                 self.assertEqual(panel._select_visible_recipe.call_count, 3)
                 self.assertIs(panel._select_visible_recipe.call_args.args[0], last)
+
+    def test_scroll_views_waits_for_elastic_bounce_to_settle_before_yielding(self):
+        page0 = np.full((64, 96, 3), 40, dtype=np.uint8)
+        bounced1 = page0.copy()
+        bounced1[12:34, 24:56] = 190
+        bounced2 = page0.copy()
+        bounced2[20:42, 24:56] = 160
+        page1 = page0.copy()
+        page1[32:54, 24:56] = 210
+
+        now = [0.0]
+        self.task.active_time = lambda: now[0]
+        self.task.sleep = Mock(side_effect=lambda seconds: now.__setitem__(0, now[0] + seconds))
+        panel = self.worker
+        panel.on_building = Mock(return_value=True)
+        scroll = Mock()
+
+        # 1) Elastic bounce (plus a None gap during settle) never yields phantom pages and confirms boundary in 1 scroll.
+        self.task.loop = Mock(return_value=[page0, bounced1, bounced2, page0, None, page0, page0, page0, page0, page0])
+        yielded = list(panel._scroll_views((0.2, 0.15, 0.7, 0.9), scroll, 5))
+        self.assertEqual(len(yielded), 1)
+        self.assertIs(yielded[0], page0)
+        self.assertEqual(scroll.call_count, 1)
+
+        # 2) Swallowed wheel (no bounce) still waits min_wait and retries all 3 times before concluding boundary.
+        scroll.reset_mock()
+        now[0] = 0.0
+        self.task.loop = Mock(return_value=[page0] + [page0] * 9 * 3)
+        yielded = list(panel._scroll_views((0.2, 0.15, 0.7, 0.9), scroll, 5))
+        self.assertEqual(len(yielded), 1)
+        self.assertEqual(scroll.call_count, 3)
+
+        # 3) One-way persistent brightness/hover change (no snap-back) is NOT treated as a bounce.
+        scroll.reset_mock()
+        now[0] = 0.0
+        hover_only = np.full((64, 96, 3), 52, dtype=np.uint8)  # uniform +12 keeps pHash identical, no snap-back
+        self.task.loop = Mock(return_value=[page0] + [hover_only] * 5 + [hover_only] * 9 * 2)
+        yielded = list(panel._scroll_views((0.2, 0.15, 0.7, 0.9), scroll, 5))
+        self.assertEqual(len(yielded), 1)
+        self.assertEqual(scroll.call_count, 3)
+
+        # 4) Real page move skips mid-motion frames and yields only the settled destination frame.
+        scroll.reset_mock()
+        now[0] = 0.0
+        self.task.loop = Mock(return_value=[page0, bounced1, bounced2, page1, page1, page1, page1, page1])
+        views = panel._scroll_views((0.2, 0.15, 0.7, 0.9), scroll, 2)
+        self.assertIs(next(views), page0)
+        self.assertIs(next(views), page1)
+        scroll.assert_called_once_with()
+
+    def test_building_scroll_settles_elastic_bounce_and_ignores_sprite_jitter(self):
+        nav = BuildingNavigator(self.task)
+        base = cv2.imread("ok_templates/home_buildings_idle.png")
+        other = cv2.imread("ok_templates/screenshot_20261127_221128.png")
+        assert base is not None and other is not None
+
+        def with_sprites(frame: np.ndarray, delta: int) -> np.ndarray:
+            copy = frame.copy()
+            for r in range(2):
+                for c in range(4):
+                    y, x = 210 + r * 310, 290 + c * 340
+                    copy[y : y + 60, x : x + 60] = np.clip(
+                        copy[y : y + 60, x : x + 60].astype(int) + delta, 0, 255
+                    ).astype(np.uint8)
+            return copy
+
+        bounced_big = np.roll(base, 40, axis=0)
+        bounced_small = np.roll(base, 5, axis=0)
+        jittered_5 = [base, with_sprites(base, 80), with_sprites(base, -60), with_sprites(base, 70), base]
+        jittered_9 = [*jittered_5, with_sprites(base, 65), with_sprites(base, -55), with_sprites(base, 75), base]
+
+        now = [0.0]
+        self.task.active_time = lambda: now[0]
+        self.task.sleep = Mock(side_effect=lambda seconds: now.__setitem__(0, now[0] + seconds))
+        self.task.scroll_relative = Mock()
+        nav.list_ready = Mock(side_effect=lambda frame: frame is not None)
+
+        # 1) At boundary: Elastic bounce + animated sprite jitter settles and confirms boundary (True) in 1 scroll.
+        self.task.loop = Mock(return_value=[base, bounced_big, bounced_small, None, *jittered_5])
+        self.assertTrue(nav.scroll(down=False))
+        self.assertEqual(
+            self.task.scroll_relative.call_args_list,
+            [call(0.5, 0.5, 18, after_sleep=nav.SCROLL_AFTER_SLEEP)],
+        )
+
+        # 2) Swallowed wheel with only sprite jitter (no bounce) retries all 3 times before concluding boundary.
+        self.task.scroll_relative.reset_mock()
+        now[0] = 0.0
+        self.task.loop = Mock(return_value=[base, *jittered_9, *jittered_9, *jittered_9])
+        self.assertTrue(nav.scroll(down=False))
+        self.assertEqual(
+            self.task.scroll_relative.call_args_list,
+            [call(0.5, 0.5, 18, after_sleep=nav.SCROLL_AFTER_SLEEP)] * 3,
+        )
+
+        # 3) Swallowed first wheel retries, then settles on the next page and returns False.
+        self.task.scroll_relative.reset_mock()
+        now[0] = 0.0
+        self.task.loop = Mock(
+            return_value=[
+                base,
+                *jittered_9,
+                bounced_big,
+                other,
+                other,
+                other,
+                other,
+                other,
+            ]
+        )
+        self.assertFalse(nav.scroll(down=True))
+        self.assertEqual(
+            self.task.scroll_relative.call_args_list,
+            [call(0.5, 0.5, -18, after_sleep=nav.SCROLL_AFTER_SLEEP)] * 2,
+        )
+
+        # 4) Never-stabilizing stream times out with WaitFailedException.
+        now[0] = 0.0
+        self.task.loop = Mock(return_value=[base, bounced_big, bounced_small, base])
+        with self.assertRaises(WaitFailedException):
+            nav.scroll(down=True)
+
+    def test_stability_sample_and_changed_pixel_ratio(self):
+        base = cv2.imread("ok_templates/home_buildings_idle.png")
+        assert base is not None
+        bgra = cv2.cvtColor(base, cv2.COLOR_BGR2BGRA)
+        bgra[:, :, 3] = 128
+        self.assertEqual(stability_sample(bgra).shape[2], 3)
+        self.assertEqual(changed_pixel_ratio(np.empty((0, 0), np.uint8), np.empty((0, 0), np.uint8)), 0.0)
+        self.assertEqual(changed_pixel_ratio(np.zeros((4, 4, 3), np.uint8), np.zeros((5, 4, 3), np.uint8)), 1.0)
+
+        rng = np.random.default_rng(0)
+        noisy = np.clip(base.astype(float) + rng.normal(0, 2.5, base.shape), 0, 255).astype(np.uint8)
+        self.assertLess(changed_pixel_ratio(stability_sample(base), stability_sample(noisy)), 0.01)
+        shifted = np.roll(base, 2, axis=0)
+        self.assertGreater(changed_pixel_ratio(stability_sample(base), stability_sample(shifted)), 0.10)
+
+        # RegionSettle enforces min_wait when no motion arrives yet (protects against Cloud RTT),
+        # distinguishes true Elastic bounce (before -> peak -> before) from one-way persistent change.
+        s0 = stability_sample(base)
+        s_peak = stability_sample(np.roll(base, 40, axis=0))
+        tracker = RegionSettle(s0, 0.0, settle_seconds=0.18, min_wait=0.36)
+        self.assertFalse(tracker.update(s0, 0.05))
+        self.assertFalse(tracker.update(s0, 0.25))  # >= 0.18s stable, but < 0.36s min_wait with no motion
+        self.assertTrue(tracker.update(s0, 0.36))
+        self.assertFalse(tracker.bounced(s0))
+
+        one_way = RegionSettle(s0, 0.0, settle_seconds=0.18, min_wait=0.36)
+        self.assertFalse(one_way.update(s_peak, 0.05))
+        self.assertTrue(one_way.update(s_peak, 0.25))
+        self.assertFalse(one_way.bounced(s_peak))
+
+        elastic = RegionSettle(s0, 0.0, settle_seconds=0.18, min_wait=0.36)
+        self.assertFalse(elastic.update(s_peak, 0.05))
+        self.assertFalse(elastic.update(s0, 0.20))
+        self.assertTrue(elastic.update(s0, 0.40))
+        self.assertTrue(elastic.bounced(s0))
 
     def test_resonance_searches_the_open_all_page_without_switching_tabs(self):
         panel = self.building(HomeBuilding.RESONANCE)

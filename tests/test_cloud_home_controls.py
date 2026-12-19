@@ -18,6 +18,9 @@ class CloudBuildingTests(unittest.TestCase):
         self.task = Mock()
         self.task.executor.interaction = Mock(spec=CloudInteraction)
         self.task.box_of_screen.return_value.crop_frame.side_effect = lambda frame: frame
+        self._now = 0.0
+        self.task.active_time = lambda: self._now
+        self.task.sleep.side_effect = lambda seconds: setattr(self, "_now", self._now + seconds)
         self.nav = BuildingNavigator(self.task)
         self.nav.list_ready = Mock(side_effect=lambda f: f is not None)
         self.first = np.full((132, 240, 3), 60, dtype=np.uint8)
@@ -27,17 +30,38 @@ class CloudBuildingTests(unittest.TestCase):
     def test_ignores_sprite_changes_at_top(self):
         animated = self.first.copy()
         animated[3:16, 21:43] = 240
-        self.task.loop.side_effect = [[self.first, self.first]] + [[None, animated, self.first, animated]] * 3
+        attempt = [
+            None,
+            animated,
+            self.first,
+            animated,
+            self.first,
+            animated,
+            self.first,
+            animated,
+            self.first,
+            animated,
+        ]
+        self.task.loop.return_value = [self.first, *attempt, *attempt, *attempt]
         self.assertTrue(self.nav.scroll(down=False))
         self.assertEqual(self.task.scroll_relative.call_count, 3)
 
     def test_waits_for_final_layout(self):
-        self.task.loop.side_effect = [[self.first, self.first], [None, self.first, self.last, self.last]]
+        self.task.loop.return_value = [
+            self.first,
+            None,
+            self.first,
+            self.last,
+            self.last,
+            self.last,
+            self.last,
+            self.last,
+        ]
         self.assertFalse(self.nav.scroll(down=True))
         self.task.scroll_relative.assert_called_once()
 
     def test_unsettled_is_not_the_first_page(self):
-        self.task.loop.side_effect = [[self.first, self.first], [self.last, self.first] * 4]
+        self.task.loop.return_value = [self.first, *[f for _ in range(4) for f in (self.last, self.first)]]
         with self.assertRaises(WaitFailedException):
             self.nav.scroll(down=False)
 

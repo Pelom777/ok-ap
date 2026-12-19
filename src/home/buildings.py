@@ -2,8 +2,6 @@
 
 from typing import Final
 
-import cv2
-import numpy as np
 from ok import WaitFailedException
 from ok.feature.Box import Box
 
@@ -13,12 +11,18 @@ from src.data.home_buildings import HomeBuilding
 from src.data.home_orders import CRAFTS_BY_BUILDING
 from src.data.page import page_home
 from src.image.home_buildings import BUILDING_GRID, building_grid_clear, find_building_cards, matches_building_detail
-from src.image.stability import hamming_distance, perceptual_hash
-from src.interaction.cloud_game import CloudInteraction
+from src.image.stability import RegionSettle, changed_pixel_ratio, stability_sample
 
 
 class BuildingNavigator:
     MAX_SCROLLS: Final = 5
+    SCROLL_AFTER_SLEEP: Final = 0.0
+    SCROLL_SETTLE_SECONDS: Final = 0.18
+    SCROLL_MIN_WAIT: Final = 0.36
+    SCROLL_SETTLE_POLL: Final = 0.05
+    SCROLL_SETTLE_MAX_RATIO: Final = 0.05
+    SCROLL_MOVED_MIN_RATIO: Final = 0.08
+    SCROLL_BOUNCE_MIN_RATIO: Final = 0.12
 
     def __init__(self, task: BaseGameTask):
         self.task = task
@@ -122,46 +126,42 @@ class BuildingNavigator:
                 retry_at = now + 1
         raise WaitFailedException("Building Management did not appear")
 
-    def _cloud_layout(self, box: Box):
-        # Cloud video noise and moving sprites can flip a whole-grid pHash
-        # even while the list is stationary. Let the card layout settle.
-        previous = None
-        for frame in self.task.loop(4, raise_if_time_out=False):
-            if not self.list_ready(frame):
-                previous = None
-                continue
-            gray = cv2.cvtColor(box.crop_frame(frame), cv2.COLOR_BGR2GRAY)
-            layout = cv2.GaussianBlur(cv2.resize(gray, (240, 132), interpolation=cv2.INTER_AREA), (5, 5), 0)
-            if previous is not None and np.mean(cv2.absdiff(previous, layout) > 13) < 0.025:
-                return layout
-            previous = layout
-            self.task.sleep(0.12)
-        raise WaitFailedException("Building list did not settle")
-
     def scroll(self, *, down: bool) -> bool:
-        """滚动两行。持续多次看到原页才判断到达边界。"""
+        """滚动两行并等待列表停稳。观测到弹性回弹即确认边界，否则连续三次停回原页判定边界。"""
         before = None
+        settle: RegionSettle | None = None
         attempts = 0
         box = self.task.box_of_screen(*BUILDING_GRID)
-        if isinstance(self.task.executor.interaction, CloudInteraction):
-            first = self._cloud_layout(box)
-            for _ in range(3):
-                self.task.scroll_relative(0.5, 0.5, -18 if down else 18, after_sleep=0.65)
-                if np.mean(cv2.absdiff(first, self._cloud_layout(box)) > 15) > 0.05:
-                    return False
-            return True
-        for frame in self.task.loop(6, raise_if_time_out=False):
+        for frame in self.task.loop(8, raise_if_time_out=False):
             if not self.list_ready(frame):
+                if settle is not None:
+                    settle.reset_baseline()
                 continue
-            current = perceptual_hash(box.crop_frame(frame))
+            sample = stability_sample(box.crop_frame(frame))
+            bounced = False
+            if settle is not None:
+                if not settle.update(sample, self.task.active_time()):
+                    self.task.sleep(self.SCROLL_SETTLE_POLL)
+                    continue
+                bounced = settle.bounced(sample)
+                settle = None
             if before is not None:
-                if hamming_distance(before, current) > 3:
+                if changed_pixel_ratio(before, sample) >= self.SCROLL_MOVED_MIN_RATIO:
                     return False
-                if attempts >= 3:
+                if bounced or attempts >= 3:
                     return True
-            before = current
-            self.task.scroll_relative(0.5, 0.5, -18 if down else 18, after_sleep=0.35)
+            else:
+                before = sample
+            self.task.scroll_relative(0.5, 0.5, -18 if down else 18, after_sleep=self.SCROLL_AFTER_SLEEP)
             attempts += 1
+            settle = RegionSettle(
+                sample,
+                self.task.active_time(),
+                settle_seconds=self.SCROLL_SETTLE_SECONDS,
+                min_wait=self.SCROLL_MIN_WAIT,
+                max_settle_ratio=self.SCROLL_SETTLE_MAX_RATIO,
+                min_bounce_ratio=self.SCROLL_BOUNCE_MIN_RATIO,
+            )
         raise WaitFailedException("Missing building grid after scrolling")
 
     def seek(self, current: int, target: int) -> None:
