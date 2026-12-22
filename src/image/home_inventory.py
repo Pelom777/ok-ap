@@ -1,6 +1,6 @@
 """Read the backpack's nine-column grid without opening individual item panels."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache, lru_cache
@@ -32,6 +32,16 @@ SCROLL_PX_PER_TICK = 33.65
 ITEM_VIEWPORT_BOTTOM = 926
 EQUIP_VIEWPORT_BOTTOM = 865
 EQUIP_ICON_SIDE = 94
+EQUIP_COARSE_SIDE = 24
+EQUIP_COARSE_TOP_K = 4
+EQUIP_COARSE_OFFSETS: tuple[tuple[int, int], ...] = (
+    (-3, 0),
+    (3, 0),
+    (0, -3),
+    (0, 3),
+    (3, 3),
+    (-3, -3),
+)
 EQUIP_MATCH_THRESHOLD = 0.43
 EQUIP_STRONG_MATCH = 0.60
 EQUIP_MATCH_MARGIN = 0.03
@@ -261,7 +271,7 @@ def equip_scroll_ticks(frame: MatLike, rows: Sequence[int] | None = None) -> int
     return _page_scroll_ticks(resolved_rows[-1]) if more else 0
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=160)
 def _equip_templates(icon_name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     path = ITEM_DIR / Path(icon_name).name
     texture, m_full = item_template(path, EQUIP_ICON_SIDE)
@@ -279,21 +289,11 @@ def _masked_template_score(area: MatLike, texture: np.ndarray, mask: np.ndarray)
     return float(score - color_error(area, texture, mask, u, v))
 
 
-def equip_cell_score(frame: MatLike, x: int, y: int, icon: str) -> float:
-    """Compute ``94x94`` dual-mask single-target match score at 1080p cell ``(x, y)`` for ``icon``."""
-    ref = reference_frame(frame)
-    y0 = max(0, y - 4)
-    y1 = min(ref.shape[0], y + 98)
-    x0 = max(0, x - 51)
-    x1 = min(ref.shape[1], x + 51)
-    area = ref[y0:y1, x0:x1]
-    if area.shape[0] < EQUIP_ICON_SIDE or area.shape[1] < EQUIP_ICON_SIDE:
+def _equip_area_score(area: MatLike, icon: str, visible: int) -> float:
+    if area.shape[0] < EQUIP_ICON_SIDE or area.shape[1] < EQUIP_ICON_SIDE or visible <= 0:
         return 0.0
     texture, m_full, m_badge = _equip_templates(icon)
-    visible = EQUIP_VIEWPORT_BOTTOM - y - 4
     if visible < EQUIP_ICON_SIDE:
-        if visible <= 0:
-            return 0.0
         m_full = m_full.copy()
         m_badge = m_badge.copy()
         m_full[visible:] = 0
@@ -306,37 +306,141 @@ def equip_cell_score(frame: MatLike, x: int, y: int, icon: str) -> float:
     return score_full
 
 
+def _equip_coarse_small(image: MatLike) -> np.ndarray:
+    small = cv2.resize(image, (EQUIP_COARSE_SIDE, EQUIP_COARSE_SIDE), interpolation=cv2.INTER_AREA).astype(np.float32)
+    if small.shape[2] == 4:
+        small = (small[:, :, :3] - 235.0) * (small[:, :, 3:] / 255.0)
+    else:
+        small -= 235.0
+    # Zero the same three badge zones as m_badge: top-left element dot, top-right tag, bottom-right worn portrait.
+    small[:6, :6] = 0
+    small[:5, 14:] = 0
+    small[16:, 15:] = 0
+    return small
+
+
+def _normalize_coarse(smalls: np.ndarray, keep_rows: int) -> np.ndarray:
+    flat = np.ascontiguousarray(smalls[:, :keep_rows]).reshape(smalls.shape[0], -1)
+    norms = np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1.0)
+    return (flat / norms).astype(np.float32, copy=False)
+
+
 @cache
-def _equip_rivals(icon: str) -> tuple[str, ...]:
-    slots = {t.slot for t in EQUIPMENT_TARGETS.values() if t.item.icon == icon}
-    return tuple(
-        t.item.icon for t in EQUIPMENT_TARGETS.values() if t.slot in slots and t.item.icon and t.item.icon != icon
+def _equip_slot_gallery(slot: int) -> tuple[tuple[int, ...], tuple[str, ...], np.ndarray, np.ndarray]:
+    if slot not in EQUIP_TABS:
+        raise ValueError(f"Invalid equipment slot: {slot}")
+    entries = sorted(
+        ((t.item.item_id, t.item.icon) for t in EQUIPMENT_TARGETS.values() if t.slot == slot and t.item.icon),
+        key=lambda pair: pair[0],
     )
+    ids = tuple(eid for eid, _ in entries)
+    icons = tuple(icon for _, icon in entries)
+    smalls = np.stack([_equip_coarse_small(item_texture(ITEM_DIR / icon)) for icon in icons]).astype(np.float32)
+    return ids, icons, smalls, _normalize_coarse(smalls, EQUIP_COARSE_SIDE)
 
 
-def match_equip_cells(
+def _resolve_equip_cell(
+    ref: MatLike,
+    x: int,
+    y: int,
+    visible: int,
+    keep_rows: int,
+    crow: np.ndarray,
+    gallery_vecs: np.ndarray,
+    ids: tuple[int, ...],
+    icons: tuple[str, ...],
+) -> int | None:
+    h, w = ref.shape[:2]
+    area = ref[max(0, y - 4) : min(h, y + 98), max(0, x - 51) : min(w, x + 51)]
+    top_idx = int(np.argmax(crow))
+    best_score = _equip_area_score(area, icons[top_idx], visible)
+    if best_score >= EQUIP_STRONG_MATCH:
+        return ids[top_idx]
+
+    shifted_crops = [
+        _equip_coarse_small(ref[y + dy : y + dy + EQUIP_ICON_SIDE, x - 47 + dx : x - 47 + dx + EQUIP_ICON_SIDE])
+        for dy, dx in EQUIP_COARSE_OFFSETS
+        if y + dy >= 0 and y + dy + EQUIP_ICON_SIDE <= h and x - 47 + dx >= 0 and x - 47 + dx + EQUIP_ICON_SIDE <= w
+    ]
+    if shifted_crops:
+        shifted_vecs = _normalize_coarse(np.stack(shifted_crops), keep_rows)
+        shifted_scores = cv2.gemm(shifted_vecs, gallery_vecs, 1, np.empty((0, 0), np.float32), 0, flags=cv2.GEMM_2_T)
+        multi = np.maximum(crow, shifted_scores.max(axis=0))
+    else:
+        multi = crow
+
+    top_k = min(EQUIP_COARSE_TOP_K, len(ids))
+    cand_order = dict.fromkeys((*np.argsort(crow)[-top_k:][::-1].tolist(), *np.argsort(multi)[-top_k:][::-1].tolist()))
+    best_idx = top_idx
+    second_score = -1.0
+    evaluated = {top_idx}
+    for idx in cand_order:
+        if idx in evaluated:
+            continue
+        evaluated.add(idx)
+        score = _equip_area_score(area, icons[idx], visible)
+        if score > best_score:
+            second_score, best_score, best_idx = best_score, score, idx
+        elif score > second_score:
+            second_score = score
+        if best_score >= EQUIP_STRONG_MATCH:
+            return ids[best_idx]
+
+    if (
+        best_score >= EQUIP_MATCH_THRESHOLD
+        and best_score - second_score >= EQUIP_MATCH_MARGIN
+        and not any(
+            _equip_area_score(area, icons[idx], visible) >= best_score - EQUIP_MATCH_MARGIN
+            for idx in range(len(ids))
+            if idx not in evaluated
+        )
+    ):
+        return ids[best_idx]
+    return None
+
+
+def match_equip_slot(
     frame: MatLike,
-    icon: str,
+    slot: int,
     *,
     rows: Sequence[int] | None = None,
-) -> list[tuple[int, int]]:
-    """Return ``(x, y)`` 1080p coordinates of all occupied cells in ``rows`` matching ``icon``."""
+) -> Counter[int]:
+    """Classify each occupied cell in ``rows`` against every forgeable equipment icon in ``slot``.
+
+    Each physical card is assigned to at most one equipment ID via badge-masked 24x24 GEMM
+    (with clipped-norm gallery support for bottom-clipped rows) and 94x94 dual-mask verification.
+    """
+    ids, icons, smalls, full_vecs = _equip_slot_gallery(slot)
     ref = reference_frame(frame)
     resolved_rows = equip_rows(ref) if rows is None else rows
-    hits: list[tuple[int, int]] = []
+    by_keep: dict[int, list[tuple[int, int, int]]] = defaultdict(list)
+    h, w = ref.shape[:2]
     for y in resolved_rows:
+        visible = EQUIP_VIEWPORT_BOTTOM - y - 4
+        if visible <= 0 or y < 0 or y + EQUIP_ICON_SIDE > h:
+            continue
+        keep_rows = (
+            EQUIP_COARSE_SIDE
+            if visible >= EQUIP_ICON_SIDE
+            else max(1, int(visible * EQUIP_COARSE_SIDE / EQUIP_ICON_SIDE))
+        )
         for x in _equip_row_columns(ref, y):
-            score = equip_cell_score(ref, x, y, icon)
-            if score < EQUIP_MATCH_THRESHOLD:
-                continue
-            # Resampling and worn-item badges can lift a similar silhouette above
-            # the cutoff. Only borderline hits need the slower same-slot comparison.
-            if score < EQUIP_STRONG_MATCH and any(
-                equip_cell_score(ref, x, y, other) >= score - EQUIP_MATCH_MARGIN for other in _equip_rivals(icon)
-            ):
-                continue
-            hits.append((x, y))
-    return hits
+            if x - 47 >= 0 and x + 47 <= w:
+                by_keep[keep_rows].append((x, y, visible))
+
+    counts: Counter[int] = Counter()
+    for keep_rows, group_cells in by_keep.items():
+        gallery_vecs = full_vecs if keep_rows == EQUIP_COARSE_SIDE else _normalize_coarse(smalls, keep_rows)
+        samples = _normalize_coarse(
+            np.stack([_equip_coarse_small(ref[y : y + EQUIP_ICON_SIDE, x - 47 : x + 47]) for x, y, _ in group_cells]),
+            keep_rows,
+        )
+        coarse = cv2.gemm(samples, gallery_vecs, 1, np.empty((0, 0), np.float32), 0, flags=cv2.GEMM_2_T)
+        for (x, y, visible), crow in zip(group_cells, coarse, strict=True):
+            equip_id = _resolve_equip_cell(ref, x, y, visible, keep_rows, crow, gallery_vecs, ids, icons)
+            if equip_id is not None:
+                counts[equip_id] += 1
+    return counts
 
 
 def _cell_patch_diff(prev_ref: MatLike, py: int, curr_ref: MatLike, cy: int, x: int) -> float:

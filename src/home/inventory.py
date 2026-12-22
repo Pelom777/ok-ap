@@ -1,16 +1,14 @@
 """Bulk backpack reads shared by home orders, terminal planning, and equipment counting."""
 
-from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import suppress
 
 import cv2
 from cv2.typing import MatLike
 
-from src.data.home_forging import EQUIPMENT_TARGETS, EquipmentTarget
 from src.data.home_orders import BACKPACK_ITEMS, PARTICLE_IDS, PARTICLE_TAB
-from src.data.home_recipes import Item
-from src.data.home_tabs import TabKey, bag_tab_items
+from src.data.home_tabs import TabKey, bag_tab_items, equip_tab_items
 from src.data.page import page_menu
 from src.home.reading import HomeReadError, item_name, ratio, recognize
 from src.image.home_inventory import (
@@ -26,7 +24,7 @@ from src.image.home_inventory import (
     equip_scroll_ticks,
     equip_viewport_signature,
     grid,
-    match_equip_cells,
+    match_equip_slot,
     particle_pill_pos,
     particle_popup_left,
     particle_popup_visible,
@@ -276,9 +274,9 @@ class HomeInventory:
             image = self._tab_frame(tab, before_sample=before_sample)
         raise HomeReadError(f"Backpack tab {tab} did not settle")
 
-    def _read_equip_tab_multi(self, slot: int, image: MatLike, icons: Mapping[int, str]) -> dict[int, int]:
-        totals = dict.fromkeys(icons, 0)
-        if not icons:
+    def _read_equip_tab(self, slot: int, image: MatLike) -> dict[int, int]:
+        totals = dict.fromkeys(sorted(equip_tab_items(slot)), 0)
+        if not totals:
             return totals
         prev_sig: MatLike | None = None
         prev_image: MatLike | None = None
@@ -307,11 +305,11 @@ class HomeInventory:
                 detect_overlap_rows(prev_image, prev_rows, image, rows) if prev_image is not None and prev_rows else 0
             )
             new_rows = rows[overlap_k:]
-            for equip_id, icon in icons.items():
-                hits = match_equip_cells(image, icon, rows=new_rows)
-                totals[equip_id] += len(hits)
+            for equip_id, count in match_equip_slot(image, slot, rows=new_rows).items():
+                totals[equip_id] += count
+            nonzero = {k: v for k, v in totals.items() if v}
             self.task.log_debug(
-                f"Backpack equip slot {slot}, page {page + 1}: {len(rows)} rows (overlap {overlap_k}), totals {totals}"
+                f"Backpack equip slot {slot}, page {page + 1}: {len(rows)} rows (overlap {overlap_k}), found {nonzero}"
             )
             ticks = equip_scroll_ticks(image, rows)
             if not ticks:
@@ -324,9 +322,6 @@ class HomeInventory:
             self._scroll_page(ticks, after_sleep=0)
             image = self._equipment_frame(slot, before_sample=before_sample)
         raise HomeReadError(f"Backpack equipment tab {slot} did not settle")
-
-    def _read_equip_tab(self, slot: int, image: MatLike, icon: str) -> int:
-        return self._read_equip_tab_multi(slot, image, {0: icon})[0]
 
     def _dismiss_particles_popup(self) -> None:
         next_move = 0.0
@@ -454,75 +449,41 @@ class HomeInventory:
             self._close_backpack()
         return stock
 
-    def count_equipment(
-        self,
-        target: EquipmentTarget | Item,
-        *,
-        slot: int | None = None,
-    ) -> int:
-        """Open the backpack, switch only to ``target``'s equipment slot tab, count matching pieces, and exit."""
-        if isinstance(target, EquipmentTarget):
-            item = target.item
-            resolved_slot = target.slot if slot is None else slot
-        else:
-            item = target
-            if slot is not None:
-                resolved_slot = slot
-            elif (known := EQUIPMENT_TARGETS.get(f"equip_{item.item_id}")) is not None:
-                resolved_slot = known.slot
-            else:
-                raise ValueError(f"Equipment slot is required for unindexed item: {item}")
-
-        if resolved_slot not in EQUIP_TABS:
-            raise ValueError(f"Invalid equipment slot: {resolved_slot}")
-        if not item.icon:
-            raise ValueError(f"Equipment item has no icon: {item}")
-
-        self._open()
-        try:
-            image = self._equipment_frame(resolved_slot, select=True)
-            return self._read_equip_tab(resolved_slot, image, item.icon)
-        finally:
-            self._close_backpack()
-
-    def scan_tabs(
-        self,
-        tabs: Iterable[TabKey],
-        *,
-        equip_targets: Collection[EquipmentTarget] = (),
-    ) -> tuple[Counter[int], dict[int, int]]:
-        """Read a batch of bag tabs, particle popup, and equipment slots in a single backpack visit."""
+    def scan_tabs(self, tabs: Iterable[TabKey]) -> Counter[int]:
+        """Read a batch of bag tabs, particle popup, and equipment slot subtabs in a single backpack visit."""
         requested = set(tabs)
+        known = {
+            ("bag", PARTICLE_TAB),
+            *(("bag", tab) for tab in TABS),
+            *(("equip", slot) for slot in EQUIP_TABS),
+        }
+        if unknown := requested - known:
+            raise ValueError(f"Invalid backpack tab keys: {sorted(unknown)}")
         want_particles = ("bag", PARTICLE_TAB) in requested
         bag_tabs = [tab for tab in TABS if ("bag", tab) in requested]
-        equip_by_slot: dict[int, dict[int, str]] = defaultdict(dict)
-        for target in equip_targets:
-            if not target.item.icon or target.slot not in EQUIP_TABS:
-                raise ValueError(f"Invalid equipment target for scan: {target}")
-            equip_by_slot[target.slot][target.item.item_id] = target.item.icon
+        equip_slots = [slot for slot in EQUIP_TABS if ("equip", slot) in requested]
 
-        bag_stock: Counter[int] = Counter()
-        equip_counts: dict[int, int] = {}
-        if not want_particles and not bag_tabs and not equip_by_slot:
-            return bag_stock, equip_counts
+        counts: Counter[int] = Counter()
+        if not want_particles and not bag_tabs and not equip_slots:
+            return counts
 
         self._open()
         try:
             if want_particles:
-                self._read_particles(set(PARTICLE_IDS), bag_stock)
+                self._read_particles(set(PARTICLE_IDS), counts)
                 for key in PARTICLE_IDS:
-                    bag_stock.setdefault(key, 0)
+                    counts.setdefault(key, 0)
             for tab in bag_tabs:
                 image = self._tab_frame(tab, select=True)
                 wanted = set(bag_tab_items(tab))
-                self._read_tab(tab, image, wanted, bag_stock)
+                self._read_tab(tab, image, wanted, counts)
                 # Only a completed traversal proves that an absent stack has count zero.
                 for key in wanted:
-                    bag_stock.setdefault(key, 0)
-            for slot in EQUIP_TABS:
-                if icons := equip_by_slot.get(slot):
-                    image = self._equipment_frame(slot, select=True)
-                    equip_counts.update(self._read_equip_tab_multi(slot, image, icons))
+                    counts.setdefault(key, 0)
+            for slot in equip_slots:
+                image = self._equipment_frame(slot, select=True)
+                for key, quantity in self._read_equip_tab(slot, image).items():
+                    counts[key] = quantity
         finally:
             self._close_backpack()
-        return bag_stock, equip_counts
+        return counts

@@ -547,10 +547,9 @@ def required_items(snapshot, *, include_equipment=True):
 def refresh_inventory(task, terminal, items=None, *, scanned=None, collected_at=None):
     """One collection, one backpack visit and one commit, including explicit zeroes."""
     wanted = set(BACKPACK_ITEMS if items is None else items)
-    equipment = [EQUIPMENT_TARGETS_BY_ID[k] for k in sorted(wanted) if k in EQUIPMENT_TARGETS_BY_ID]
-    tabs = {item_tab_key(k) for k in wanted if k in BACKPACK_ITEMS}
-    if len(equipment) + len(wanted & BACKPACK_ITEMS.keys()) != len(wanted):
+    if not wanted.issubset(BACKPACK_ITEMS.keys() | EQUIPMENT_TARGETS_BY_ID.keys()):
         raise ValueError("Only real inventory IDs can be scanned")
+    tabs = {item_tab_key(k) for k in wanted}
     for _ in task.loop(time_out=300, yield_frame=False):
         check_terminal_account(task, terminal)
         snapshot = terminal.read()
@@ -559,8 +558,11 @@ def refresh_inventory(task, terminal, items=None, *, scanned=None, collected_at=
         if collected_at is None:
             collected_at = time.time()
             claim_home(task)
-        bag, gear = HomeInventory(task).scan_tabs(tabs, equip_targets=equipment)
-        counts = {**bag, **gear}
+            if scanned is not None:
+                # Collection may deliver any in-flight batch output (including cross-slot forge drops).
+                for batch in snapshot["batches"]:
+                    scanned.difference_update(batch_outputs(batch))
+        counts = HomeInventory(task).scan_tabs(tabs)
         check_terminal_account(task, terminal)
         if not counts:
             raise HomeReadError("No verified inventory counts")
@@ -781,7 +783,7 @@ def _due_items(snapshot, batches, now):
         items.update(output_ids(batch["item"]))
         if "attempts" in batch:
             pool = batch_outputs(batch)
-            items.update(r["item"] for r in snapshot["requests"] if r["id"] < batch["id"] and r["item"] in pool)
+            items.update(r["item"] for r in snapshot["requests"] if r["item"] in pool)
     if items:
         items.update(k for k, entry in snapshot["stock"].items() if entry["consumed"])
     return items

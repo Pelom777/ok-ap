@@ -35,6 +35,7 @@ from src.data.home_forging import (
 )
 from src.data.home_orders import BACKPACK_ITEMS
 from src.data.home_recipes import FORGING_RECIPES_BY_ID, RECIPES_BY_BUILDING, ForgingRecipe
+from src.data.home_tabs import equip_tab_items, item_tab_key
 from src.data.lang import get_lang_accessor
 from src.home.buildings import BuildingNavigator
 from src.home.forge import (
@@ -74,17 +75,16 @@ from src.image.home_forge import (
 )
 from src.image.home_inventory import (
     COLUMNS,
-    EQUIP_MATCH_THRESHOLD,
     EQUIP_TABS,
     TABS,
+    _equip_templates,
     active_equip_tab,
     active_tab,
     detect_overlap_rows,
-    equip_cell_score,
     equip_rows,
     equip_scroll_ticks,
     grid,
-    match_equip_cells,
+    match_equip_slot,
 )
 from src.image.home_recipes import material_choice_info, material_slot_selected
 from tests.test_home_fixtures import fixture_frame
@@ -461,11 +461,9 @@ class ForgeImageRecognitionTests(unittest.TestCase):
         shifted_down[220:248, 260:1320] = page1[220:221, 260:1320]
         self.assertEqual(equip_rows(shifted_down), [265, 398, 531, 663, 796])
         self.assertEqual(equip_scroll_ticks(shifted_down), 20)
-        dagger_icon = EQUIPMENT_TARGETS["equip_50021"].item.icon
-        assert dagger_icon is not None
         self.assertEqual(
-            len(match_equip_cells(shifted_down, dagger_icon, rows=[796])),
-            len(match_equip_cells(page1, dagger_icon, rows=[768])),
+            match_equip_slot(shifted_down, 1, rows=[796]),
+            match_equip_slot(page1, 1, rows=[768]),
         )
         # Full 9-column last row clamped at y=722 leaves an empty grey margin above y=865 -> stop immediately.
         clamped_full = page1.copy()
@@ -474,24 +472,42 @@ class ForgeImageRecognitionTests(unittest.TestCase):
         self.assertEqual(equip_scroll_ticks(clamped_full, [324, 456, 589, 722]), 0)
 
         # Verify dual-mask rescue when badges/portraits drop full-mask score into [0.22, 0.43).
-        spear = EQUIPMENT_TARGETS["equip_50131"]  # 暗华缭乱 (diagonal spear extending into top-right badge)
-        assert spear.item.icon is not None
         heavy_occluded = page1.copy()
         # Paint stronger top-right lock/tier badge, top-left element badge, and bottom-right avatar inside badge zones
         card_face = heavy_occluded[237 : 237 + 94, 313 - 47 : 313 + 47]
         card_face[:20, :20] = (20, 40, 210)
         card_face[:18, 56:] = (210, 30, 190)
         card_face[64:, 58:] = (30, 80, 30)
-        self.assertGreaterEqual(equip_cell_score(heavy_occluded, 313, 237, spear.item.icon), EQUIP_MATCH_THRESHOLD)
+        self.assertEqual(match_equip_slot(heavy_occluded, 1, rows=[237])[50131], 2)
+        # Whole-slot matcher also recovers heavily occluded & +3px shifted cards and ignores non-forgeable art.
+        shifted_occluded = page1.copy()
+        shifted_occluded[237 : 237 + 94, 313 - 47 : 313 + 47] = 235
+        shifted_occluded[240 : 237 + 94, 313 - 44 : 313 + 47] = page1[237 : 237 + 91, 313 - 47 : 313 + 44]
+        shifted_face = shifted_occluded[237 : 237 + 94, 313 - 47 : 313 + 47]
+        shifted_face[:20, :20] = (20, 40, 210)
+        shifted_face[:18, 56:] = (210, 30, 190)
+        shifted_face[64:, 58:] = (30, 80, 30)
+        # Replace cell (432, 237) with a synthetic unindexed non-forgeable green shape.
+        shifted_occluded[237 : 237 + 94, 432 - 47 : 432 + 47] = 235
+        cv2.circle(shifted_occluded, (432, 237 + 47), 22, (60, 175, 70), -1)
+        row0_counts = match_equip_slot(shifted_occluded, 1, rows=[237])
+        self.assertEqual(row0_counts[50131], 2)
+        self.assertEqual(row0_counts[50144], 2)
+        self.assertEqual(sum(row0_counts.values()), 8)
 
         # Verify multi-page overlap deduplication across resolutions (including full 9-item identical-ID rows!).
-        expected_counts = {
-            "equip_50131": 4,  # 暗华缭乱 (+12 & equipped portrait cards across p1 and p2)
-            "equip_50144": 6,  # 无瑕重刃
-            "equip_50021": 35,  # 卓行先锋之匕 (3 full 9-card rows + partial rows, 2 rows overlapped)
-            "equip_50016": 6,  # 历战勇士之剑
-            "equip_50132": 0,  # 旷野烈阳 (absent rival weapon)
-            "equip_50147": 0,  # Similar silhouette to 50131, absent from both pages.
+        expected_slot1_all = {
+            50016: 6,  # 历战勇士之剑
+            50021: 35,  # 卓行先锋之匕 (3 full 9-card rows + partial rows, 2 rows overlapped)
+            50030: 2,  # 裂空之击
+            50031: 2,  # 逐风惊岚
+            50036: 1,  # 承启黎明
+            50037: 1,  # 燃铁之响
+            50050: 1,  # 深庭箴言
+            50051: 1,  # 洪流之怒
+            50130: 1,  # 破晓之光
+            50131: 4,  # 暗华缭乱 (+12 & equipped portrait cards across p1 and p2)
+            50144: 6,  # 无瑕重刃
         }
         for height in (720, 1080, 1089, 1143, 1323, 1440):
             s1 = cv2.resize(page1, (height * 16 // 9, height), interpolation=cv2.INTER_AREA)
@@ -501,13 +517,19 @@ class ForgeImageRecognitionTests(unittest.TestCase):
             overlap_k = detect_overlap_rows(s1, sr1, s2, sr2)
             with self.subTest(height=height):
                 self.assertEqual(overlap_k, 3)
-                for key, expected in expected_counts.items():
-                    icon = EQUIPMENT_TARGETS[key].item.icon
-                    assert icon is not None
-                    total = len(match_equip_cells(s1, icon, rows=sr1)) + len(
-                        match_equip_cells(s2, icon, rows=sr2[overlap_k:])
-                    )
-                    self.assertEqual(total, expected, key)
+                slot_totals = match_equip_slot(s1, 1, rows=sr1) + match_equip_slot(s2, 1, rows=sr2[overlap_k:])
+                self.assertEqual(dict(slot_totals), expected_slot1_all)
+                # Absent rival weapons (50132, 50147) never produce false positives.
+                self.assertEqual(slot_totals[50132], 0)
+                self.assertEqual(slot_totals[50147], 0)
+
+        # Template cache must hold all 132 forgeable equipment icons without thrashing on 37-item slots (4 and 5).
+        self.assertGreaterEqual(_equip_templates.cache_info().maxsize or 0, len(EQUIPMENT_TARGETS))
+        self.assertEqual(item_tab_key(50045), ("equip", 5))
+        self.assertEqual(item_tab_key(350000), ("bag", 33))
+        self.assertEqual(len(equip_tab_items(1)), 24)
+        self.assertEqual(len(equip_tab_items(4)), 37)
+        self.assertEqual(len(equip_tab_items(5)), 37)
 
         # Verify 9-item identical-icon row with different right-cap quality hues of equal mean brightness
         # (精良 BGR=(189, 165, 132) mean=162 vs 史诗 BGR=(199, 133, 151) mean=161) is NEVER misclassified as overlap!
@@ -608,7 +630,7 @@ class ForgeAutomationTests(unittest.TestCase):
             self.assertNotIn((round(ex / 1920, 4), round(190 / 1080, 4)), self.clicks)
         self.assertTrue(set(TABS).isdisjoint(set(EQUIP_TABS)))
 
-        # 2) HomeInventory.count_equipment() opens ONLY the single target slot subtab, deduplicates pages, and exits.
+        # 2) HomeInventory.scan_tabs({("equip", 1)}) opens ONLY slot 1, deduplicates pages, counts all 24 items, and exits.
         self.clicks.clear()
         self.scrolls.clear()
         self.send_key_mock.reset_mock()
@@ -636,9 +658,11 @@ class ForgeAutomationTests(unittest.TestCase):
                 menu_settled,  # _close_backpack() sees page_menu settled
             ]
         )
-        dagger = EQUIPMENT_TARGETS["equip_50021"]  # 卓行先锋之匕 (slot=1, 35 pieces across overlapping pages)
-        counted = bag.count_equipment(dagger)
-        self.assertEqual(counted, 35)
+        equip_counts = bag.scan_tabs({("equip", 1)})
+        self.assertEqual(set(equip_counts), equip_tab_items(1))
+        self.assertEqual(equip_counts[50021], 35)
+        self.assertEqual(equip_counts[50131], 4)
+        self.assertEqual(equip_counts[50132], 0)
         self.assertEqual(self.clicks, [(round(187 / 1920, 4), round(463 / 1080, 4))])
         self.assertEqual(len(self.scrolls), 1)
         self.assertIn(self.scrolls[0][2], (-19, -20))
@@ -647,6 +671,8 @@ class ForgeAutomationTests(unittest.TestCase):
         )
         # Two unchanged backpack frames simulate missed Esc presses before the menu appears.
         self.assertEqual(self.send_key_mock.call_args_list, [call("esc", after_sleep=0.4)] * 3)
+        with self.assertRaises(ValueError):
+            bag.scan_tabs({("equip", 99)})
 
     def test_home_inventory_confirms_boundary_on_elastic_bounce_and_retries_swallowed_wheel(self) -> None:
 
@@ -675,18 +701,19 @@ class ForgeAutomationTests(unittest.TestCase):
         eq_page = _paste_fixture("equip_slot1_p1.webp", 167, 160)
         eq_bounced = eq_page.copy()
         eq_bounced[241:865, 265:1310] = np.roll(eq_page[241:865, 265:1310], -30, axis=0)
-        dagger = EQUIPMENT_TARGETS["equip_50021"]
-        assert dagger.item.icon is not None
 
         self.scroll_relative_mock.reset_mock()
         self._replay_frames([eq_bounced, eq_page, eq_page, eq_page, eq_page])
-        self.assertEqual(bag._read_equip_tab(1, eq_page, dagger.item.icon), 24)
+        counts = bag._read_equip_tab(1, eq_page)
+        self.assertEqual(set(counts), equip_tab_items(1))
+        self.assertEqual(counts[50021], 24)
+        self.assertEqual(counts[50132], 0)
         self.assertEqual(self.scroll_relative_mock.call_count, 1)
 
         self.scroll_relative_mock.reset_mock()
         self._replay_frames([eq_page] * 30)
         with self.assertRaises(HomeReadError):
-            bag._read_equip_tab(1, eq_page, dagger.item.icon)
+            bag._read_equip_tab(1, eq_page)
         self.assertEqual(self.scroll_relative_mock.call_count, 3)
 
     def test_building_navigator_ensure_list_closes_forge_detail_when_queue_occluded(self) -> None:

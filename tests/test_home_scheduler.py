@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from src.data.home_buildings import HomeBuilding
 from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, ITEM_RECIPES, TERMINAL_RECIPES, output_ids
-from src.data.home_tabs import Order
+from src.data.home_tabs import Order, equip_tab_items
 from src.home import scheduler
 from src.home.forge import ForgeRecipeLockedError
 from src.home.production import InsufficientMaterials, StartedBatch
@@ -251,11 +251,11 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(plan_crafting(preview_request(self.t.read(), recipe, 1))[1], {300000: 21})
         self.assertFalse(self.path.exists())
         self.t.add_request(recipe, 1)
-        self.scan.return_value = ({300000: 0, 350000: 6}, {})
+        self.scan.return_value = {300000: 0, 350000: 6}
         self.assertEqual(self.once()[1][0], "materials")
         self.consume.assert_not_called()
         self.nav.index_buildings.assert_not_called()
-        self.scan.return_value = ({300000: 0, 350000: 7}, {})
+        self.scan.return_value = {300000: 0, 350000: 7}
         refresh_inventory(self.task, self.t, {350000}, scanned=self.scanned, collected_at=1)
         self.claim.assert_called_once()
         self.consume.assert_not_called()
@@ -297,7 +297,7 @@ class SchedulingTests(unittest.TestCase):
         self.t = HomeTerminal("")
         self.assertEqual(self.t.add_request(recipe, 1, owner="same"), rid)
         self.assertEqual(self.t.read()["requests"][0]["consumed_slots"], [0])
-        self.scan.return_value = ({300000: 0, 350000: 4}, {})
+        self.scan.return_value = {300000: 0, 350000: 4}
         self.consume.side_effect = None
         self.assertEqual(self.once()[1][0], "consumption")
         self.assertEqual(self.consume.call_args.args[1], {1: (350000, 4)})
@@ -322,21 +322,21 @@ class SchedulingTests(unittest.TestCase):
 
         def change(*a, **kw):
             self.t.add_request(350000, 1, owner="test")
-            return ({350000: self.scan.call_count}, {})
+            return {350000: self.scan.call_count}
 
         self.scan.side_effect = change
         updated = refresh_inventory(self.task, self.t, {350000})
         self.assertEqual(updated["stock"][350000]["last_count"], 2)
         self.assertEqual(self.claim.call_count, 2)
         self.scan.side_effect = None
-        self.scan.return_value = ({350000: 0}, {})
+        self.scan.return_value = {350000: 0}
         with self.assertRaises(HomeReadError):
             refresh_inventory(self.task, self.t, {350000, 300000})
         self.assertEqual(available_stock(self.t.read()), {350000: 0, 300000: 8})
 
     def test_full_building_partial_start_wait_and_late_shortfall(self):
         self.t.add_request(350000, 5)
-        self.scan.side_effect = [({300000: 18, 350000: 2}, {}), ({300000: 3, 350000: 6}, {})]
+        self.scan.side_effect = [{300000: 18, 350000: 2}, {300000: 3, 350000: 6}]
         self.panel.read_queue.side_effect = [(None, 0), (object(), 4), (object(), 3)]
         self.panel.start_batch.side_effect = [StartedBatch(n, ((300000, 3),)) for n in (5, 1)]
         with patch("src.home.scheduler.time.time", return_value=100):
@@ -375,7 +375,7 @@ class SchedulingTests(unittest.TestCase):
         self.t.add_request(350000, 1)
         self.load({300000: 3, 350000: 0})
         self.panel.start_batch.side_effect = InsufficientMaterials("red")
-        self.scan.return_value = ({300000: 0}, {})
+        self.scan.return_value = {300000: 0}
         self.assertEqual(self.once()[1][0], "materials")
         self.claim.assert_called_once()
         self.panel.start_batch.assert_called_once()
@@ -403,7 +403,7 @@ class SchedulingTests(unittest.TestCase):
         issued = set()
 
         def refresh(n):
-            self.scan.return_value = ({**dict.fromkeys(BACKPACK_ITEMS, 0), 350000: n}, {})
+            self.scan.return_value = {**dict.fromkeys(BACKPACK_ITEMS, 0), 350000: n}
             return update_inventory(self.task, self.t, issued, self.scanned)["requests"]
 
         self.assertFalse(refresh(10))
@@ -413,7 +413,7 @@ class SchedulingTests(unittest.TestCase):
         self.assertFalse(refresh(8))
         issued.clear()
         self.assertTrue(refresh(8))
-        self.assertFalse(self.scan.call_args.kwargs["equip_targets"])
+        self.assertFalse(any(kind == "equip" for kind, _ in self.scan.call_args.args[0]))
 
     def test_no_intermediate_start_for_unaffordable_forge(self):
         self.t.add_request(50045, 1)
@@ -438,7 +438,7 @@ class SchedulingTests(unittest.TestCase):
     def test_ready_order_waits_for_production_and_confirmed_duplicate_cards_resume(self):
         self.task.config = {"自动开始制作并提交": False, "提交普通订单": True}
         stock = {**dict.fromkeys(BACKPACK_ITEMS, 0), 350000: 9}
-        self.scan.side_effect = [(stock, {}), ({**stock, 350000: 8}, {})]
+        self.scan.side_effect = [stock, {**stock, 350000: 8}]
         card = Order(350000, 4)
         with patch("src.tasks.onetime.home_order_task.OrderBoard") as board:
             board.return_value.scan.side_effect = [SimpleNamespace(submitted=1), SimpleNamespace(orders=[card, card])]
@@ -459,7 +459,7 @@ class SchedulingTests(unittest.TestCase):
             self.assertEqual(self.t.read()["requests"][0]["consumed_slots"], [0])
             self.t = HomeTerminal("")
             self.scan.side_effect = None
-            self.scan.return_value = ({350000: 4, 300000: 0}, {})
+            self.scan.return_value = {350000: 4, 300000: 0}
             self.assertEqual(self.once(), ("done", None))
             self.assertEqual([c.kwargs["planned"] for c in send.call_args_list], [[card, card], [card]])
         self.assertFalse(self.t.read()["requests"])
@@ -526,7 +526,7 @@ class SchedulingTests(unittest.TestCase):
         self.t.add_request(VirtualRecipe(((351000, 2),), "test"), 1)
         self.panel.start_batch.return_value = StartedBatch(1, ((300000, 3),))
         self.consume.side_effect = lambda task, inputs, confirm: confirm([0])
-        self.scan.return_value = ({300000: 0, 350000: 0, 351000: 0}, {})
+        self.scan.return_value = {300000: 0, 350000: 0, 351000: 0}
         with patch("src.home.scheduler.time.time", return_value=100):
             self.assertEqual(self.once(), ("waiting", 100 + TERMINAL_RECIPES[350000].seconds))
         self.consume.assert_called_once()
@@ -540,6 +540,131 @@ class SchedulingTests(unittest.TestCase):
         self.t.add_request(350000, 1)
         rid = self.t.add_request(VirtualRecipe(((351000, 2),), "test"), 1)
         self.consume.side_effect = lambda task, inputs, confirm: confirm([0])
-        self.scan.return_value = ({300000: 0, 350000: 0}, {})
+        self.scan.return_value = {300000: 0, 350000: 0}
         self.assertTrue(run_production(self.task, self.t, self.scanned, request_id=rid, include_equipment=False))
         self.assertEqual([r["item"] for r in self.t.read()["requests"]], [350000])
+
+    def test_equipment_scan_reads_whole_slot_tab_and_reuses_sibling_stock(self):
+        slot5 = equip_tab_items(5)
+        self.t.add_request(50045, 1)
+        mats = {k: 0 for k in required_items(self.t.read()) if k in BACKPACK_ITEMS}
+        slot5_counts = {**dict.fromkeys(slot5, 0), 50045: 3, 50046: 2}
+        self.scan.return_value = {**mats, **slot5_counts}
+        self.assertEqual(self.once()[1][0], "materials")
+        self.assertIn(("equip", 5), self.scan.call_args.args[0])
+        self.assertTrue(slot5.issubset(self.scanned))
+        self.assertEqual(available_stock(self.t.read())[50046], 2)
+        # Adding a sibling request in the same slot does not re-open the backpack if its materials are already scanned.
+        self.t.add_request(50046, 1)
+        extra_mats = {k: 0 for k in required_items(self.t.read()) if k in BACKPACK_ITEMS and k not in self.scanned}
+        if extra_mats:
+            self.load(extra_mats)
+        self.scan.reset_mock()
+        self.assertEqual(self.once()[1][0], "materials")
+        self.scan.assert_not_called()
+
+    def test_claim_home_invalidates_unscanned_cross_slot_forge_outputs(self):
+        # 1) Late request added AFTER batch B1 expires in the same scanned session must rescan its slot.
+        slot4 = equip_tab_items(4)
+        slot5 = equip_tab_items(5)
+        self.t.add_request(50028, 1)  # slot 4 (头饰), primary target of recipe 7 (which also drops slot 5 50045)
+        base_mats = dict.fromkeys(required_items(self.t.read()), 0)
+        self.load(
+            {
+                **base_mats,
+                **dict.fromkeys(slot4, 0),
+                **dict.fromkeys(slot5, 0),
+                50028: 1,
+                50045: 3,
+                313011: 10,
+                353002: 10,
+                702: 400,
+                353012: 16,
+            }
+        )
+        self.forge.start_batch.return_value = StartedBatch(1, ((313011, 5), (353002, 5), (702, 200), (353012, 8)))
+        with patch("src.home.scheduler.time.time", return_value=100):
+            self.assertEqual(self.once(), ("waiting", 160))
+
+        # At t=160 B1 expires. claim_home collects a cross-slot 50045 drop, while scan_tabs only reads slot 4 + mats.
+        self.scan.return_value = {
+            313011: 5,
+            353002: 5,
+            702: 200,
+            353012: 8,
+            **dict.fromkeys(slot4, 0),
+            50028: 2,
+        }
+        with patch("src.home.scheduler.time.time", return_value=160):
+            self.assertEqual(self.once(), ("done", None))
+        # 50045 was in recipe 7's drop pool and NOT rescanned -> must be evicted from scanned!
+        self.assertNotIn(50045, self.scanned)
+        self.assertTrue(slot4.issubset(self.scanned))
+
+        # Now add a new request for 50045; run_once must rescan slot 5 (baseline 4) before starting B2.
+        self.t.add_request(50045, 1)
+        self.scan.reset_mock()
+        self.scan.return_value = {
+            **dict.fromkeys((k for k in required_items(self.t.read()) if k in BACKPACK_ITEMS), 0),
+            313011: 5,
+            353002: 5,
+            702: 200,
+            353012: 8,
+            **dict.fromkeys(slot5, 0),
+            50045: 4,
+        }
+        with patch("src.home.scheduler.time.time", return_value=170):
+            self.assertEqual(self.once(), ("waiting", 230))
+        self.assertIn(("equip", 5), self.scan.call_args.args[0])
+        self.assertEqual(available_stock(self.t.read())[50045], 4)
+        self.assertEqual(self.t.read()["requests"][0]["remaining"], 1)
+
+    def test_due_forging_batch_rescans_late_cross_slot_request_without_crediting_it(self):
+        # 2) Late request R3 (id > B1.id) already exists when B1 expires -> single backpack visit updates R3's baseline
+        # without crediting B1's drop to R3.
+        slot4 = equip_tab_items(4)
+        slot5 = equip_tab_items(5)
+        self.t.add_request(50028, 1)
+        base_mats = dict.fromkeys(required_items(self.t.read()), 0)
+        self.load(
+            {
+                **base_mats,
+                **dict.fromkeys(slot4, 0),
+                **dict.fromkeys(slot5, 0),
+                50028: 1,
+                50045: 3,
+                313011: 10,
+                353002: 10,
+                702: 400,
+                353012: 16,
+            }
+        )
+        self.forge.start_batch.return_value = StartedBatch(1, ((313011, 5), (353002, 5), (702, 200), (353012, 8)))
+        with patch("src.home.scheduler.time.time", return_value=100):
+            self.assertEqual(self.once(), ("waiting", 160))
+
+        # Add R3 for 50045 AFTER B1 started (50045 is already in self.scanned from slot5!).
+        self.t.add_request(50045, 1)
+        self.assertIn(50045, self.scanned)
+        extra_mats = {k: 0 for k in required_items(self.t.read()) if k in BACKPACK_ITEMS and k not in self.scanned}
+        if extra_mats:
+            self.load(extra_mats)
+
+        # B1 expires at t=160 and dropped 1x 50028 + 1x 50045; both slot 4 and slot 5 are scanned in one visit.
+        self.scan.return_value = {
+            313011: 5,
+            353002: 5,
+            702: 200,
+            353012: 8,
+            **dict.fromkeys(slot4, 0),
+            50028: 2,
+            **dict.fromkeys(slot5, 0),
+            50045: 4,
+        }
+        with patch("src.home.scheduler.time.time", return_value=160):
+            self.assertEqual(self.once(), ("waiting", 220))
+        self.scan.assert_called_once()
+        self.assertTrue({("equip", 4), ("equip", 5)}.issubset(self.scan.call_args.args[0]))
+        state = self.t.read()
+        self.assertEqual([(r["item"], r["remaining"]) for r in state["requests"]], [(50045, 1)])
+        self.assertEqual(available_stock(state)[50045], 4)

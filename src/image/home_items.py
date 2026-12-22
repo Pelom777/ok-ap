@@ -19,7 +19,7 @@ def crop(frame, left, top, right, bottom):
     return frame[round(top * h) : round(bottom * h), round(left * w) : round(right * w)]
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=512)
 def item_texture(path):
     image = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
     if image is None or image.ndim != 3 or image.shape[2] != 4:
@@ -27,7 +27,7 @@ def item_texture(path):
     return image
 
 
-@lru_cache(maxsize=384)
+@lru_cache(maxsize=512)
 def item_template(path, side, *, gray=False, ignore_center=False):
     icon = cv2.resize(item_texture(path), (side, side), interpolation=cv2.INTER_AREA)
     mask = (icon[:, :, 3] > 230).astype(np.uint8)
