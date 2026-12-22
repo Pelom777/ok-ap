@@ -8,7 +8,7 @@ from PySide6.QtCore import QLockFile
 from src.core.base_game_task import BaseGameTask
 from src.core.user_data import HOME_RULES_FILE
 from src.data.home_orders import TERMINAL_RECIPES, output_ids
-from src.home.scheduler import refresh_inventory, run_once
+from src.home.scheduler import CommitConflictError, due_for_collection, refresh_inventory, run_once
 from src.home.terminal import MAX_QUANTITY, HomeTerminal, available_stock, validate_request
 from src.icons import Icons
 from src.tasks.account_session import check_terminal_account, task_terminal
@@ -77,16 +77,25 @@ def update_inventory(task, terminal, issued, scanned):
 
 
 def run_production(task, terminal, scanned, *, request_id=None, include_equipment=True):
+    cooldowns = {}
     wake_at = 0
     for _ in task.loop(time_out=float("inf"), yield_frame=False):
         task.executor.check_enabled()
         if request_id is not None and not any(r["id"] == request_id for r in terminal.read()["requests"]):
             return False
-        delay = wake_at - time.time()
-        if delay > 0:
+        now = time.time()
+        delay = wake_at - now
+        if delay > 0 and not due_for_collection(
+            terminal.read()["batches"], now, cooldowns, include_equipment=include_equipment
+        ):
             task.sleep(min(delay, 1.0))
             continue
-        status, detail = run_once(task, terminal, scanned=scanned, include_equipment=include_equipment)
+        try:
+            status, detail = run_once(task, terminal, scanned=scanned, include_equipment=include_equipment)
+        except CommitConflictError as exc:
+            task.log_warning(str(exc))
+            task.info_set(task.tr("待核对"), str(exc))
+            return False
         if request_id is not None and not any(r["id"] == request_id for r in terminal.read()["requests"]):
             return True
         if status == "waiting":

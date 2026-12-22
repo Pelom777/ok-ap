@@ -1,4 +1,5 @@
 import unittest
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -9,6 +10,8 @@ from ok import og
 from ok.core.start_controller import StartController
 from ok.ui.qt.kit.dialogs import Dialog
 from ok.ui.qt.kit.inputs import NumberBox
+from ok.ui.qt.kit.labels import Label
+from ok.ui.qt.kit.table import Table
 from ok.ui.qt.tasks.tasks_page import task_status, visible_tasks
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
 from PySide6.QtGui import QFocusEvent, QKeyEvent, QPixmap
@@ -47,9 +50,17 @@ from src.gui.home_item_grid import (
     item_icon,
 )
 from src.gui.home_terminal_tab import HomeTerminalTab
+from src.home.planner import Plan
+from src.home.scheduler import CommitConflictError
 from src.home.terminal import HomeTerminal, VirtualRecipe
 from src.patches.cascade_dropdown_patch import GroupedDropDownEditor
-from src.tasks.onetime.home_inventory_task import HomeInventoryTask, HomeProductionTask, read_rules, save_rule
+from src.tasks.onetime.home_inventory_task import (
+    HomeInventoryTask,
+    HomeProductionTask,
+    read_rules,
+    run_production,
+    save_rule,
+)
 
 WOOD, BOARD, CARVING = 300000, 350000, 1200001
 STONE, BRICK = 301000, 351000
@@ -170,6 +181,41 @@ class TerminalGuiTests(unittest.TestCase):
         task.running = False
         self.tab._tick()
         self.assertTrue(self.tab.refresh.isVisible())
+
+    def test_manual_commit_conflict_shows_pending_reason(self):
+        self.inventory_task()
+        task = self.executor.onetime_tasks[1]
+        self.tab._track_update(task)
+        with (
+            patch.object(task, "loop", return_value=[None]),
+            patch("src.tasks.onetime.home_inventory_task.run_once", side_effect=CommitConflictError("请核对开工数量")),
+        ):
+            self.assertIs(run_production(task, self.terminal, set()), False)
+        self.tab._tick()
+        self.assertEqual(self.tab.message.text(), "请核对开工数量")
+
+    def test_unknown_plan_warns_in_details_and_preview(self):
+        self.terminal.add_request(BOARD, 21)
+        self.tab._tick()
+        unknown = Plan((), Counter(), "unknown", None, 2)
+        known = Plan((), Counter({WOOD: 3}), "optimal", None)
+        warning = "计划计算未完成，材料缺口未知。"
+        with patch("src.gui.home_terminal_tab.plan", return_value=unknown):
+            self.tab._update_details()
+            self.assertEqual(self.tab.details.item(0, 0).text(), warning)
+            self.assertEqual(self.tab.history.rowCount(), 1)
+
+        def inspect_preview(dialog):
+            self.assertIn(warning, [label.text() for label in dialog.findChildren(Label)])
+            self.assertEqual(dialog.findChildren(Table)[0].rowCount(), 0)
+            return False
+
+        for plans in ((known, unknown), (unknown, known)):
+            with (
+                patch("src.gui.home_terminal_tab.plan", side_effect=plans),
+                patch.object(Dialog, "exec", autospec=True, side_effect=inspect_preview),
+            ):
+                self.tab._choose_quantity(BOARD)
 
     def test_request_rows_and_cancellation_exclude_concurrent_new_requests(self):
         a = self.terminal.add_request(BOARD, 4)

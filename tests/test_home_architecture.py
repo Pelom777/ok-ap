@@ -29,6 +29,7 @@ class HomeDependencyTests(unittest.TestCase):
                 forbidden.append("src.home.orders")
             if path.name in (
                 "buildings.py",
+                "building_session.py",
                 "production.py",
                 "inventory.py",
                 "workshop.py",
@@ -42,6 +43,17 @@ class HomeDependencyTests(unittest.TestCase):
             for name in imports(path):
                 with self.subTest(path=path.name, dependency=name):
                     self.assertFalse(any(name == prefix or name.startswith(prefix + ".") for prefix in forbidden))
+
+    def test_optimizer_and_planner_import_boundaries(self):
+        import sys
+
+        for path in [HOME / "planner.py", *(HOME / "optimization").rglob("*.py")]:
+            allowed = ("src.home.optimization.",)
+            if path == HOME / "planner.py":
+                allowed += ("src.data.home_", "src.home.terminal.")
+            for name in imports(path):
+                if name.split(".")[0] not in sys.stdlib_module_names:
+                    self.assertTrue(name == "src.home.optimization" or name.startswith(allowed), (path, name))
 
     def test_home_tabs_data_layer_stays_pure(self):
         import sys

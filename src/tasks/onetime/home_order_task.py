@@ -1,31 +1,9 @@
-from itertools import combinations
-
 from src.core.base_game_task import BaseGameTask
 from src.home.orders.board import OrderBoard
-from src.home.scheduler import plan_crafting, preview_request
-from src.home.terminal import VirtualRecipe
+from src.home.scheduler import select_orders as select_orders
 from src.icons import Icons
 from src.tasks.account_session import task_terminal
 from src.tasks.onetime.home_inventory_task import run_production, update_inventory
-
-
-def select_orders(snapshot, cards, kiln):
-    """Maximize the number of whole cards. Preserve board order on ties."""
-    _, before = plan_crafting(snapshot, include_equipment=False)
-
-    def candidate(group):
-        recipe = VirtualRecipe(tuple((card.item, card.quantity) for card in group), "home.submit_orders")
-        trial = preview_request(snapshot, recipe, 1, kiln=kiln)
-        _, missing = plan_crafting(trial, include_equipment=False)
-        if not (missing - before):
-            return recipe
-
-    possible = [card for card in cards if candidate([card])]
-    for size in range(len(possible), 0, -1):
-        for group in combinations(possible, size):
-            if recipe := candidate(group):
-                return recipe
-    return None
 
 
 class HomeOrderTask(BaseGameTask):

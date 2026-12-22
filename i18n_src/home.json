@@ -641,6 +641,12 @@
     "ja_JP": "該当する装備がありません",
     "ko_KR": "일치하는 장비가 없습니다"
   },
+  "游戏操作已生效，但账本已变更。请核对库存和制作请求后再继续。": {
+    "zh_TW": "遊戲操作已生效，但帳本已變更。請核對庫存和製作請求後再繼續。",
+    "en_US": "The game confirmed the action, but the ledger changed. Check inventory and crafting requests before continuing.",
+    "ja_JP": "ゲーム内の操作は反映されましたが、台帳が変更されました。在庫と製作依頼を確認してから続行してください。",
+    "ko_KR": "게임 내 작업이 반영되었지만 장부가 변경되었습니다. 재고와 제작 요청을 확인한 후 계속하세요."
+  },
   "点击失败，已停止购买。": {
     "zh_TW": "點擊失敗，已停止購買。",
     "en_US": "Click failed. Purchasing stopped.",
@@ -834,6 +840,12 @@
     "en_US": "Equipment forge",
     "ja_JP": "装備鍛造",
     "ko_KR": "장비 단조"
+  },
+  "计划计算未完成，材料缺口未知。": {
+    "zh_TW": "計畫計算未完成，材料缺口未知。",
+    "en_US": "Planning is incomplete. Material shortages are unknown.",
+    "ja_JP": "計画の計算が完了していないため、素材の不足数は不明です。",
+    "ko_KR": "계획 계산이 완료되지 않아 재료 부족량을 알 수 없습니다."
   },
   "订单未全部确认交付，请核对看板和终端请求。": {
     "zh_TW": "訂單尚未全部確認交付，請核對看板和終端請求。",

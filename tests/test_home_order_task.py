@@ -22,6 +22,7 @@ from src.data.lang import get_lang_accessor
 from src.home.buildings import BuildingNavigator
 from src.home.inventory import COMPASS_NAMES, PARTICLE_DISMISS_POS, HomeInventory
 from src.home.orders.board import BoardScan, OrderBoard
+from src.home.planner import plan, preview_request
 from src.home.production import ProductionPanel
 from src.home.reading import HomeReadError
 from src.home.workshop import Workshop
@@ -426,17 +427,67 @@ class ScheduleTests(unittest.TestCase):
         self.assertFalse(verify(changed))
         self.assertTrue(verify(frame))
 
-    def test_game_priority_resets_stale_manual_selection_and_accepts_promotion(self):
+    def test_priority_accepts_promotion_without_rechecking_switch(self):
         frame = fixture_frame("stew5111.png", 1250, 350)
         panel = Mock()
+        panel.refresh_quality.return_value = frame
         high = next(k for k, v in FOOD_PRIORITIES.items() if v == "high" and 9001401 in output_ids(k))
         inputs = ((1400505, 2), (1400401, 4), (1400301, 2), (400601, 2))
         verify = Workshop(panel).select_materials(frame, ITEM_RECIPES[9001401], high, inputs)
-        panel.refresh_quality.assert_called_once_with(ITEM_RECIPES[9001401], "high", force=True)
-        panel._quality_control.return_value = "high", 0, 0
-        self.assertTrue(verify(frame))
+        panel.refresh_quality.assert_called_once_with(ITEM_RECIPES[9001401], "high")
         panel._quality_control.return_value = "low", 0, 0
-        self.assertFalse(verify(frame))
+        self.assertTrue(verify(frame))
+        panel._quality_control.assert_not_called()
+        with patch("src.home.workshop.product_grade", return_value=0):
+            self.assertFalse(verify(frame))
+
+    def test_stew_priority_plan_corrects_live_prefill_before_quantity_preview(self):
+        high = next(k for k, v in FOOD_PRIORITIES.items() if v == "high" and 9001401 in output_ids(k))
+        for cabbage, wip, slot, grade in ((2, False, 3, 4), (4, False, 1, 2), (4, True, 1, 2)):
+            with self.subTest(cabbage=cabbage, wip=wip):
+                stock = {1400503: 4, 1400404: 4, 1400402: 8, 1400303: 4, 400605: cabbage, 400604: 4}
+                batches = []
+                if wip:
+                    # The mill finishes more high-grade sauce after the plan is made.
+                    del stock[1400404]
+                    batches.append({"id": 2, "item": 1400404, "remaining": 4, "eta_at": 150})
+                snapshot = {
+                    "stock": {k: {"last_count": n, "consumed": 0} for k, n in stock.items()},
+                    "revision": 0,
+                    "requests": [],
+                    "batches": batches,
+                }
+                result = plan(preview_request(snapshot, high, 2), now=100, executing=True)
+                self.assertFalse(result.missing)
+                step = next(s for s in result.steps if BACKPACK_ITEMS[s.inputs[slot][0]].grade == grade)
+                self._check_stew_preview(step, slot, grade)
+
+    def _check_stew_preview(self, step, slot, grade):
+        prefill = (3, 4, 3, 5)
+        selected = list(prefill)
+        selected[slot] = grade
+        panel = Mock()
+        panel.refresh_quality.return_value = prefill
+        panel._quality_control.return_value = ("low", 0, 0)
+        panel.task.loop.return_value = [prefill, selected, selected]
+        panel.has_red_ingredient_count.return_value = False
+        panel._quantity.return_value = step.runs
+        workshop = Workshop(panel)
+        with (
+            patch("src.home.workshop.ingredient_grade", side_effect=lambda frame, i: frame[i]),
+            patch("src.home.workshop.product_grade", return_value=3),
+            patch("src.home.workshop.detail_area"),
+            patch("src.home.workshop.item_score", return_value=1),
+            patch.object(workshop, "_picker") as picker,
+            patch.object(workshop, "_select", return_value=selected) as select,
+        ):
+            verify = workshop.select_materials(prefill, step.recipe, step.item, step.inputs)
+            picker.assert_called_once_with(step.recipe, slot)
+            icon = BACKPACK_ITEMS[step.inputs[slot][0]].icon
+            select.assert_called_once_with(1101 if grade == 4 else 805, step.recipe, icon)
+            self.assertFalse(verify(prefill))
+            self.assertTrue(verify(selected))
+            self.assertEqual(ProductionPanel._quantity_preview(panel, verify, step.runs), (selected, step.runs))
 
     def test_no_double_count_on_overlapping_backpack_pages(self):
         f = fixture_frame("inventory.jpg", 167, 160)

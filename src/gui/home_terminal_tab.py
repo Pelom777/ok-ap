@@ -65,7 +65,8 @@ from src.gui.home_item_grid import (
     priority_names,
     warm_pinyin_async,
 )
-from src.home.scheduler import max_craftable, plan_crafting, preview_request, required_items
+from src.home.planner import plan
+from src.home.scheduler import max_craftable, preview_request, required_items
 from src.home.terminal import (
     MAX_EQUIP_QUANTITY,
     MAX_QUANTITY,
@@ -461,7 +462,9 @@ class HomeTerminalTab(CustomTab):
                     self.message.setText(self.tr("已完成"))
                 else:
                     self.message.setText(
-                        task.info_get(task.tr("Error")) or self.tr("已停止。下次运行时会继续处理已开工的批次。")
+                        task.info_get(task.tr("待核对"))
+                        or task.info_get(task.tr("Error"))
+                        or self.tr("已停止。下次运行时会继续处理已开工的批次。")
                     )
                 force = True
             elif task.running and not task.paused:
@@ -612,12 +615,14 @@ class HomeTerminalTab(CustomTab):
         self._assignments = defaultdict(list)
         for bid, rid, count in allocations:
             self._assignments[rid].append((batches[bid], count))
-        runs, missing = plan_crafting(self.state)
-        for key, n in runs.items():
+        result = plan(self.state, lightweight=True)
+        if result.incomplete:
+            _row(self.details, None, self.tr("计划计算未完成，材料缺口未知。"), "—", "—", "—", "—", role="warning")
+        for key, n in result.recipe_runs().items():
             if isinstance(key, str):
                 continue
             _row(self.details, None, self._recipe_name(key), "—", n, "—", self.tr("待生产"))
-        for key, n in missing.items():
+        for key, n in result.missing.items():
             _row(
                 self.details,
                 key,
@@ -858,8 +863,13 @@ class HomeTerminalTab(CustomTab):
 
         def refresh_plan():
             trial = preview_request(self.state, key, int(number.value()), kiln=kiln.isChecked())
-            runs, missing = plan_crafting(trial)
-            old_runs, old_missing = plan_crafting(self.state)
+            result = plan(trial, lightweight=True)
+            baseline = plan(self.state, lightweight=True)
+            table.setRowCount(0)
+            if result.incomplete or baseline.incomplete:
+                note.setText(self.tr("计划计算未完成，材料缺口未知。"))
+                table.setFixedHeight(100)
+                return
             unknown = required_items(trial) - self.state["stock"].keys()
             messages = []
             if equipment:
@@ -869,10 +879,9 @@ class HomeTerminalTab(CustomTab):
             if unknown:
                 messages.append(self.tr("未盘点") + " · " + "、".join(self._item_name(i) for i in sorted(unknown)))
             note.setText("\n".join(messages))
-            table.setRowCount(0)
-            for rid, count in (runs - old_runs).items():
+            for rid, count in (result.recipe_runs() - baseline.recipe_runs()).items():
                 _row(table, None, self._recipe_name(rid), count, "—")
-            for k, count in (missing - old_missing).items():
+            for k, count in (result.missing - baseline.missing).items():
                 _row(
                     table, k, self._item_name(k), "—", count if k not in unknown else self.tr("未盘点"), role="warning"
                 )

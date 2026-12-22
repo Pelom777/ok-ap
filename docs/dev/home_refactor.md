@@ -14,7 +14,9 @@
 | [home_order_task.py](../../src/tasks/onetime/home_order_task.py) | 选择可完整交付的卡片，将全部原料行作为一个虚拟配方下单 |
 | [home_tabs.py](../../src/data/home_tabs.py) | 背包页签与实际物品 ID 的映射，看板的物品和数量 |
 | [terminal.py](../../src/home/terminal.py) | `HomeTerminal` 管理请求、库存和批次，按修订号提交实际开工、消耗和入包结果。`allocate_batches` 按创建顺序分配确定产量 |
-| [scheduler.py](../../src/home/scheduler.py) | `plan_crafting` 展开配方，`refresh_inventory` 收取并扫描，`run_once` 在一次访问内排完所有当前可执行的制作与消耗函数 |
+| [planner.py](../../src/home/planner.py) | 展开配方、选择订单、计算预览和可制作上限，向 [optimization/](../../src/home/optimization/) 提交库存和机器约束 |
+| [building_session.py](../../src/home/building_session.py) | 维护单次访问的建筑索引、实例空槽和篮子观测，复用面板并负责退出 |
+| [scheduler.py](../../src/home/scheduler.py) | `run_once` 驱动 `ProductionSession` 内存状态机，统一收取、扫包和落账 |
 | [workshop.py](../../src/home/workshop.py) | `Workshop` 核对木材、草药、微粒与成品星级，开工前复核实际选料 |
 | [buildings.py](../../src/home/buildings.py) | `BuildingNavigator` 进入列表、检查遮挡、翻页索引可见建筑（含云游戏重叠视口像素去重）、双向翻页、打开和关闭详情及返回主页 |
 | [production.py](../../src/home/production.py) | `ProductionPanel` 绑定导航器与目标建筑，查找配方、切换页签和品质、读槽位、设置数量、核对开工结果 |
@@ -68,13 +70,19 @@
 
 ## 建筑与批次
 
+状态机依次同步库存、消耗就绪配方、探测普通建筑、排程、派发和等待，遇到库存变化再同步。
+同一终端实例保留批次对应的建筑实例和满槽退避次数。锁定配方只在本次调用中跳过。
+详情见[调度流程](home_terminal_rewrite.md#4-调度流程)。
+
 `BuildingNavigator` 进入列表并定位候选格。打开详情后在同一帧核对建筑与槽位。位置只在本轮访问中有效。满槽时优先换同类空闲建筑。
 
 普通制作按实际库存、计划次数和配方单批上限设定数量。游戏下调数量时，只有读数稳定且无法由漏输目标数字得到该值时，才采用实际预览。
 `ProductionPanel.start_batch` 在新帧复核配方、选料、数量、红字和空槽。只有原预览持续有效时才允许节流重试。
 连续两帧确认空槽恰好减少一格后，调度器一次登记实际耗料和产量。未确认开工时记录日志并结束本次操作。
 
-同一建筑按先后顺序估算结束时间，不同建筑可并行。按最早的预计完成时刻回访。
+同一建筑按先后顺序估算结束时间，不同建筑可并行。回访时间 `wake_at` 取材料够开工一次或整单交付、
+满槽建筑释放自有槽位、外部占槽退避到期、锻造到期和普通批次全部到期中的最早时刻。
+手动制作等待期间可通过 `due_for_collection` 检查其他到期批次并提前收取。
 回访先统一收取和扫描，按实际新增数量结算，再安排缺口。等待由手动任务或[超级队列](super_queue.md)控制。
 
 ## 家园每日
@@ -98,6 +106,10 @@
 超时后保留待核对状态。
 
 ## 装备锻造
+
+主排程只替装备请求生产中间物。独立订单关闭装备处理时连中间物也跳过。离线预览仍包含锻造次数。
+`forge_gap` 在普通生产等待或无普通待办时，只用现货给没有同池在制批次的目标下单。
+每批落账、收菜刷新后复核主生产唤醒时间，退出时统一调用 `leave()`。
 
 按目标装备 ID 取候选配方，按现有掉落权重、微粒用量、难度和配方 ID 顺序选择。
 同批可能产出的其他已请求装备也要在开工前盘点。常规更新库存保留装备的原有读数。

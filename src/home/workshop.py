@@ -63,10 +63,8 @@ class Workshop:
         raise HomeReadError("Material list did not move")
 
     def _choose_grade(self, recipe, grade, priority, ingredients):
-        if priority:
-            self.panel.refresh_quality(recipe, priority, force=True)
-            return
-        frame = self.panel.refresh_quality(recipe, "low" if grade <= 2 else "high")
+        # The game prefills from live stock. Only the plan accounts for the whole batch and other requests.
+        frame = self.panel.refresh_quality(recipe, priority or ("low" if grade <= 2 else "high"))
         for index, expected, item_id in ingredients:
             if ingredient_grade(frame, index) == expected:
                 continue
@@ -117,8 +115,7 @@ class Workshop:
             if any(ingredient_grade(current, i) != g for i, g, _ in ingredients):
                 return False
             if priority:
-                control = self.panel._quality_control(current)
-                return bool(control and control[0] == priority and product_grade(current))
+                return bool(product_grade(current))
             if grade:
                 return product_grade(current) == grade
             return all(

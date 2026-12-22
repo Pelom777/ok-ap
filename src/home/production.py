@@ -353,7 +353,7 @@ class ProductionPanel:
     def no_upgrade_chance(self, frame):
         return self._production_match("no_upgrade_chance", self._text(frame, UPGRADE_CHANCE))
 
-    def refresh_quality(self, recipe: HomeRecipe, target, *, force=False):
+    def refresh_quality(self, recipe: HomeRecipe, target):
         # 手动改过原料时标签不会变化。需要刷新时先确认反向选项，再切回目标。
         priority = None
         for frame in self.task.loop(10, raise_if_time_out=False):
@@ -361,8 +361,8 @@ class ProductionPanel:
                 continue
             if priority is None:
                 priority = target
-                if control[0] == target and (force or target == "high"):
-                    priority = "low" if target == "high" else "high"
+                if control[0] == target == "high":
+                    priority = "low"
             if control[0] == priority:
                 if priority == target:
                     return frame
