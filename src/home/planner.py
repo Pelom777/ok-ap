@@ -314,6 +314,17 @@ def _upgrade_forging_balance(snapshot, rows, unavailable, graph, result, counts,
     return new_graph, Plan(tuple(new_steps), result.missing, result.status, None), new_balance.counts
 
 
+def _baseline_balance(snapshot, unavailable=(), *, limit=None):
+    """Run lightweight baseline balance without opportunistic forge-slot filling."""
+    budget = limit or opt.TimeLimit(150)
+    try:
+        graph = _graph(snapshot, _requests(snapshot, True), unavailable, budget)
+        result, _ = _balance(snapshot, graph, budget)
+    except _BudgetExpired:
+        return None
+    return result
+
+
 def ready_forging(snapshot, locked, *, limit=None):
     """Yield immediately affordable single-combo batches in request and candidate order, filling surplus up to 4 slots."""
     if limit is not None and limit.reached():
@@ -333,14 +344,8 @@ def ready_forging(snapshot, locked, *, limit=None):
         stock = available.copy()
         earlier = [r for r in sub["requests"] if r["id"] < first_id]
         if earlier:
-            prefix = plan(
-                {**sub, "requests": earlier},
-                unavailable=locked,
-                lightweight=True,
-                limit=limit,
-                fill_forging=False,
-            )
-            if prefix.incomplete:
+            prefix = _baseline_balance({**sub, "requests": earlier}, locked, limit=limit)
+            if not prefix or prefix.incomplete:
                 return
             # Reserve even inputs of steps blocked on slots or other materials.
             for pending in prefix.steps:
@@ -497,7 +502,6 @@ def plan(
     limit=None,
     lightweight=False,
     executing=False,
-    fill_forging=True,
 ):
     """Times are seconds relative to now, except next_ready_at (ledger wall clock)."""
     now = time.time() if now is None else now
@@ -526,10 +530,9 @@ def plan(
             result, counts = _balance(snapshot, graph, accounting)
             if not result:
                 continue
-            if fill_forging:
-                graph, result, counts = _upgrade_forging_balance(
-                    snapshot, current, unavailable, graph, result, counts, accounting, lightweight=lightweight
-                )
+            graph, result, counts = _upgrade_forging_balance(
+                snapshot, current, unavailable, graph, result, counts, accounting, lightweight=lightweight
+            )
             if not level:
                 shortage = result.missing
                 steps = result.steps
