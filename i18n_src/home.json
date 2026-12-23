@@ -53,6 +53,12 @@
     "ja_JP": "元素石炉で変換する",
     "ko_KR": "원소 석로 변환 사용"
   },
+  "使用库存": {
+    "zh_TW": "使用庫存",
+    "en_US": "From stock",
+    "ja_JP": "在庫使用数",
+    "ko_KR": "재고 사용"
+  },
   "元素微粒将在开工前核对。": {
     "zh_TW": "元素微粒將在開工前核對。",
     "en_US": "Elemental particles will be checked before crafting.",
@@ -377,6 +383,12 @@
     "ja_JP": "総受取",
     "ko_KR": "총 수령"
   },
+  "成品不限星级，各星级合计入包。": {
+    "zh_TW": "成品不限星級，各星級合計入包。",
+    "en_US": "All star ratings count toward this request.",
+    "ja_JP": "完成品は星の数にかかわらず合算します。",
+    "ko_KR": "완성품은 별 등급과 관계없이 합산합니다."
+  },
   "手动": {
     "zh_TW": "手動",
     "en_US": "Manual",
@@ -599,6 +611,12 @@
     "ja_JP": "今回入れたキボの卵",
     "ko_KR": "이번에 넣은 키보 알"
   },
+  "材料": {
+    "zh_TW": "材料",
+    "en_US": "Material",
+    "ja_JP": "素材",
+    "ko_KR": "재료"
+  },
   "材料可锻造 {count} 次，每轮按空位最多排 4 次，实际获得件数以入包为准。": {
     "zh_TW": "材料可鍛造 {count} 次，每輪按空位最多排 4 次，實際獲得件數以入包為準。",
     "en_US": "Materials cover {count} forge attempts. Each visit queues up to 4 slots as space permits; only items received in the backpack count toward the request.",
@@ -677,11 +695,17 @@
     "ja_JP": "製作計画",
     "ko_KR": "제작 계획"
   },
-  "由游戏按优先级选料，成品不限星级，各星级合计入包。": {
-    "zh_TW": "由遊戲按優先順序選料，成品不限星級，各星級合計入包。",
-    "en_US": "The game selects ingredients by priority. All star ratings count toward this request.",
-    "ja_JP": "ゲーム内の優先設定で食材を選びます。完成品は星の数にかかわらず合算します。",
-    "ko_KR": "게임 내 우선순위에 따라 재료를 선택합니다. 완성품은 별 등급과 관계없이 합산합니다."
+  "由游戏按低星优先选料。": {
+    "zh_TW": "由遊戲按低星優先選料。",
+    "en_US": "The game selects lower-star ingredients first.",
+    "ja_JP": "ゲーム内で星の数が低い食材を優先して選びます。",
+    "ko_KR": "게임에서 낮은 별 등급의 식재료를 우선 선택합니다."
+  },
+  "由游戏按高星优先选料。": {
+    "zh_TW": "由遊戲按高星優先選料。",
+    "en_US": "The game selects higher-star ingredients first.",
+    "ja_JP": "ゲーム内で星の数が高い食材を優先して選びます。",
+    "ko_KR": "게임에서 높은 별 등급의 식재료를 우선 선택합니다."
   },
   "白色": {
     "zh_TW": "白色",
@@ -996,6 +1020,12 @@
     "en_US": "Queue active",
     "ja_JP": "キュー実行中",
     "ko_KR": "대기열 실행 중"
+  },
+  "需制作": {
+    "zh_TW": "需製作",
+    "en_US": "To craft",
+    "ja_JP": "製作数",
+    "ko_KR": "제작 필요"
   },
   "预计回访": {
     "zh_TW": "預計回訪",

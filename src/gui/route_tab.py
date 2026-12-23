@@ -261,6 +261,7 @@ class SubrouteManagerDialog(Dialog):
         self.checkboxes: list[QCheckBox] = []
         for label, enabled in entries:
             box = QCheckBox(label.replace("&", "&&"))
+            box.setCursor(Qt.CursorShape.PointingHandCursor)
             box.setChecked(bool(enabled))
             box.setToolTip(label)
             box.toggled.connect(self._update_summary)

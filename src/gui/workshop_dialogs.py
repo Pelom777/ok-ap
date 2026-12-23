@@ -364,6 +364,7 @@ class PublishDialog(WorkshopDialog):
         self.cover.setPlaceholderText(self.tr("可选。路线和巡游默认生成地图预览。"))
         self.original_cover = work.get("cover_url") if work and not package.has_auto_cover(work["manifest"]) else None
         self.keep_cover = QCheckBox(self.tr("沿用原封面（含 ZIP 投稿）"))
+        self.keep_cover.setCursor(Qt.CursorShape.PointingHandCursor)
         self.keep_cover.toggled.connect(self._keep_cover_changed)
         self.keep_cover.setChecked(bool(self.original_cover))
         cover_row = QHBoxLayout()

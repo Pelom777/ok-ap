@@ -396,9 +396,76 @@ def plan_crafting(snapshot, *, include_equipment=True):
     return result.recipe_runs(), result.missing
 
 
+@dataclass(frozen=True, slots=True)
+class MaterialNeed:
+    item: int
+    used: int
+    craft: int
+    missing: int
+
+
+def _plan_inputs(planned) -> Counter[int]:
+    inputs: Counter[int] = Counter()
+    for step in planned.steps:
+        for item_id, cost in step.inputs:
+            inputs[item_id] += cost * step.runs
+    return inputs
+
+
+def _plan_production(planned) -> Counter[int]:
+    outputs: Counter[int] = Counter()
+    for step in planned.steps:
+        if isinstance(step.recipe, HomeRecipe):
+            outputs[step.item] += step.recipe.products[0].count * step.runs
+    return outputs
+
+
+def preview_materials(result, baseline) -> tuple[MaterialNeed, ...]:
+    """Incremental material breakdown (stock used, intermediate craft, missing) for a preview diff."""
+    inputs = _plan_inputs(result) - _plan_inputs(baseline)
+    production = _plan_production(result) - _plan_production(baseline)
+    missing = result.missing - baseline.missing
+    used: Counter[int] = Counter()
+    for key, need in inputs.items():
+        amount = need - production[key] - missing[key]
+        if amount > 0:
+            used[key] = amount
+    craft = Counter({key: count for key, count in production.items() if key in inputs})
+    return tuple(
+        MaterialNeed(key, used[key], craft[key], missing[key]) for key in dict.fromkeys((*missing, *craft, *used))
+    )
+
+
 def preview_request(snapshot, item, quantity, *, kiln=False):
     row = request_row(snapshot["revision"] + 1, item, quantity, kiln=kiln)
     return {**snapshot, "requests": [*snapshot["requests"], row]}
+
+
+def preview_equipment_plan(snapshot, item, quantity, *, baseline=None, kiln=False, limit=None):
+    """Preview material requirements for ``quantity`` forging attempts without active-pool suppression or 4-slot cap."""
+    budget = limit or opt.TimeLimit(150)
+    if baseline is None:
+        baseline = plan(snapshot, lightweight=True, limit=budget)
+    if baseline.incomplete:
+        return Plan((), baseline.missing, baseline.status, None, baseline.degradation)
+    fixed_forge: dict[int | str, list[Step]] = defaultdict(list)
+    for step in baseline.steps:
+        if isinstance(step.recipe, ForgingRecipe):
+            fixed_forge[step.item].append(step)
+    try:
+        graph = _graph(
+            snapshot,
+            _requests(snapshot, True),
+            (),
+            budget,
+            kiln=kiln,
+            capacity_probe=(item, quantity),
+            fixed_forge=fixed_forge,
+        )
+        result, _ = _balance(snapshot, graph, budget)
+    except _BudgetExpired:
+        return Plan((), Counter(), "unknown", None, 2)
+    return result or Plan((), Counter(), "unknown", None, 2)
 
 
 def max_craftable(snapshot, item, *, kiln=False):
@@ -668,7 +735,8 @@ def _graph(
     if capacity_probe is not None:
         probe_item, probe_runs = capacity_probe
         probe_key = f"{_CAPACITY_PREFIX}{probe_item}"
-        probe_node = probe_key, True
+        probe_restricted = not kiln
+        probe_node = probe_key, probe_restricted
         rid = snapshot["revision"] + 1
         edges.add(probe_node)
         choices = []
@@ -685,8 +753,8 @@ def _graph(
         locks[probe_node] = tuple(probe_pools)
         variants[probe_node] = tuple(choices)
         for key in dict.fromkeys(k for step in choices for k, _ in step.inputs):
-            edges.add((key, True), probe_node)
-            visit(key, True, rid)
+            edges.add((key, probe_restricted), probe_node)
+            visit(key, probe_restricted, rid)
     for key, _ in cards:
         visit(key, not kiln, snapshot["revision"] + 1)
     for item, restricted in variants:

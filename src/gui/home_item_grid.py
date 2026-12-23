@@ -37,6 +37,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QCursor,
     QFocusEvent,
     QFont,
     QFontMetrics,
@@ -77,6 +78,7 @@ from src.data.home_orders import (
     item_tab,
     output_ids,
 )
+from src.data.home_recipes import FORGING_RECIPES_BY_ID, RECIPES_BY_ID
 from src.home.terminal import available_stock
 
 KEY = Qt.ItemDataRole.UserRole
@@ -185,7 +187,7 @@ def item_grade(key: int) -> int:
 
 
 def format_graded_name(name: str, grade: int) -> str:
-    return f"{name}  {grade}★" if grade else name
+    return f"{name} · {grade}★" if grade else name
 
 
 def backpack_item_names(widget, keys: Iterable[int] | None = None) -> dict[int, str]:
@@ -245,6 +247,20 @@ def item_icon(key: int) -> QIcon:
     if key == -1:
         return _generic_particle_icon()
     return _path_icon(icon_path(key))
+
+
+def recipe_icon(key: int | str) -> QIcon:
+    if isinstance(key, str):
+        return QIcon()
+    if forging := FORGING_RECIPES_BY_ID.get(key):
+        return forging_recipe_icon(forging.icon)
+    if recipe := RECIPES_BY_ID.get(key):
+        if recipe.icon:
+            return _path_icon(ITEM_DIR / recipe.icon)
+        for product in recipe.products:
+            if product.item.item_id in BACKPACK_ITEMS:
+                return item_icon(product.item.item_id)
+    return QIcon()
 
 
 def _scaled_pixels(logical_size: int, dpr: float) -> int:
@@ -690,7 +706,7 @@ class _StackModel(_BaseCardModel):
         if role == KEY:
             return row.key
         if role == Qt.ItemDataRole.ToolTipRole:
-            title = f"{row.name}  {row.grade_text}" if row.grade_text else row.name
+            title = f"{row.name} · {row.grade_text}" if row.grade_text else row.name
             tip = [title]
             if not row.is_priority:
                 tip.append(row.inventory_label + "  " + (str(row.count) if row.count is not None else "—"))
@@ -805,17 +821,6 @@ class _EquipDelegate(QStyledItemDelegate):
         painter.save()
         box, y = _paint_card_frame(painter, option, row.icon_path, self._cache, self._store)
         _draw_card_label(painter, self._cache, QRect(box.right() - 21, y + 3, 18, 18), "+", "accent", 16, True)
-        if row.req_qty is not None:
-            _draw_card_label(
-                painter,
-                self._cache,
-                QRect(box.x() + 6, y + 5, box.width() - 30, 16),
-                f"{row.req_done}/{row.req_qty}",
-                "accent",
-                11,
-                True,
-                Qt.AlignmentFlag.AlignLeft,
-            )
         _draw_card_label(painter, self._cache, box.adjusted(5, 59, -5, -27), row.name, "text", 13)
         _draw_card_label(
             painter,
@@ -859,6 +864,35 @@ class _CardGrid(QListView):
         self._prefetch_timer.setInterval(50)
         self._prefetch_timer.timeout.connect(self._prefetch_nearby)
         self.verticalScrollBar().valueChanged.connect(self._schedule_prefetch)
+        card_model.modelReset.connect(self._sync_hover_cursor_if_hovered)
+
+    def _update_hover_cursor(self, pos: QPoint | None = None) -> None:
+        vp = self.viewport()
+        if pos is None:
+            if not vp.underMouse():
+                vp.unsetCursor()
+                return
+            pos = vp.mapFromGlobal(QCursor.pos())
+        if self.indexAt(pos).isValid():
+            vp.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            vp.unsetCursor()
+
+    def _sync_hover_cursor_if_hovered(self) -> None:
+        if self.viewport().underMouse():
+            self._update_hover_cursor()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        super().mouseMoveEvent(event)
+        self._update_hover_cursor(event.position().toPoint())
+
+    def leaveEvent(self, event: QEvent) -> None:
+        self.viewport().unsetCursor()
+        super().leaveEvent(event)
+
+    def scrollContentsBy(self, dx: int, dy: int) -> None:
+        super().scrollContentsBy(dx, dy)
+        self._sync_hover_cursor_if_hovered()
 
     def count(self) -> int:
         return self._card_model.rowCount()

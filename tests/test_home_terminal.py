@@ -14,8 +14,8 @@ from ok.ui.qt.kit.inputs import NumberBox
 from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.kit.table import Table
 from ok.ui.qt.tasks.tasks_page import task_status, visible_tasks
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
-from PySide6.QtGui import QFocusEvent, QKeyEvent, QPixmap
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, Qt
+from PySide6.QtGui import QFocusEvent, QKeyEvent, QMouseEvent, QPixmap
 from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit, QListView, QMenu, QSizePolicy
 
 from src.config import config
@@ -49,6 +49,7 @@ from src.gui.home_item_grid import (
     icon_path,
     icon_store,
     item_icon,
+    recipe_icon,
 )
 from src.gui.home_terminal_tab import HomeTerminalTab, _BoundNumberBox
 from src.home.planner import Plan
@@ -98,6 +99,18 @@ class TerminalGuiTests(unittest.TestCase):
         self.tab.close()
         self.tab.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    @staticmethod
+    def _cell(table: Table, row: int, col: int):
+        item = table.item(row, col)
+        assert item is not None
+        return item
+
+    @staticmethod
+    def _header(table: Table, col: int):
+        item = table.horizontalHeaderItem(col)
+        assert item is not None
+        return item
 
     def inventory_task(self):
         # Keep the real task-page launch and cancellation paths, without starting the game.
@@ -207,9 +220,17 @@ class TerminalGuiTests(unittest.TestCase):
             self.assertEqual(self.tab.details.item(0, 0).text(), warning)
             self.assertEqual(self.tab.history.rowCount(), 1)
 
-        def inspect_preview(dialog):
-            self.assertIn(warning, [label.text() for label in dialog.findChildren(Label)])
-            self.assertEqual(dialog.findChildren(Table)[0].rowCount(), 0)
+        def inspect_preview(dialog: Dialog):
+            dialog.open()
+            self.app.processEvents()
+            preview_table = dialog.findChildren(Table)[0]
+            self.assertNotIn(warning, [label.text() for label in dialog.findChildren(Label)])
+            self.assertEqual(preview_table.rowCount(), 1)
+            self.assertEqual(preview_table.columnSpan(0, 0), preview_table.columnCount())
+            cell = preview_table.item(0, 0)
+            assert cell is not None
+            self.assertEqual(cell.text(), warning)
+            self.assertTrue(bool(cell.textAlignment() & Qt.AlignmentFlag.AlignHCenter))
             return False
 
         for plans in ((known, unknown), (unknown, known)):
@@ -218,6 +239,36 @@ class TerminalGuiTests(unittest.TestCase):
                 patch.object(Dialog, "exec", autospec=True, side_effect=inspect_preview),
             ):
                 self.tab._choose_quantity(BOARD)
+
+        # Recovering from an incomplete plan clears the full-width span and restores normal row height.
+        real_plan = self.tab._choose_quantity.__globals__["plan"]
+        plan_calls = [unknown, unknown]
+
+        def flaky_plan(*args, **kwargs):
+            if plan_calls:
+                return plan_calls.pop(0)
+            return real_plan(*args, **kwargs)
+
+        def inspect_recovery(dialog: Dialog):
+            dialog.open()
+            self.app.processEvents()
+            preview_table = dialog.findChildren(Table)[0]
+            self.assertEqual(preview_table.columnSpan(0, 0), preview_table.columnCount())
+            self.assertEqual(self._cell(preview_table, 0, 0).text(), warning)
+            box = dialog.findChild(_BoundNumberBox)
+            assert box is not None
+            box.setValue(2)
+            self.app.processEvents()
+            self.assertGreaterEqual(preview_table.rowCount(), 1)
+            self.assertEqual(preview_table.columnSpan(0, 0), 1)
+            self.assertEqual(preview_table.rowHeight(0), 46)
+            return False
+
+        with (
+            patch("src.gui.home_terminal_tab.plan", side_effect=flaky_plan),
+            patch.object(Dialog, "exec", autospec=True, side_effect=inspect_recovery),
+        ):
+            self.tab._choose_quantity(BOARD)
 
     def test_request_rows_and_cancellation_exclude_concurrent_new_requests(self):
         a = self.terminal.add_request(BOARD, 4)
@@ -310,10 +361,12 @@ class TerminalGuiTests(unittest.TestCase):
         ):
             self.tab._choose(BOARD)
 
-    def test_equipment_quantity_dialog_lazy_max_updates_note_and_step_buttons(self):
+    def test_equipment_quantity_dialog_layout_hint_refresh_and_active_pool_materials(self):
         expected_steps = {"+1", "+5", "+10", "+50", "-1", "-5", "-10", "-50"}
         pre_max_note = "每轮按空位最多排 4 次，实际获得件数以入包为准。"
-        sword_recipe = EQUIPMENT_TARGETS_BY_ID[SWORD].candidates[0].recipe
+        sword_target = EQUIPMENT_TARGETS_BY_ID[SWORD]
+        sword_recipe = sword_target.candidates[0].recipe
+        sword_rate = f"{sword_target.candidates[0].weight_bps / 100:.2f}".rstrip("0").rstrip(".") + "%"
         three_attempts_stock = {
             slot.options[0].item.item_id: slot.options[0].count * 3 for slot in sword_recipe.ingredients
         }
@@ -321,48 +374,262 @@ class TerminalGuiTests(unittest.TestCase):
         def note_texts(dialog: Dialog) -> list[str]:
             return [label.text() for label in dialog.findChildren(Label)]
 
+        equip_table_top: list[int] = []
+
         def interact(dialog: Dialog) -> bool:
+            dialog.open()
+            self.app.processEvents()
             box = dialog.findChild(_BoundNumberBox)
-            assert box is not None
-            step_buttons = [b for b in dialog.findChildren(Button) if b.text() in expected_steps]
-            self.assertEqual({b.text() for b in step_buttons}, expected_steps)
-            for button in step_buttons:
+            kiln = dialog.findChild(QCheckBox)
+            table = dialog.findChildren(Table)[0]
+            assert box is not None and kiln is not None
+            equip_table_top.append(table.geometry().top())
+            # Top: disabled kiln checkbox; middle (between - buttons and table): recipe icon + name + gold rate; bottom: note.
+            self.assertFalse(kiln.isEnabled())
+            self.assertFalse(kiln.isChecked())
+            self.assertFalse(any("首选配方" in text for text in note_texts(dialog)))
+            title_label = next(lbl for lbl in dialog.findChildren(Label) if lbl.text() == "历战勇士之剑")
+            uncounted_sep = next(lbl for lbl in dialog.findChildren(Label) if lbl.text() == " · ")
+            uncounted_badge = next(
+                lbl for lbl in dialog.findChildren(Label) if lbl.text() == "未盘点" and lbl.property("tone") == "danger"
+            )
+            self.assertTrue(uncounted_sep.isVisible())
+            self.assertTrue(uncounted_badge.isVisible())
+            self.assertLessEqual(title_label.geometry().right(), uncounted_sep.geometry().left())
+            self.assertLessEqual(uncounted_sep.geometry().right(), uncounted_badge.geometry().left())
+
+            recipe_label = next(lbl for lbl in dialog.findChildren(Label) if "苍雷之卫 I · " in lbl.text())
+            rate_label = next(lbl for lbl in dialog.findChildren(Label) if lbl.text() == sword_rate)
+            self.assertEqual(rate_label.property("tone"), "warning")
+            note_label = next(lbl for lbl in dialog.findChildren(Label) if pre_max_note in lbl.text())
+            self.assertNotIn("历战勇士之剑", note_label.text())
+            pixmap_labels = [lbl for lbl in dialog.findChildren(Label) if not lbl.pixmap().isNull()]
+            self.assertGreaterEqual(len(pixmap_labels), 2)
+            recipe_y = recipe_label.mapTo(dialog.panel, QPoint(0, 0)).y()
+            self.assertLess(kiln.geometry().bottom(), box.geometry().top())
+            self.assertLess(box.geometry().bottom(), recipe_y)
+            self.assertLess(recipe_y, table.geometry().top())
+            self.assertLess(table.geometry().bottom(), note_label.geometry().top())
+
+            step_buttons = {b.text(): b for b in dialog.findChildren(Button) if b.text() in expected_steps}
+            self.assertEqual(set(step_buttons), expected_steps)
+            for button in step_buttons.values():
                 policy = button.sizePolicy()
                 self.assertEqual(policy.horizontalPolicy(), QSizePolicy.Policy.Expanding)
                 self.assertEqual(policy.verticalPolicy(), QSizePolicy.Policy.Fixed)
-            self.assertEqual(mock_max.call_count, 0)
-            self.assertIsNone(box.target_max)
-            self.assertTrue(box.plus_button.isEnabled())
-            texts = note_texts(dialog)
-            self.assertTrue(any(pre_max_note in t for t in texts))
-            self.assertFalse(any("None" in t or "材料可锻造" in t for t in texts))
-            # Clicking MAX when 0 attempts are craftable leaves value at 1 yet still updates the note.
-            box.plus_button.click()
+            # Opening equipment dialog computes target_max immediately and shows craftable count in the bottom hint.
             self.assertEqual(mock_max.call_count, 1)
-            self.assertEqual(box.value(), 1)
             self.assertEqual(box.target_max, 0)
             self.assertFalse(box.plus_button.isEnabled())
             self.assertTrue(any(f"材料可锻造 0 次，{pre_max_note}" in t for t in note_texts(dialog)))
-            # Scanning enough materials invalidates MAX lazily without eagerly recomputing.
+
+            # Scanning enough materials updates the hint when clicking +/- step buttons (not only MAX).
             self.terminal.apply_scan(1, three_attempts_stock, 2)
-            self.tab._tick()
-            self.assertEqual(mock_max.call_count, 1)
-            self.assertIsNone(box.target_max)
-            self.assertTrue(box.plus_button.isEnabled())
-            self.assertFalse(any("材料可锻造" in t for t in note_texts(dialog)))
-            box.plus_button.click()
-            self.assertEqual(mock_max.call_count, 2)
-            self.assertEqual(box.value(), 3)
+            step_buttons["+1"].click()
+            self.assertEqual(box.value(), 2)
             self.assertEqual(box.target_max, 3)
-            self.assertFalse(box.plus_button.isEnabled())
+            self.assertTrue(box.plus_button.isEnabled())
             self.assertTrue(any(f"材料可锻造 3 次，{pre_max_note}" in t for t in note_texts(dialog)))
+            # Scanning the equipment itself hides the red "未盘点" heading badge dynamically.
+            self.terminal.apply_scan(self.terminal.read()["revision"], {**three_attempts_stock, SWORD: 1}, 3)
+            self.tab._tick(force=True)
+            self.assertFalse(uncounted_sep.isVisible())
+            self.assertFalse(uncounted_badge.isVisible())
+            box.plus_button.click()
+            self.assertEqual(box.value(), 3)
+            self.assertFalse(box.plus_button.isEnabled())
+            self.assertEqual(table.rowCount(), len(sword_recipe.ingredients))
+            for r in range(table.rowCount()):
+                self.assertEqual(self._cell(table, r, 3).text(), "—")
             return False
 
         with (
             patch("src.gui.home_terminal_tab.max_craftable", side_effect=real_max_craftable) as mock_max,
             patch.object(Dialog, "exec", autospec=True, side_effect=interact),
         ):
-            self.tab._choose(SWORD)
+            self.tab._choose_quantity(SWORD)
+
+        # Item dialog reserves the same middle recipe slot and bottom note space even when text is empty.
+        self.terminal.apply_scan(self.terminal.read()["revision"], {WOOD: 60, BOARD: 10}, 4)
+        self.tab._tick(force=True)
+        item_heights: list[int] = []
+
+        def inspect_reserved_item(dialog: Dialog) -> bool:
+            dialog.open()
+            self.app.processEvents()
+            table = dialog.findChildren(Table)[0]
+            self.assertEqual(table.geometry().top(), equip_table_top[0])
+            bottom_notes = [
+                lbl
+                for lbl in dialog.findChildren(Label)
+                if lbl.isVisible() and lbl.geometry().top() >= table.geometry().bottom()
+            ]
+            self.assertEqual(len(bottom_notes), 1)
+            self.assertGreaterEqual(bottom_notes[0].height(), bottom_notes[0].fontMetrics().lineSpacing())
+            item_heights.append(dialog.panel.height())
+            return False
+
+        for target_key in (BOARD, BRICK):
+            with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_reserved_item):
+                self.tab._choose_quantity(target_key)
+        self.assertEqual(item_heights[0], item_heights[1])
+
+        # Food hints split recipe/pre-craft strategy above the materials table and accounting strategy below it.
+        for food_key, top_hint, bottom_hint in (
+            (HIGH, "由游戏按高星优先选料。", "成品不限星级，各星级合计入包。"),
+            (LOW, "由游戏按低星优先选料。", "成品不限星级，各星级合计入包。"),
+            (MEATBALLS, "优先使用同星食材，必要时精确混星。仅在预览星级符合要求时开工。", None),
+        ):
+
+            def inspect_food_hints(dialog: Dialog, top_text=top_hint, bottom_text=bottom_hint) -> bool:
+                dialog.open()
+                self.app.processEvents()
+                table = dialog.findChildren(Table)[0]
+                top_label = next(lbl for lbl in dialog.findChildren(Label) if lbl.text() == top_text)
+                top_y = top_label.mapTo(dialog.panel, QPoint(0, 0)).y()
+                self.assertLess(top_y, table.geometry().top())
+                bottom_notes = [
+                    lbl
+                    for lbl in dialog.findChildren(Label)
+                    if lbl.isVisible() and lbl.geometry().top() >= table.geometry().bottom()
+                ]
+                self.assertEqual(len(bottom_notes), 1)
+                if bottom_text is not None:
+                    self.assertIn(bottom_text, bottom_notes[0].text())
+                else:
+                    self.assertNotIn("仅在预览星级符合要求时开工。", bottom_notes[0].text())
+                return False
+
+            with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_food_hints):
+                self.tab._choose_quantity(food_key)
+
+        # Even when an active forging batch covers the same drop pool, equipment preview still lists materials
+        # and scales linearly beyond 4 attempts.
+        four_attempts_stock = {
+            slot.options[0].item.item_id: slot.options[0].count * 6 for slot in sword_recipe.ingredients
+        }
+        rev = self.terminal.read()["revision"]
+        self.terminal.apply_scan(rev, four_attempts_stock, 5)
+        rev = self.terminal.read()["revision"]
+        consumed_one = {slot.options[0].item.item_id: slot.options[0].count for slot in sword_recipe.ingredients}
+        self.terminal.confirm_start(rev, SWORD, sword_recipe, sword_recipe.buildings[0], 1, consumed_one, 9999)
+        self.tab._tick(force=True)
+
+        def inspect_active_pool(dialog: Dialog) -> bool:
+            box = dialog.findChild(_BoundNumberBox)
+            table = dialog.findChildren(Table)[0]
+            assert box is not None
+            self.assertEqual(table.rowCount(), len(sword_recipe.ingredients))
+            one_run_used = {
+                self._cell(table, r, 0).text(): int(self._cell(table, r, 1).text()) for r in range(table.rowCount())
+            }
+            box.setValue(5)
+            five_run_used = {
+                self._cell(table, r, 0).text(): int(self._cell(table, r, 1).text()) for r in range(table.rowCount())
+            }
+            self.assertEqual(five_run_used, {name: qty * 5 for name, qty in one_run_used.items()})
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_active_pool):
+            self.tab._choose_quantity(SWORD)
+
+    def test_quantity_dialog_resizes_immediately_on_content_and_window_changes(self):
+        self.tab.resize(1200, 800)
+        self.app.processEvents()
+        sword_recipe = EQUIPMENT_TARGETS_BY_ID[SWORD].candidates[0].recipe
+        one_run = {slot.options[0].item.item_id: slot.options[0].count for slot in sword_recipe.ingredients}
+        self.terminal.apply_scan(1, {WOOD: 10, BOARD: 6, CARVING: 0, **one_run}, 2)
+        self.tab._tick(force=True)
+
+        # 1. Growing and shrinking material rows resizes the dialog panel immediately (no one-step lag).
+        def inspect_row_growth(dialog: Dialog) -> bool:
+            dialog.open()
+            self.app.processEvents()
+            box = dialog.findChild(_BoundNumberBox)
+            table = dialog.findChildren(Table)[0]
+            assert box is not None
+            self.assertEqual(table.rowCount(), 1)
+            h_one = dialog.panel.height()
+            self.assertEqual(table.height(), 120)
+            box.setValue(2)
+            self.assertEqual(table.rowCount(), 2)
+            self.assertEqual(table.height(), 136)
+            self.assertEqual(dialog.panel.height(), h_one + 16)
+            box.setValue(1)
+            self.assertEqual(table.rowCount(), 1)
+            self.assertEqual(table.height(), 120)
+            self.assertEqual(dialog.panel.height(), h_one)
+            # Direct multi-line note growth triggers panel LayoutRequest resize too.
+            note = next(
+                lbl
+                for lbl in dialog.findChildren(Label)
+                if lbl.isVisible() and lbl.geometry().top() >= table.geometry().bottom()
+            )
+            note.setText("提示内容\n第二行\n第三行")
+            self.app.processEvents()
+            self.assertGreater(dialog.panel.height(), h_one)
+            note.setText("")
+            self.app.processEvents()
+            self.assertEqual(dialog.panel.height(), h_one)
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_row_growth):
+            self.tab._choose_quantity(CARVING)
+
+        # 2. Parent window height/width changes clamp table height so buttons stay visible, and restore cleanly.
+        def inspect_window_resize(dialog: Dialog) -> bool:
+            dialog.open()
+            self.app.processEvents()
+            table = dialog.findChildren(Table)[0]
+            full_table_h = table.height()
+            self.assertGreaterEqual(full_table_h, 228)
+            self.tab.resize(1200, 600)
+            self.app.processEvents()
+            short_table_h = table.height()
+            self.assertLess(short_table_h, full_table_h)
+            self.assertLessEqual(dialog.panel.height(), 600 - 48)
+            ok_bottom = dialog.ok_button.mapTo(dialog, dialog.ok_button.rect().bottomLeft()).y()
+            self.assertLess(ok_bottom, 600)
+            # Narrowing wraps note further; table shrinks smoothly and panel stays within window bounds.
+            self.tab.resize(450, 600)
+            self.app.processEvents()
+            self.assertEqual(dialog.panel.width(), 450 - 48)
+            self.assertLessEqual(dialog.panel.height(), 600 - 48)
+            self.assertLess(table.height(), short_table_h)
+            self.assertLess(dialog.ok_button.mapTo(dialog, dialog.ok_button.rect().bottomLeft()).y(), 600)
+            # Restoring parent size expands panel and table back to full desired size.
+            self.tab.resize(1200, 800)
+            self.app.processEvents()
+            self.assertEqual(dialog.panel.width(), 640)
+            self.assertEqual(table.height(), full_table_h)
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_window_resize):
+            self.tab._choose_quantity(SWORD)
+
+        # 3. Incomplete-plan centered row resizes cleanly when parent window shrinks/restores without scrollbar.
+        unknown = Plan((), Counter(), "unknown", None, 2)
+
+        def inspect_incomplete_resize(dialog: Dialog) -> bool:
+            dialog.open()
+            self.app.processEvents()
+            table = dialog.findChildren(Table)[0]
+            self.assertEqual(table.verticalScrollBar().maximum(), 0)
+            self.tab.resize(1200, 520)
+            self.app.processEvents()
+            self.assertEqual(table.verticalScrollBar().maximum(), 0)
+            self.assertLess(table.rowHeight(0), 80)
+            self.tab.resize(1200, 800)
+            self.app.processEvents()
+            self.assertEqual(table.verticalScrollBar().maximum(), 0)
+            self.assertGreaterEqual(table.rowHeight(0), 80)
+            return False
+
+        with (
+            patch("src.gui.home_terminal_tab.plan", return_value=unknown),
+            patch.object(Dialog, "exec", autospec=True, side_effect=inspect_incomplete_resize),
+        ):
+            self.tab._choose_quantity(BOARD)
 
     def test_virtual_order_details_keep_original_lines(self):
         recipe = VirtualRecipe(((BOARD, 4), (BOARD, 3)), "home.submit_orders")
@@ -392,12 +659,12 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertLess(self.tab.refresh.geometry().right(), self.tab.continue_button.geometry().left())
         self.assertLess(self.tab.tabs.geometry().bottom(), self.tab.search.mapTo(self.tab.view, QPoint(0, 0)).y())
         self.assertEqual(self.tab.names[MEATBALLS], "普通星临者素肉丸")
-        self.assertEqual(self.tab._item_name(MEATBALLS), "普通星临者素肉丸  1★")
+        self.assertEqual(self.tab._item_name(MEATBALLS), "普通星临者素肉丸 · 1★")
         self.assertEqual(self.tab.names[BOARD], "软木板")
         # Non-CJK locales without full prefixed entries fall back cleanly to the translated base name.
         en_widget = SimpleNamespace(tr=lambda s: {"派派粉": "Pie Flour"}.get(s, s))
         self.assertEqual(backpack_item_name(en_widget, 1400601), "Pie Flour")
-        self.assertEqual(format_graded_name(backpack_item_name(en_widget, 1400601), 1), "Pie Flour  1★")
+        self.assertEqual(format_graded_name(backpack_item_name(en_widget, 1400601), 1), "Pie Flour · 1★")
         jp_widget = SimpleNamespace(
             tr=lambda s: {"普通派派粉": "普通のペペパウダー", "派派粉": "ペペパウダー"}.get(s, s)
         )
@@ -437,10 +704,6 @@ class TerminalGuiTests(unittest.TestCase):
         for key in ("inventory", "equipment", "details", "rules"):
             self.assertEqual(self.tab.tabs.item(key).cursor().shape(), Qt.CursorShape.PointingHandCursor)
         for widget in (
-            self.tab.grid,
-            self.tab.grid.viewport(),
-            self.tab.equip_grid,
-            self.tab.equip_grid.viewport(),
             self.tab.item_category,
             self.tab.item_building,
             self.tab.item_rarity,
@@ -448,9 +711,185 @@ class TerminalGuiTests(unittest.TestCase):
             self.tab.equip_slot,
             self.tab.equip_rarity,
             self.tab.refresh,
+            self.tab.stop,
+            self.tab.continue_button,
+            self.tab.add_rule,
+            self.tab.cancel_button,
+        ):
+            self.assertEqual(widget.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+        for widget in (
+            self.tab.grid,
+            self.tab.grid.viewport(),
+            self.tab.equip_grid,
+            self.tab.equip_grid.viewport(),
         ):
             self.assertEqual(widget.cursor().shape(), Qt.CursorShape.ArrowCursor)
         self.assertEqual(self.tab.search.cursor().shape(), Qt.CursorShape.IBeamCursor)
+        self.assertEqual(self.tab.account.cursor().shape(), Qt.CursorShape.IBeamCursor)
+        # Moving cursor over a card switches viewport cursor to PointingHandCursor and restores on leave/empty space.
+        for card_grid, tab_key in ((self.tab.grid, "inventory"), (self.tab.equip_grid, "equipment")):
+            self.tab.tabs.set_current(tab_key)
+            self.app.processEvents()
+            first_rect = card_grid.visualRect(card_grid.model().index(0, 0))
+            pt = QPointF(first_rect.center())
+            move_on = QMouseEvent(
+                QEvent.Type.MouseMove,
+                pt,
+                card_grid.viewport().mapToGlobal(pt),
+                Qt.MouseButton.NoButton,
+                Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            QCoreApplication.sendEvent(card_grid.viewport(), move_on)
+            self.assertEqual(card_grid.viewport().cursor().shape(), Qt.CursorShape.PointingHandCursor)
+            QCoreApplication.sendEvent(card_grid, QEvent(QEvent.Type.Leave))
+            self.assertEqual(card_grid.viewport().cursor().shape(), Qt.CursorShape.ArrowCursor)
+        self.tab.tabs.set_current("inventory")
+        self.app.processEvents()
+
+        # Quantity and rule dialogs keep PointingHandCursor on interactive controls and ArrowCursor on disabled kiln.
+        def inspect_item_dialog_cursors(dialog: Dialog) -> bool:
+            for button in dialog.findChildren(Button):
+                self.assertEqual(button.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+            kiln = dialog.findChild(QCheckBox)
+            assert kiln is not None
+            self.assertEqual(kiln.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+            box = dialog.findChild(_BoundNumberBox)
+            assert box is not None
+            self.assertEqual(box.spin_box.lineEdit().cursor().shape(), Qt.CursorShape.IBeamCursor)
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_item_dialog_cursors):
+            self.tab._choose_quantity(BOARD)
+
+        def inspect_equip_dialog_cursors(dialog: Dialog) -> bool:
+            kiln = dialog.findChild(QCheckBox)
+            assert kiln is not None
+            self.assertFalse(kiln.isEnabled())
+            self.assertEqual(kiln.cursor().shape(), Qt.CursorShape.ArrowCursor)
+            for button in dialog.findChildren(Button):
+                self.assertEqual(button.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_equip_dialog_cursors):
+            self.tab._choose_quantity(SWORD)
+
+        def inspect_rule_dialog_cursors(dialog: Dialog) -> bool:
+            combo = dialog.findChild(SearchableChoiceBox)
+            assert combo is not None
+            self.assertEqual(combo.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+            for check in dialog.findChildren(QCheckBox):
+                self.assertEqual(check.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+            for button in dialog.findChildren(Button):
+                self.assertEqual(button.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_rule_dialog_cursors):
+            self.tab._rule_dialog()
+
+    def test_details_table_order_recipe_icons_and_equip_card_no_top_left_numbers(self):
+        self.terminal.add_request(CARVING, 2)
+        self.terminal.add_request(SWORD, 3)
+        self.tab._tick(force=True)
+        self.tab.tabs.set_current("details")
+        self.app.processEvents()
+        # Requests table (self.history) sits above the recipe plan table (self.details).
+        self.assertLess(self.tab.history.geometry().bottom(), self.tab.details.geometry().top())
+        # Planned recipe rows (both item recipes and forging recipes, including recipes without direct recipe.icon) carry icons.
+        self.assertGreaterEqual(self.tab.details.rowCount(), 2)
+        for r in range(self.tab.details.rowCount()):
+            cell = self.tab.details.item(r, 0)
+            assert cell is not None
+            self.assertFalse(cell.icon().isNull(), f"Row {r} ({cell.text()}) in details table is missing an icon")
+        # Direct recipe_icon coverage across all TERMINAL_RECIPES (including overlapping IDs and fallback icons).
+        for recipe in set(TERMINAL_RECIPES.values()):
+            self.assertFalse(recipe_icon(recipe.recipe_id).isNull(), f"Missing icon for recipe {recipe.recipe_id}")
+        self.assertEqual(
+            recipe_icon(ITEM_RECIPES[BOARD].recipe_id).pixmap(32, 32).toImage(),
+            item_icon(BOARD).pixmap(32, 32).toImage(),
+        )
+
+        # Preview table inside _choose_quantity shows materials only (材料 / 使用库存 / 需制作 / 缺少).
+        def inspect_brick_preview(dialog: Dialog) -> bool:
+            preview_table = dialog.findChildren(Table)[0]
+            headers = [self._header(preview_table, i).text() for i in range(preview_table.columnCount())]
+            self.assertEqual(headers, ["材料", "使用库存", "需制作", "缺少"])
+            rows = [
+                tuple(self._cell(preview_table, r, c).text() for c in range(4)) for r in range(preview_table.rowCount())
+            ]
+            self.assertEqual(rows, [("尘石", "—", "—", "未盘点")])
+            for r in range(preview_table.rowCount()):
+                self.assertFalse(self._cell(preview_table, r, 0).icon().isNull())
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_brick_preview):
+            self.tab._choose_quantity(BRICK)
+
+        # Multi-tier item preview: CARVING x2 with stock={BOARD: 4, WOOD: 10} lists materials only (no CARVING itself).
+        self.terminal.apply_scan(self.terminal.read()["revision"], {BOARD: 4, WOOD: 10}, 2)
+        for req in self.terminal.read()["requests"]:
+            self.terminal.cancel_request(req["id"])
+        self.tab._tick(force=True)
+
+        def inspect_carving_preview(dialog: Dialog) -> bool:
+            box = dialog.findChild(_BoundNumberBox)
+            assert box is not None
+            box.setValue(2)
+            preview_table = dialog.findChildren(Table)[0]
+            rows = [
+                tuple(self._cell(preview_table, r, c).text() for c in range(4)) for r in range(preview_table.rowCount())
+            ]
+            self.assertEqual(
+                rows,
+                [
+                    ("软木", "10", "—", "8"),
+                    ("软木板", "4", "6", "—"),
+                ],
+            )
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_carving_preview):
+            self.tab._choose_quantity(CARVING)
+
+        # Equipment preview lists materials only (no equipment target row itself).
+        sword_recipe = EQUIPMENT_TARGETS_BY_ID[SWORD].candidates[0].recipe
+        sword_stock = {slot.options[0].item.item_id: slot.options[0].count for slot in sword_recipe.ingredients}
+        self.terminal.apply_scan(self.terminal.read()["revision"], sword_stock, 3)
+        self.tab._tick(force=True)
+
+        def inspect_sword_preview(dialog: Dialog) -> bool:
+            preview_table = dialog.findChildren(Table)[0]
+            names = [self._cell(preview_table, r, 0).text() for r in range(preview_table.rowCount())]
+            self.assertNotIn("历战勇士之剑", names)
+            self.assertGreaterEqual(len(names), 1)
+            for r in range(preview_table.rowCount()):
+                self.assertFalse(self._cell(preview_table, r, 0).icon().isNull())
+                self.assertEqual(self._cell(preview_table, r, 3).text(), "—")
+            return False
+
+        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_sword_preview):
+            self.tab._choose_quantity(SWORD)
+
+        with (
+            patch.object(Dialog, "exec", autospec=True, return_value=False),
+            patch.object(self.tab, "_tick") as tick_mock,
+        ):
+            self.tab._rule_dialog()
+            tick_mock.assert_not_called()
+
+        # Equipment cards no longer draw top-left "done/qty" numbers even when an equipment request is active.
+        self.terminal.add_request(SWORD, 3)
+        self.tab._tick(force=True)
+        self.tab.tabs.set_current("equipment")
+        self.app.processEvents()
+        drawn_texts: list[str] = []
+        with patch(
+            "src.gui.home_item_grid._draw_card_label",
+            side_effect=lambda _p, _c, _r, text, *_a, **_kw: drawn_texts.append(text),
+        ):
+            pm = QPixmap(self.tab.equip_grid.viewport().size())
+            self.tab.equip_grid.viewport().render(pm)
+        self.assertFalse(any("/" in text for text in drawn_texts), drawn_texts)
 
     def test_add_edit_disable_and_delete_rule(self):
         def create(dialog):
@@ -719,7 +1158,7 @@ class TerminalGuiTests(unittest.TestCase):
             self.assertEqual(combo.count(), len(TERMINAL_RECIPES))
             edit.setText("普通派派粉")
             self.assertEqual(combo.currentData(), 1400601)
-            self.assertEqual(combo.currentData(Qt.ItemDataRole.DisplayRole), "普通派派粉  1★")
+            self.assertEqual(combo.currentData(Qt.ItemDataRole.DisplayRole), "普通派派粉 · 1★")
             self.assertEqual(combo.choice_model.item_at(combo.choice_model.find_key(1400601)).label, "普通派派粉")
             self.assertEqual(combo.choice_model.item_at(combo.choice_model.find_key(1400601)).grade, 1)
             edit.setText("★")
@@ -934,6 +1373,9 @@ class ForgeCascadeAndLocaleTests(unittest.TestCase):
                 "材料可锻造 {count} 次，每轮按空位最多排 4 次，实际获得件数以入包为准。",
                 "每轮按空位最多排 4 次，实际获得件数以入包为准。",
                 "预计回访",
+                "由游戏按高星优先选料。",
+                "由游戏按低星优先选料。",
+                "成品不限星级，各星级合计入包。",
                 "优先使用同星食材，必要时精确混星。仅在预览星级符合要求时开工。",
                 "全部取消",
                 "取消请求",

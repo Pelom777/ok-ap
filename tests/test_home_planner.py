@@ -455,3 +455,17 @@ class PlanningTests(unittest.TestCase):
             (50140, 1),
         )
         self.assertEqual([(s.item, s.key, s.runs) for s in planner.ready_forging(extra, {8})], [(50140, 18, 1)])
+
+    def test_preview_materials_excludes_target_product_and_splits_used_craft_missing(self):
+        # CARVING (1200001) x2 needs 10 BOARD (350000); stock has 4 BOARD + 10 WOOD (300000) -> crafts 6 BOARD (needs 18 WOOD -> 10 used + 8 missing).
+        base_snapshot = state({300000: 10, 350000: 4})
+        baseline = plan(base_snapshot, lightweight=True)
+        trial = planner.preview_request(base_snapshot, 1200001, 2)
+        result = plan(trial, lightweight=True)
+        self.assertEqual(
+            planner.preview_materials(result, baseline),
+            (
+                planner.MaterialNeed(300000, used=10, craft=0, missing=8),
+                planner.MaterialNeed(350000, used=4, craft=6, missing=0),
+            ),
+        )

@@ -67,6 +67,7 @@ def _number(value, minimum=0, maximum=2147483647):
 
 def _check(text, value):
     check = QCheckBox(text)
+    check.setCursor(Qt.CursorShape.PointingHandCursor)
     check.setChecked(value)
     return check
 
