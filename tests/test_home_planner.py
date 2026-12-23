@@ -429,3 +429,22 @@ class PlanningTests(unittest.TestCase):
             self.assertFalse(fallback.incomplete)
             self.assertEqual(fallback.status, "optimal")
             self.assertEqual(fallback.recipe_runs(), {7: 1, 309001: 5})
+
+        # Unready earlier equipment's opportunistic 4-slot fill must not hide a later immediately ready equipment order.
+        mixed = state(
+            {313011: 0, 305902: 60, 353002: 100, 702: 800, 353012: 40, 313002: 5, 706: 400},
+            (50045, 1),
+            (50140, 1),
+        )
+        self.assertEqual([(s.item, s.key, s.runs) for s in planner.ready_forging(mixed, set())], [(50140, 18, 1)])
+        locked_plan = plan(mixed, unavailable={8}, lightweight=True)
+        self.assertFalse(locked_plan.missing)
+        self.assertEqual(locked_plan.recipe_runs(), {7: 3, 18: 1, 309001: 15})
+        self.assertEqual([(s.item, s.key, s.runs) for s in planner.ready_forging(mixed, {8})], [(50140, 18, 1)])
+        # Even with extra non-shared inputs, 50140's opportunistic fill still respects 50045's global reservation.
+        extra = state(
+            {313011: 0, 305902: 60, 353002: 100, 702: 800, 353012: 40, 313002: 20, 706: 1600},
+            (50045, 1),
+            (50140, 1),
+        )
+        self.assertEqual([(s.item, s.key, s.runs) for s in planner.ready_forging(extra, {8})], [(50140, 18, 1)])

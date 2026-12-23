@@ -993,3 +993,20 @@ class ForgeAutomationTests(unittest.TestCase):
         actual = self.panel.start_batch(detail, recipe, requested=3, free_slots=4)
         self.assertEqual(actual.quantity, 3)
         self.assertEqual(self.clicks, [plus_coord, plus_coord, plus_coord, plus_coord, start_coord])
+
+        # 5. Late quantity input lands between clamped preview (2) and Start -> still record observed 3 (<= desired 4).
+        self.clicks.clear()
+        self.panel.read_quantity = Mock(side_effect=[1, 2, 2])
+        self.panel.count_idle_slots = Mock(side_effect=[4, 4, 1, 1, 1])
+        self._replay_frames([detail] * 10)
+        actual = self.panel.start_batch(detail, recipe, requested=4, free_slots=4)
+        self.assertEqual(actual.quantity, 3)
+        self.assertEqual(self.clicks, [max_coord, start_coord])
+
+        # Exceeding the caller's desired ceiling (3 > requested 2) is still rejected.
+        self.clicks.clear()
+        self.panel.read_quantity = Mock(side_effect=[1, 2, 2])
+        self.panel.count_idle_slots = Mock(side_effect=[4, 4, 1, 1, 1])
+        self._replay_frames([detail] * 10)
+        actual = self.panel.start_batch(detail, recipe, requested=2, free_slots=4)
+        self.assertEqual(actual.quantity, 0)

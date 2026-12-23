@@ -511,7 +511,7 @@ class ForgePanel:
                     previous = state
                     changed |= idle != free_slots
                     if streak >= self.SETTLE_FRAMES and idle < free_slots:
-                        if free_slots - idle > actual:
+                        if free_slots - idle > desired:
                             break
                         return StartedBatch(free_slots - idle, tuple(inputs))
                     if changed or streak < self.SETTLE_FRAMES or self.task.active_time() < retry_at:

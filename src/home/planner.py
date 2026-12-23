@@ -333,7 +333,13 @@ def ready_forging(snapshot, locked, *, limit=None):
         stock = available.copy()
         earlier = [r for r in sub["requests"] if r["id"] < first_id]
         if earlier:
-            prefix = plan({**sub, "requests": earlier}, unavailable=locked, lightweight=True, limit=limit)
+            prefix = plan(
+                {**sub, "requests": earlier},
+                unavailable=locked,
+                lightweight=True,
+                limit=limit,
+                fill_forging=False,
+            )
             if prefix.incomplete:
                 return
             # Reserve even inputs of steps blocked on slots or other materials.
@@ -491,6 +497,7 @@ def plan(
     limit=None,
     lightweight=False,
     executing=False,
+    fill_forging=True,
 ):
     """Times are seconds relative to now, except next_ready_at (ledger wall clock)."""
     now = time.time() if now is None else now
@@ -519,9 +526,10 @@ def plan(
             result, counts = _balance(snapshot, graph, accounting)
             if not result:
                 continue
-            graph, result, counts = _upgrade_forging_balance(
-                snapshot, current, unavailable, graph, result, counts, accounting, lightweight=lightweight
-            )
+            if fill_forging:
+                graph, result, counts = _upgrade_forging_balance(
+                    snapshot, current, unavailable, graph, result, counts, accounting, lightweight=lightweight
+                )
             if not level:
                 shortage = result.missing
                 steps = result.steps
