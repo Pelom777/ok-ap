@@ -223,11 +223,11 @@ def _binary_max(feasible, limit, *, budget=None):
     return low
 
 
-def _sub_limit(limit, cap_ms):
+def _sub_limit(limit, cap_ms, *, share=1.0):
     if limit is None:
         return opt.TimeLimit(cap_ms)
     remaining = limit.remaining_ms()
-    return opt.TimeLimit(cap_ms if remaining is None else min(cap_ms, remaining), cancel=limit.reached)
+    return opt.TimeLimit(cap_ms if remaining is None else min(cap_ms, remaining * share), cancel=limit.reached)
 
 
 def _upgrade_forging_balance(snapshot, rows, unavailable, graph, result, counts, limit, *, lightweight):
@@ -354,7 +354,8 @@ def ready_forging(snapshot, locked, *, limit=None):
         if any(r["item"] != item for r in sub["requests"]):
             comp_key = tuple(r["id"] for r in sub["requests"])
             if comp_key not in global_plans:
-                global_plans[comp_key] = plan(sub, unavailable=locked, lightweight=True, limit=limit)
+                fill_limit = _sub_limit(limit, _FORGE_UPGRADE_CAP_MS, share=0.5)
+                global_plans[comp_key] = plan(sub, unavailable=locked, lightweight=True, limit=fill_limit)
             global_plan = global_plans[comp_key]
             if global_plan.incomplete:
                 fill_stock = Counter()

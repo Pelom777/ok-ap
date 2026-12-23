@@ -379,6 +379,13 @@ class PlanningTests(unittest.TestCase):
         scarce = state({**base_stock, 353002: 5}, (50045, 1), (1200019, 1))
         self.assertEqual(next(planner.ready_forging(scarce, set())).runs, 1)
 
+        # If the optional global fill plan times out, outer limit stays alive and ready_forging falls back to base_runs.
+        outer_limit = opt.TimeLimit(150)
+        with patch.object(planner, "_sub_limit", return_value=opt.TimeLimit(0)):
+            fallback_ready = next(planner.ready_forging(plenty, set(), limit=outer_limit))
+        self.assertFalse(outer_limit.stopped)
+        self.assertEqual((fallback_ready.key, fallback_ready.runs), (7, 1))
+
         # Ordinary max_craftable lets existing 50045 keep its 1 guaranteed run and yield opportunistic fill slots.
         only_equip = state({**base_stock, 353002: 20}, (50045, 1))
         self.assertEqual(max_craftable(only_equip, 1200019), 3)
