@@ -217,12 +217,17 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(max_craftable(snapshot(abundant), 50045), 10)
         self.assertEqual(plan_crafting(snapshot(abundant, (50045, 1)))[0][7], 4)
         self.assertEqual(plan_crafting(snapshot(abundant, (50045, 10)))[0][7], 4)
-        # Regular waves pick one material combo per visit (3 runs of 353012 instead of splitting 1+3).
+        # Post-processing expands the chosen single stack without switching stacks (353007 costs 24/run);
+        # ready_forging picks best ready single stack (353012: 3 runs), while capacity mixes 1 + 3 = 4.
         split_stock = {313011: 20, 313002: 20, 704: 1600, 353007: 24, 353012: 36, 50139: 0}
-        split_plan = planner.plan(snapshot(split_stock, (50139, 1)), lightweight=True)
+        split_snap = snapshot(split_stock, (50139, 1))
+        split_plan = planner.plan(split_snap, lightweight=True)
         self.assertFalse(split_plan.missing)
-        self.assertEqual([(s.item, s.runs) for s in split_plan.steps], [(50139, 3)])
+        self.assertEqual([(s.item, s.runs) for s in split_plan.steps], [(50139, 1)])
+        self.assertEqual(next(planner.ready_forging(split_snap, set())).runs, 3)
         self.assertEqual(max_craftable(snapshot(split_stock), 50139), 4)
+        # When the chosen stack (353007) has surplus for 2 runs (48), post-processing fills to 2 runs.
+        self.assertEqual(plan_crafting(snapshot({**split_stock, 353007: 48}, (50139, 1)))[0][17], 2)
 
     def test_same_pool_equipment_fills_four_slots_and_preserves_max_craftable(self):
         stock = {313011: 500, 313002: 500, 704: 20000, 353012: 500, 50139: 0, 50138: 0}
@@ -271,13 +276,14 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(max_craftable(snapshot({**stock, 353005: 30}), 50133), 5)
         self.assertEqual(max_craftable(snapshot({**stock, 353012: 24}), 50133), 5)
 
-    def test_ready_forging_fills_slots_while_reserving_earlier_orders(self):
-        stock = {313011: 10, 353002: 10, 702: 400, 353012: 16, 303004: 15, 300000: 5}
-        first = snapshot(stock, (50045, 1), (1200019, 1), (50045, 1))
-        self.assertEqual(next(planner.ready_forging(first, set())).runs, 2)
-        # When 1200019 is earlier, its 5 ingots are reserved so 50045 only uses the remaining 5 (1 run).
-        after = snapshot(stock, (1200019, 1), (50045, 1))
-        self.assertEqual(next(planner.ready_forging(after, set())).runs, 1)
+    def test_later_forge_runs_cannot_jump_an_intervening_order(self):
+        stock = {313011: 10, 353002: 10, 702: 400, 353012: 16}
+        state = snapshot(stock, (50045, 1), (1200019, 1), (50045, 1))
+        self.assertEqual(next(planner.ready_forging(state, set())).runs, 1)
+        # When surplus exceeds intervening 1200019's 5 ingots, ready_forging fills up to 4 slots from surplus.
+        plenty = {313011: 25, 353002: 25, 702: 1000, 353012: 40}
+        self.assertEqual(next(planner.ready_forging(snapshot(plenty, (50045, 1), (1200019, 1)), set())).runs, 4)
+        self.assertEqual(next(planner.ready_forging(snapshot(plenty, (1200019, 1), (50045, 1)), set())).runs, 4)
 
     def test_single_forge_batch_covers_two_possible_targets(self):
         state = snapshot({313011: 10, 353002: 10, 702: 400, 353012: 16}, (50045, 2), (50028, 1))

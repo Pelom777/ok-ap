@@ -965,11 +965,31 @@ class ForgeAutomationTests(unittest.TestCase):
         self.assertEqual(actual.quantity, 1)
         self.assertEqual(self.clicks, [max_coord, max_coord, max_coord, start_coord])
 
-        # 3. PLUS climbs 1 -> 2 (< limit 3) then stalls across 3 clicks -> accept 2 and start.
+        # 3. PLUS climbs 1 -> 2 (< limit 3) then stalls across 3 clicks -> accept 2 after retry_at settles.
         self.clicks.clear()
-        self.panel.read_quantity = Mock(side_effect=[1] + [2] * 25)
+        self.panel.read_quantity = Mock(side_effect=[1] + [2] * 30)
         self.panel.count_idle_slots = Mock(side_effect=[4, 4, 2, 2, 2])
-        self._replay_frames([detail] * 25)
+        self._replay_frames([detail] * 30)
         actual = self.panel.start_batch(detail, recipe, requested=3, free_slots=4)
         self.assertEqual(actual.quantity, 2)
+        self.assertEqual(self.clicks, [plus_coord, plus_coord, plus_coord, plus_coord, start_coord])
+
+        # 4. Delayed 3rd stalled PLUS lands inside retry_at window -> wait out retry_at and observe 3 instead of 2.
+        self.clicks.clear()
+        reads_after_third = 0
+
+        def delayed_read(_frame: MatLike) -> int:
+            nonlocal reads_after_third
+            if not self.clicks:
+                return 1
+            if len(self.clicks) < 4:
+                return 2
+            reads_after_third += 1
+            return 2 if reads_after_third <= 2 else 3
+
+        self.panel.read_quantity = Mock(side_effect=delayed_read)
+        self.panel.count_idle_slots = Mock(side_effect=[4, 4, 1, 1, 1])
+        self._replay_frames([detail] * 30)
+        actual = self.panel.start_batch(detail, recipe, requested=3, free_slots=4)
+        self.assertEqual(actual.quantity, 3)
         self.assertEqual(self.clicks, [plus_coord, plus_coord, plus_coord, plus_coord, start_coord])

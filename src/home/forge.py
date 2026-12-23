@@ -377,6 +377,7 @@ class ForgePanel:
         max_from = None
         stalled_value = None
         stalled_clicks = 0
+        stalled_frames = 0
         retry_at = 0.0
         for frame in self.task.loop(8, raise_if_time_out=False):
             if frame is None or not self.on_recipe(frame, recipe) or not forge_quantity_controls_visible(frame):
@@ -384,20 +385,33 @@ class ForgePanel:
                 max_from = None
                 stalled_value = None
                 stalled_clicks = 0
+                stalled_frames = 0
                 continue
             if not forge_targeting_unset(frame):
                 raise ForgeTargetingOccupiedError(self.task.tr("锻造定向槽非空，请清空后再试。"))
             number = 0 if has_forge_red_ingredient_count(frame) else self.read_quantity(frame)
             if number is None:
                 previous = None
+                stalled_frames = 0
                 continue
             if number == previous:
                 if number in (0, limit):
                     return frame, number
                 if max_from is not None and max_from < number < limit:
                     return frame, number
-                if stalled_value == number and stalled_clicks >= 3 and 0 < number < limit:
+            if (
+                stalled_value == number
+                and stalled_clicks >= 3
+                and 0 < number < limit
+                and self.task.active_time() >= retry_at
+            ):
+                stalled_frames += 1
+                if stalled_frames >= 2:
                     return frame, number
+                previous = number
+                self.task.sleep(0.1)
+                continue
+            stalled_frames = 0
             if number and number != limit and self.task.active_time() >= retry_at:
                 if limit == free_slots:
                     pos = FORGE_MAX_POS
