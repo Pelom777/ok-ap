@@ -15,7 +15,7 @@ from ok.ui.qt.kit.tabs import TabItem, TabStrip
 from ok.ui.qt.kit.theme import theme
 from ok.ui.qt.tasks.tasks_page import start_pending, start_task, stop_task, task_status
 from ok.ui.qt.widget.CustomTab import CustomTab
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QBoxLayout,
@@ -65,8 +65,8 @@ from src.gui.home_item_grid import (
     priority_names,
     warm_pinyin_async,
 )
-from src.home.planner import plan
-from src.home.scheduler import max_craftable, preview_request, required_items
+from src.home.planner import isolated_snapshot, max_craftable, plan, preview_request
+from src.home.scheduler import required_items
 from src.home.terminal import (
     MAX_EQUIP_QUANTITY,
     MAX_QUANTITY,
@@ -131,6 +131,8 @@ def _cell_button(button: Button) -> QWidget:
 class _BoundNumberBox(NumberBox):
     """NumberBox whose side buttons jump to MIN and the currently craftable MAX."""
 
+    bounds_applied = Signal()
+
     def __init__(
         self,
         value: int,
@@ -143,7 +145,7 @@ class _BoundNumberBox(NumberBox):
     ) -> None:
         self._max_value = max_value
         self._before_max = before_max
-        self._target_max = 0
+        self._target_max: int | None = None
         super().__init__(value, minimum, maximum, parent=parent)
         self._spin.setKeyboardTracking(True)
         self.minus_button.clicked.disconnect(self._spin.stepDown)
@@ -157,7 +159,11 @@ class _BoundNumberBox(NumberBox):
             button.setAutoRepeat(False)
             button.clicked.connect(handler)
         self._sync_button_widths()
-        self.refresh_bounds()
+        self._sync_buttons()
+
+    @property
+    def target_max(self) -> int | None:
+        return self._target_max
 
     def _sync_button_widths(self) -> None:
         if not hasattr(self, "minus_button") or not hasattr(self, "plus_button"):
@@ -183,9 +189,17 @@ class _BoundNumberBox(NumberBox):
     def _set_max(self) -> None:
         if self._before_max is not None:
             self._before_max()
-        self.refresh_bounds()
-        if self._target_max >= int(self._spin.minimum()):
+        if self._target_max is None:
+            self.refresh_bounds()
+        previous = int(self._spin.value())
+        if self._target_max is not None and self._target_max >= int(self._spin.minimum()):
             self.setValue(self._target_max)
+        if int(self._spin.value()) == previous:
+            self.bounds_applied.emit()
+
+    def invalidate_bounds(self) -> None:
+        self._target_max = None
+        self._sync_buttons()
 
     def refresh_bounds(self) -> None:
         self._target_max = max(0, min(int(self._spin.maximum()), int(self._max_value())))
@@ -195,7 +209,10 @@ class _BoundNumberBox(NumberBox):
         value = int(self._spin.value())
         minimum = int(self._spin.minimum())
         self.minus_button.setEnabled(self.isEnabled() and value > minimum)
-        self.plus_button.setEnabled(self.isEnabled() and self._target_max >= minimum and value != self._target_max)
+        self.plus_button.setEnabled(
+            self.isEnabled()
+            and (self._target_max is None or (self._target_max >= minimum and value != self._target_max))
+        )
 
 
 class HomeTerminalTab(CustomTab):
@@ -828,17 +845,19 @@ class HomeTerminalTab(CustomTab):
         qty_label = Label(self.tr("目标数量") if equipment else self.tr("制作数量"), "strong")
         dialog.body.addWidget(qty_label)
 
-        def maximum():
-            return max_craftable(self.state, key, kiln=kiln.isChecked())
-
         number = _BoundNumberBox(
-            1, 1, MAX_EQUIP_QUANTITY if equipment else MAX_QUANTITY, maximum, before_max=self._tick
+            1,
+            1,
+            MAX_EQUIP_QUANTITY if equipment else MAX_QUANTITY,
+            lambda: max_craftable(self.state, key, kiln=kiln.isChecked()),
+            before_max=self._tick,
         )
         number.spin_box.setAccessibleName(qty_label.text())
         for sign in (1, -1):
             line = QHBoxLayout()
             for n in (1, 5, 10, 50) if equipment else (1, 10, 100, 1000):
                 button = Button(f"{n * sign:+}", size="small")
+                button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
                 button.clicked.connect(lambda _, step=n * sign: number.setValue(int(number.value()) + step))
                 line.addWidget(button, 1)
             dialog.body.addLayout(line)
@@ -862,9 +881,12 @@ class HomeTerminalTab(CustomTab):
             )
 
         def refresh_plan():
-            trial = preview_request(self.state, key, int(number.value()), kiln=kiln.isChecked())
+            allow_kiln = kiln.isChecked()
+            qty = int(number.value())
+            sub = isolated_snapshot(self.state, key, kiln=allow_kiln)
+            trial = preview_request(sub, key, qty, kiln=allow_kiln)
             result = plan(trial, lightweight=True)
-            baseline = plan(self.state, lightweight=True)
+            baseline = plan(sub, lightweight=True)
             table.setRowCount(0)
             if result.incomplete or baseline.incomplete:
                 note.setText(self.tr("计划计算未完成，材料缺口未知。"))
@@ -873,9 +895,14 @@ class HomeTerminalTab(CustomTab):
             unknown = required_items(trial) - self.state["stock"].keys()
             messages = []
             if equipment:
-                messages.append(
-                    self.tr("材料可锻造 {count} 次，实际获得件数以入包为准。").format(count=number._target_max)
-                )
+                if number.target_max is None:
+                    messages.append(self.tr("每轮按空位最多排 4 次，实际获得件数以入包为准。"))
+                else:
+                    messages.append(
+                        self.tr("材料可锻造 {count} 次，每轮按空位最多排 4 次，实际获得件数以入包为准。").format(
+                            count=number.target_max
+                        )
+                    )
             if unknown:
                 messages.append(self.tr("未盘点") + " · " + "、".join(self._item_name(i) for i in sorted(unknown)))
             note.setText("\n".join(messages))
@@ -888,11 +915,12 @@ class HomeTerminalTab(CustomTab):
             table.setFixedHeight(min(240, max(100, table.rowCount() * 46 + 44)))
 
         def refresh_dialog():
-            number.refresh_bounds()
+            number.invalidate_bounds()
             refresh_plan()
 
         kiln.stateChanged.connect(lambda _: refresh_dialog())
         number.valueChanged.connect(lambda _: refresh_plan())
+        number.bounds_applied.connect(refresh_plan)
         refresh_plan()
         self._dialog = dialog
         self._refresh_open_dialog = refresh_dialog

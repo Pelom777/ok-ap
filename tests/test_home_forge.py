@@ -929,3 +929,47 @@ class ForgeAutomationTests(unittest.TestCase):
                 planned_slots={1: 1},
             )
         self.assertNotIn((round(FORGE_START_POS[0], 4), round(FORGE_START_POS[1], 4)), self.clicks)
+
+    def test_quantity_preview_accepts_game_clamped_max_and_stalled_plus(self) -> None:
+        recipe = FORGING_RECIPES["blazing_flame_guard_4"]
+        detail = _paste_fixture("detail_lieyan_4_max4.webp", 965, 268)
+        self.panel.on_building = Mock(return_value=True)
+        self.panel.count_claim_baskets = Mock(return_value=0)
+        max_coord = (round(FORGE_MAX_POS[0], 4), round(FORGE_MAX_POS[1], 4))
+        plus_coord = (round(FORGE_PLUS_POS[0], 4), round(FORGE_PLUS_POS[1], 4))
+        start_coord = (round(FORGE_START_POS[0], 4), round(FORGE_START_POS[1], 4))
+
+        # 1. MAX jumps from 1 to game-clamped 2 (< limit 4) without red digits -> accept 2 and start.
+        self.clicks.clear()
+        self.panel.read_quantity = Mock(side_effect=[1, 2, 2])
+        self.panel.count_idle_slots = Mock(side_effect=[4, 4, 2, 2, 2])
+        self._replay_frames([detail] * 10)
+        actual = self.panel.start_batch(detail, recipe, requested=4, free_slots=4)
+        self.assertEqual(actual.quantity, 2)
+        self.assertEqual(self.clicks, [max_coord, start_coord])
+
+        # 2. MAX stays capped at 1 -> device-rejected click does not count; accept 1 after 3 sent clicks.
+        self.clicks.clear()
+        reject_first = iter([False, True, True, True, True])
+
+        def click_with_rejection(x: float = -1, y: float = -1, **kwargs: object) -> bool:
+            if next(reject_first, True) is False:
+                return False
+            return self._record_click(x, y, **kwargs)
+
+        with patch.object(self.task, "click", side_effect=click_with_rejection):
+            self.panel.read_quantity = Mock(return_value=1)
+            self.panel.count_idle_slots = Mock(side_effect=[4, 4, 3, 3, 3])
+            self._replay_frames([detail] * 25)
+            actual = self.panel.start_batch(detail, recipe, requested=4, free_slots=4)
+        self.assertEqual(actual.quantity, 1)
+        self.assertEqual(self.clicks, [max_coord, max_coord, max_coord, start_coord])
+
+        # 3. PLUS climbs 1 -> 2 (< limit 3) then stalls across 3 clicks -> accept 2 and start.
+        self.clicks.clear()
+        self.panel.read_quantity = Mock(side_effect=[1] + [2] * 25)
+        self.panel.count_idle_slots = Mock(side_effect=[4, 4, 2, 2, 2])
+        self._replay_frames([detail] * 25)
+        actual = self.panel.start_batch(detail, recipe, requested=3, free_slots=4)
+        self.assertEqual(actual.quantity, 2)
+        self.assertEqual(self.clicks, [plus_coord, plus_coord, plus_coord, plus_coord, start_coord])

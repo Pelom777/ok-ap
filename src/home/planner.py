@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from functools import cache
 from graphlib import TopologicalSorter
-from itertools import groupby, pairwise, product
+from itertools import pairwise, product
 from math import ceil
 
 from src.data.home_buildings import HomeBuilding
@@ -15,6 +15,7 @@ from src.data.home_orders import (
     FOOD_PRIORITIES,
     ITEM_RECIPES,
     TERMINAL_RECIPES,
+    output_ids,
 )
 from src.data.home_recipes import ForgingRecipe, HomeRecipe
 from src.home import optimization as opt
@@ -31,6 +32,7 @@ from src.home.terminal import (
 )
 
 FORGE_VISIT_LIMIT = 4
+_CAPACITY_PREFIX = "capacity:"
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,18 +121,119 @@ def _requests(snapshot, include_equipment):
     ]
 
 
+@cache
+def _item_closure(item, kiln=False, *, target=False):
+    """All real/virtual keys and same-pool equipment IDs reachable from ``item``."""
+    found = set()
+    visited = set()
+
+    def visit(key, allow_kiln, *, is_target=False):
+        found.add(key)
+        found.update(output_ids(key))
+        state = (key, allow_kiln, is_target)
+        if state in visited:
+            return
+        visited.add(state)
+        if key in TERMINAL_RECIPES:
+            recipe = TERMINAL_RECIPES[key]
+            if not is_target and not allow_kiln and HomeBuilding.ELEMENTAL_KILN in recipe.buildings:
+                return
+            recipes = (recipe,)
+        elif key in EQUIPMENT_TARGETS_BY_ID:
+            candidates = EQUIPMENT_TARGETS_BY_ID[key].candidates
+            for candidate in candidates:
+                for prod in candidate.recipe.possible_products:
+                    found.add(prod.item.item_id)
+            recipes = tuple(candidate.recipe for candidate in candidates)
+            allow_kiln = False
+        else:
+            return
+        for recipe in recipes:
+            for slot in recipe.ingredients:
+                for option in slot.options:
+                    visit(option.item.item_id, allow_kiln)
+
+    visit(item, kiln, is_target=target)
+    return frozenset(found)
+
+
+def _row_closure(row):
+    kiln = row.get("kiln", False)
+    if "recipe" in row:
+        items = {row["item"]}
+        for key, _ in remaining_inputs(row).values():
+            items.update(_item_closure(key, kiln, target=False))
+        return items
+    return set(_item_closure(row["item"], kiln, target=True))
+
+
+def isolated_snapshot(snapshot, item, *, kiln=False):
+    """Return the connected component of ``snapshot`` that can interact with ``item``."""
+    rows = _requests(snapshot, True)
+    if isinstance(item, VirtualRecipe):
+        frontier = set()
+        for key, _ in item.ingredients:
+            frontier.update(_item_closure(key, kiln, target=False))
+    else:
+        frontier = set(_item_closure(item, kiln, target=True))
+    closures = [(row, _row_closure(row)) for row in rows]
+    included = set()
+    changed = True
+    while changed:
+        changed = False
+        for i, (_, items) in enumerate(closures):
+            if i not in included and not frontier.isdisjoint(items):
+                included.add(i)
+                frontier.update(items)
+                changed = True
+    comp_rows = [row for i, (row, _) in enumerate(closures) if i in included]
+    comp_batches = [
+        batch
+        for batch in snapshot["batches"]
+        if batch["item"] in frontier or not frontier.isdisjoint(batch_outputs(batch))
+    ]
+    return {
+        "revision": snapshot["revision"],
+        "requests": comp_rows,
+        "batches": comp_batches,
+        "stock": snapshot["stock"],
+    }
+
+
+def _binary_max(feasible, limit, *, budget=None):
+    if limit <= 0 or (budget is not None and budget.stopped) or not feasible(1):
+        return 0
+    low = high = 1
+    while high < limit and (budget is None or not budget.stopped):
+        probe = min(limit, high * 2)
+        if feasible(probe):
+            low = high = probe
+        else:
+            high = probe
+            break
+    else:
+        return low
+    while low + 1 < high and (budget is None or not budget.stopped):
+        mid = (low + high) // 2
+        if feasible(mid):
+            low = mid
+        else:
+            high = mid
+    return low
+
+
 def ready_forging(snapshot, locked, *, limit=None):
-    """Yield immediately affordable batches in request and candidate order, ignoring future supply."""
+    """Yield immediately affordable single-combo batches filling up to 4 slots in request and candidate order."""
     available = available_stock(snapshot)
     active = {key for b in snapshot["batches"] if "attempts" in b for key in batch_outputs(b)}
-    # Combining non-adjacent orders would let later runs jump the queue.
     requests = sorted(snapshot["requests"], key=lambda r: r["id"])
-    for item, rows in groupby(requests, key=lambda r: r["item"]):
-        if item not in EQUIPMENT_TARGETS_BY_ID or item in active:
+    seen = set()
+    for row in requests:
+        item = row["item"]
+        if item not in EQUIPMENT_TARGETS_BY_ID or item in active or item in seen:
             continue
-        orders = list(rows)
-        first_id = orders[0]["id"]
-        quantity = sum(r["remaining"] for r in orders)
+        seen.add(item)
+        first_id = row["id"]
         stock = available.copy()
         earlier = [r for r in requests if r["id"] < first_id]
         if earlier:
@@ -152,7 +255,7 @@ def ready_forging(snapshot, locked, *, limit=None):
                 if limit is not None and limit.reached():
                     return
                 step = Step(item, recipe, 1, inputs, first_id)
-                runs = min(quantity, FORGE_VISIT_LIMIT, *(stock[k] // cost for k, cost in step.costs().items()))
+                runs = min(FORGE_VISIT_LIMIT, *(stock[k] // cost for k, cost in step.costs().items()))
                 if runs > 0 and (best is None or runs > best.runs):
                     best = replace(step, runs=runs)
             if best:
@@ -173,34 +276,36 @@ def preview_request(snapshot, item, quantity, *, kiln=False):
 def max_craftable(snapshot, item, *, kiln=False):
     """Additional units or attempts without increasing an existing shortfall."""
     equip = item in EQUIPMENT_TARGETS_BY_ID
-    if equip and any(item in batch_outputs(b) for b in snapshot["batches"]):
-        return 0
+    sub = isolated_snapshot(snapshot, item, kiln=kiln)
     # Share one deadline across all binary-search probes. A single difficult
     # ingot split may need more time than a routine preview.
     budget = opt.TimeLimit(500)
-    before = plan(snapshot, lightweight=True, limit=budget).missing
+    baseline = plan(sub, lightweight=True, limit=budget)
+    before = baseline.missing
+    fixed_forge = {s.item: s for s in baseline.steps if isinstance(s.recipe, ForgingRecipe)} if equip else None
+    probe_key = f"{_CAPACITY_PREFIX}{item}"
 
     def fits(n):
         if budget.reached():
             return False
-        trial = preview_request(snapshot, item, n, kiln=kiln)
+        trial = sub if equip else preview_request(sub, item, n, kiln=kiln)
         try:
-            graph = _graph(trial, _requests(trial, True), (), item if equip else None, budget)
+            graph = _graph(
+                trial,
+                _requests(trial, True),
+                (),
+                budget,
+                capacity_probe=(item, n) if equip else None,
+                fixed_forge=fixed_forge,
+            )
             result = _settle_balance(trial, graph, budget, allowance=before)
-            return result is not None and (not equip or any(graph.groups[p].item == item for p, _ in result.counts))
+            return result is not None and (
+                not equip or any(graph.groups[p].item == probe_key for p, _ in result.counts)
+            )
         except _BudgetExpired:
             return False
 
-    if not fits(1):
-        return 0
-    lo, hi = 1, MAX_EQUIP_QUANTITY if equip else MAX_QUANTITY
-    while lo < hi and not budget.stopped:
-        mid = (lo + hi + 1) // 2
-        if fits(mid):
-            lo = mid
-        else:
-            hi = mid - 1
-    return lo
+    return _binary_max(fits, MAX_EQUIP_QUANTITY if equip else MAX_QUANTITY, budget=budget)
 
 
 @dataclass(frozen=True, slots=True)
@@ -264,7 +369,6 @@ def plan(
     now=None,
     limit=None,
     lightweight=False,
-    capacity_item=None,
     executing=False,
 ):
     """Times are seconds relative to now, except next_ready_at (ledger wall clock)."""
@@ -289,7 +393,7 @@ def plan(
             )
         try:
             current = rows[: min(3, len(rows) // 2)] if level else rows
-            graph = _graph(snapshot, current, unavailable, capacity_item, primary)
+            graph = _graph(snapshot, current, unavailable, primary)
             accounting = primary
             if not lightweight and primary.deadline is not None:
                 accounting = opt.TimeLimit(
@@ -353,15 +457,26 @@ class _Graph:
     variants: list[tuple[Step, ...]]
 
 
-def _graph(snapshot, rows, unavailable, capacity_item, limit, cards=(), kiln=False):
+def _graph(
+    snapshot,
+    rows,
+    unavailable,
+    limit,
+    *,
+    cards=(),
+    kiln=False,
+    capacity_probe=None,
+    fixed_forge=None,
+):
     """Collect legal variants and their dependencies without consulting inventory."""
     _, outstanding = allocate_batches(rows, snapshot["batches"])
     active = {key for b in snapshot["batches"] if "attempts" in b for key in batch_outputs(b)}
     targets = Counter()
+    fill_limits = {}
     virtual = {}
     edges = TopologicalSorter()
     variants = {}
-    locks = {}
+    locks: dict[tuple[int | str, bool], tuple[frozenset[int | str], ...]] = {}
 
     def visit(item, restricted, rid):
         _check_limit(limit)
@@ -374,15 +489,20 @@ def _graph(snapshot, rows, unavailable, capacity_item, limit, cards=(), kiln=Fal
             row = virtual[item]
             choices.append(Step(item, row["recipe"], 1, tuple(remaining_inputs(row).values()), rid))
         elif item in EQUIPMENT_TARGETS_BY_ID:
-            pools = []
-            for candidate in EQUIPMENT_TARGETS_BY_ID[item].candidates:
-                recipe = candidate.recipe
-                pool = frozenset(p.item.item_id for p in recipe.possible_products)
-                if recipe.recipe_id in unavailable or pool & active:
-                    continue
-                for inputs in _forge_parts(recipe, limit):
-                    choices.append(Step(item, recipe, 1, inputs, rid))
-                    pools.append(pool)
+            pools: list[frozenset[int | str]] = []
+            if fixed_forge is not None and item in fixed_forge:
+                planned = fixed_forge[item]
+                choices.append(replace(planned, runs=1))
+                pools.append(frozenset(p.item.item_id for p in planned.recipe.possible_products))
+            else:
+                for candidate in EQUIPMENT_TARGETS_BY_ID[item].candidates:
+                    recipe = candidate.recipe
+                    pool = frozenset(p.item.item_id for p in recipe.possible_products)
+                    if recipe.recipe_id in unavailable or pool & active:
+                        continue
+                    for inputs in _forge_parts(recipe, limit):
+                        choices.append(Step(item, recipe, 1, inputs, rid))
+                        pools.append(pool)
             locks[node] = tuple(pools)
         elif home := TERMINAL_RECIPES.get(item):
             if not restricted or HomeBuilding.ELEMENTAL_KILN not in home.buildings:
@@ -399,15 +519,45 @@ def _graph(snapshot, rows, unavailable, capacity_item, limit, cards=(), kiln=Fal
         n = row["remaining"] if equip else outstanding.get(row["id"], 0)
         if not n or item in active:
             continue
+        if equip and fixed_forge is not None and item not in fixed_forge:
+            continue
         if "recipe" in row:
             virtual[item] = row
         recipe = TERMINAL_RECIPES.get(item)
         restricted = not row.get("kiln") and not (recipe and HomeBuilding.ELEMENTAL_KILN in recipe.buildings)
         node = item, restricted
-        targets[node] += n
-        if equip and item != capacity_item:
-            targets[node] = min(targets[node], FORGE_VISIT_LIMIT)
+        if equip:
+            if fixed_forge is not None:
+                targets[node] = fixed_forge[item].runs
+            else:
+                targets[node] = 1
+                fill_limits[node] = FORGE_VISIT_LIMIT
+        else:
+            targets[node] += n
         visit(item, restricted, row["id"])
+    probe_node: tuple[str, bool] | None = None
+    if capacity_probe is not None:
+        probe_item, probe_runs = capacity_probe
+        probe_key = f"{_CAPACITY_PREFIX}{probe_item}"
+        probe_node = probe_key, True
+        rid = snapshot["revision"] + 1
+        edges.add(probe_node)
+        choices = []
+        probe_pools: list[frozenset[int | str]] = []
+        for candidate in EQUIPMENT_TARGETS_BY_ID[probe_item].candidates:
+            recipe = candidate.recipe
+            if recipe.recipe_id in unavailable:
+                continue
+            pool = frozenset((f"{_CAPACITY_PREFIX}{recipe.recipe_id}",))
+            for inputs in _forge_parts(recipe, limit):
+                choices.append(Step(probe_key, recipe, 1, inputs, rid))
+                probe_pools.append(pool)
+        targets[probe_node] = probe_runs
+        locks[probe_node] = tuple(probe_pools)
+        variants[probe_node] = tuple(choices)
+        for key in dict.fromkeys(k for step in choices for k, _ in step.inputs):
+            edges.add((key, True), probe_node)
+            visit(key, True, rid)
     for key, _ in cards:
         visit(key, not kiln, snapshot["revision"] + 1)
     for item, restricted in variants:
@@ -418,10 +568,17 @@ def _graph(snapshot, rows, unavailable, capacity_item, limit, cards=(), kiln=Fal
         _check_limit(limit)
         item, restricted = node
         choices = variants[node]
-        if item in EQUIPMENT_TARGETS_BY_ID and not choices:
+        if (item in EQUIPMENT_TARGETS_BY_ID or node == probe_node) and not choices:
             continue
         graph.groups.append(
-            opt.BalanceGroup(item, targets[node], tuple(s.costs() for s in choices), restricted, locks.get(node, ()))
+            opt.BalanceGroup(
+                item,
+                targets[node],
+                tuple(s.costs() for s in choices),
+                restricted,
+                locks.get(node, ()),
+                fill_limits.get(node, 0),
+            )
         )
         graph.variants.append(choices)
     return graph
@@ -462,7 +619,7 @@ def select_orders(snapshot, cards, kiln):
         return None
     limit = opt.TimeLimit(500)
     try:
-        graph = _graph(snapshot, _requests(snapshot, False), (), None, limit, lines, kiln)
+        graph = _graph(snapshot, _requests(snapshot, False), (), limit, cards=lines, kiln=kiln)
         result = _settle_balance(snapshot, graph, limit, lines, kiln)
     except _BudgetExpired as exc:
         raise TimeoutError("Order selection timed out") from exc
@@ -543,10 +700,10 @@ def _schedule(snapshot, graph, balance, chosen, observations, now, limit, exclud
                 starts[item, True][len(tasks)] = n
             tasks.append(opt.Task((opt.Mode(f"missing:{item}", 1),), optional=True, reward=(0, -n)))
     need = Counter()
-    forge_keys = {}
-    for step in balance.steps:
-        if isinstance(step.recipe, ForgingRecipe):
-            forge_keys[step.item] = step.key
+    forge_runs = Counter()
+    for (p, _), n in chosen.items():
+        if graph.groups[p].exclusive:
+            forge_runs[p] += n
     bounds = {}
     locations = {}
     sinks = set()
@@ -557,14 +714,17 @@ def _schedule(snapshot, graph, balance, chosen, observations, now, limit, exclud
         if not g.variants:
             continue
         sample = graph.variants[p][0]
-        if g.exclusive and g.item not in forge_keys:
-            continue
-        available = stock[g.item]
-        if not g.restricted and g.item in dual:
-            available = max(0, available - need[g.item, True])
-        qty = max(g.target, need[g.item, g.restricted] - available)
-        if not qty:
-            continue
+        if g.exclusive:
+            qty = forge_runs[p]
+            if not qty:
+                continue
+        else:
+            available = stock[g.item]
+            if not g.restricted and g.item in dual:
+                available = max(0, available - need[g.item, True])
+            qty = max(g.target, need[g.item, g.restricted] - available)
+            if not qty:
+                continue
         bounds[p] = qty
         # Forge visits and delivery happen outside ordinary machines. Model
         # them as demand sinks so their inputs compete for the same inventory.
@@ -591,12 +751,16 @@ def _schedule(snapshot, graph, balance, chosen, observations, now, limit, exclud
         g = graph.groups[p]
         for i, costs in enumerate(g.variants):
             _check_limit(limit)
-            if g.exclusive and graph.variants[p][i].key != forge_keys[g.item]:
-                continue
-            cap = min([bounds[p], *(possible[k] // n for k, n in costs.items())])
-            # A prefix of the certified mix leaves a feasible remainder.
-            if executing and not balance.missing and len(g.variants) > 1:
-                cap = min(cap, chosen.get((p, i), 0))
+            if g.exclusive:
+                chosen_n = chosen.get((p, i), 0)
+                if not chosen_n:
+                    continue
+                cap = min([chosen_n, *(possible[k] // n for k, n in costs.items())])
+            else:
+                cap = min([bounds[p], *(possible[k] // n for k, n in costs.items())])
+                # A prefix of the certified mix leaves a feasible remainder.
+                if executing and not balance.missing and len(g.variants) > 1:
+                    cap = min(cap, chosen.get((p, i), 0))
             if cap:
                 capacities[p, i] = cap
                 if p not in sinks:
@@ -604,7 +768,7 @@ def _schedule(snapshot, graph, balance, chosen, observations, now, limit, exclud
     for p, qty in bounds.items():
         g = graph.groups[p]
         group = {}
-        target = g.target
+        target = qty if g.exclusive else g.target
         for i, step in enumerate(graph.variants[p]):
             cap = capacities.get((p, i), 0)
             if not cap:

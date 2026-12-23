@@ -1,19 +1,58 @@
 """Bounded integer production on an acyclic network of terminal balances."""
 
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import combinations
+
+from .limits import TimeLimit
 
 
 @dataclass(frozen=True)
 class BalanceGroup:
     # Groups are in consumer-before-supplier order. A target is a minimum
     # production count, independent of the balance of the same product.
+    # When fill_to > 0, the group uses a single variant per visit and fills up
+    # to max(target, fill_to) runs without increasing deficits.
     item: int | str
     target: int
     variants: tuple[Counter, ...]
     restricted: bool = False
     exclusive: tuple[frozenset, ...] = ()
+    fill_to: int = 0
+
+
+def _split_components(groups):
+    """Partition groups into disjoint connected components, preserving local order."""
+    n = len(groups)
+    parent = list(range(n))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    owner = {}
+    for idx, group in enumerate(groups):
+        root = find(idx)
+        keys = [group.item]
+        for costs in group.variants:
+            keys.extend(costs)
+        for lock in group.exclusive:
+            keys.extend(lock)
+        for key in keys:
+            other = owner.get(key)
+            if other is None:
+                owner[key] = root
+            else:
+                other_root = find(other)
+                if other_root != root:
+                    parent[other_root] = root
+    buckets = defaultdict(list)
+    for idx in range(n):
+        buckets[find(idx)].append(idx)
+    return sorted(buckets.values(), key=len)
 
 
 @dataclass
@@ -86,18 +125,93 @@ def _splits(options, need, free, limit):
             yield (((index, n),) if n else ()) + tail
 
 
+def _fill_families(group, locks, rank_by_lock):
+    options = list(enumerate(group.variants))
+    if not group.exclusive:
+        return [(0, options)]
+    options = [(i, c) for i, c in options if not locks.intersection(group.exclusive[i])]
+    if not options:
+        return []
+    return [
+        (rank_by_lock[key], [p for p in options if group.exclusive[p[0]] == key])
+        for key in dict.fromkeys(group.exclusive[i] for i, _ in options)
+    ]
+
+
 def solve_balance(
     groups, stock, limit, *, cards=(), licensed=False, balance_only=True, exact_only=False, first_feasible=False
 ):
     """Minimize deficits, then maximize whole selections in board order.
 
-    Break ties by minimizing runs. Capacity probes may stop at the first exact fit.
-    A restricted balance is settled before its unrestricted peer. Only surplus
+    Break ties by catalog family priority and single-variant fill count, then
+    minimize runs. Capacity probes may stop at the first exact fit. A
+    restricted balance is settled before its unrestricted peer. Only surplus
     passes forward. Each production unit simultaneously satisfies a target
     floor and credits the shared product reservoir.
     """
     if not balance_only:
         raise ValueError("use solve for timed problems")
+    if len(groups) > 1 and not cards:
+        components = _split_components(groups)
+        if len(components) > 1:
+            return _solve_components(
+                groups,
+                components,
+                stock,
+                limit,
+                licensed=licensed,
+                exact_only=exact_only,
+                first_feasible=first_feasible,
+            )
+    return _solve_component(
+        groups,
+        stock,
+        limit,
+        cards=cards,
+        licensed=licensed,
+        exact_only=exact_only,
+        first_feasible=first_feasible,
+    )
+
+
+def _solve_components(groups, components, stock, limit, *, licensed, exact_only, first_feasible):
+    counts = {}
+    missing = Counter()
+    statuses = []
+    for idx, comp in enumerate(components):
+        sub = [groups[i] for i in comp]
+        comp_limit = limit
+        left = len(components) - idx
+        if limit.deadline is not None and left > 1:
+            comp_limit = TimeLimit(
+                max(0, limit.deadline - time.monotonic_ns()) / 1_000_000 / left,
+                cancel=limit.reached,
+            )
+        res = _solve_component(
+            sub,
+            stock,
+            comp_limit,
+            cards=(),
+            licensed=licensed,
+            exact_only=exact_only,
+            first_feasible=first_feasible,
+        )
+        if res is None:
+            return None
+        for (pos, variant), qty in res.counts.items():
+            counts[comp[pos], variant] = qty
+        missing.update(res.missing)
+        statuses.append((res.status, bool(res.missing)))
+    if any(status != "optimal" and has_missing for status, has_missing in statuses) or (
+        not missing and any(status != "optimal" for status, _ in statuses)
+    ):
+        status = "feasible"
+    else:
+        status = "optimal"
+    return BalanceResult(counts, missing, (), status)
+
+
+def _solve_component(groups, stock, limit, *, cards, licensed, exact_only, first_feasible):
     best = None
     score = None
     possible = Counter(stock)
@@ -114,16 +228,24 @@ def solve_balance(
     floors = Counter()
     for group in groups:
         floors[group.item] += group.target
+    family_ranks = [
+        {key: rank for rank, key in enumerate(dict.fromkeys(g.exclusive))} if g.fill_to > 0 and g.exclusive else {}
+        for g in groups
+    ]
+    max_future_fill = [0] * (len(groups) + 1)
+    for pos in range(len(groups) - 1, -1, -1):
+        max_future_fill[pos] = max_future_fill[pos + 1] + groups[pos].fill_to
 
-    def search(pos, pool, demand, missing, counts, locks, runs):
+    def search(pos, pool, demand, missing, counts, locks, priority, filled, runs):
         nonlocal score, best
         if limit.reached():
             return
         prefix = missing.total(), -len(selected), selected
-        if score and prefix > score[:3]:
+        bound = (*prefix, priority, -(filled + max_future_fill[pos]))
+        if score and bound > score[:5]:
             return
         if pos == len(groups):
-            value = missing.total(), -len(selected), selected, runs
+            value = (*prefix, priority, -filled, runs)
             if score is None or value < score:
                 score = value
                 best = BalanceResult(counts.copy(), missing, selected, "optimal")
@@ -141,14 +263,14 @@ def solve_balance(
         if not amount:
             pool = pool.copy()
             pool[item] -= needed
-            search(pos + 1, pool, demand, missing, counts, locks, runs)
+            search(pos + 1, pool, demand, missing, counts, locks, priority, filled, runs)
             return
         if not g.variants:
             if exact:
                 return
             pool = pool.copy()
             pool[item] = 0
-            search(pos + 1, pool, demand, missing + Counter({item: amount}), counts, locks, runs)
+            search(pos + 1, pool, demand, missing + Counter({item: amount}), counts, locks, priority, filled, runs)
             return
         # Even a perfect split must cover the remaining production floors.
         lower = runs + (0 if g.exclusive else amount)
@@ -157,7 +279,63 @@ def solve_balance(
                 # A restricted peer can credit surplus to the same product.
                 needed_later = 0 if shared[future.item] > 1 else demand[future.restricted][future.item]
                 lower += max(future.target, needed_later - pool[future.item])
-        if score and prefix == score[:3] and lower >= score[3]:
+        if score and bound == score[:5] and lower >= score[5]:
+            return
+        if g.fill_to > 0:
+            families = _fill_families(g, locks, family_ranks[pos])
+            if not families:
+                search(pos + 1, pool, demand, missing, counts, locks, priority, filled, runs)
+                return
+            max_fill = max(amount, g.fill_to)
+            for rank, family in families:
+                if score and (*prefix, priority + rank, -(filled + max_fill + max_future_fill[pos + 1])) > score[:5]:
+                    break
+                caps = {
+                    i: min(
+                        [
+                            max_fill,
+                            *(max(0, possible[k] - demand[0][k] - demand[1][k]) // c for k, c in costs.items()),
+                        ]
+                    )
+                    for i, costs in family
+                }
+                high = max(caps.values(), default=0)
+                if exact and high < amount:
+                    continue
+                for n in range(high if exact else max(amount, high), amount - 1, -1):
+                    next_bound = (*prefix, priority + rank, -(filled + n + max_future_fill[pos + 1]))
+                    if score and next_bound > score[:5]:
+                        break
+                    ordered = sorted(family, key=lambda pair: any(pool[k] < n * c for k, c in pair[1].items()))
+                    for i, costs in ordered:
+                        if limit.reached():
+                            return
+                        if (exact or n > amount) and caps[i] < n:
+                            continue
+                        updated = list(demand)
+                        req = updated[g.restricted] = demand[g.restricted].copy()
+                        for k, c in costs.items():
+                            req[k] += n * c
+                        counts[pos, i] = n
+                        after = pool.copy()
+                        after[item] += n - needed
+                        next_locks = locks | g.exclusive[i] if g.exclusive else locks
+                        search(
+                            pos + 1,
+                            after,
+                            updated,
+                            missing,
+                            counts,
+                            next_locks,
+                            priority + rank,
+                            filled + n,
+                            runs + n,
+                        )
+                        del counts[pos, i]
+                        if score and prefix == score[:3] and exact and first_feasible:
+                            return
+                        if score and bound == score[:5] and lower >= score[5]:
+                            return
             return
         options = list(enumerate(g.variants))
         if g.exclusive:
@@ -188,7 +366,7 @@ def solve_balance(
                 for key in dict.fromkeys(g.exclusive[i] for i, _ in options)
             ]
             if not families:
-                search(pos + 1, pool, demand, missing, counts, locks, runs)
+                search(pos + 1, pool, demand, missing, counts, locks, priority, filled, runs)
                 return
         for direct in [True, False] if exact and len(options) > 1 and ready != free else [False]:
             for family in families:
@@ -202,10 +380,12 @@ def solve_balance(
                     after = pool.copy()
                     after[item] += amount - needed
                     next_locks = locks | g.exclusive[family[0][0]] if g.exclusive else locks
-                    search(pos + 1, after, updated, missing, counts, next_locks, runs + amount)
+                    search(pos + 1, after, updated, missing, counts, next_locks, priority, filled, runs + amount)
                     for i, _ in split:
                         del counts[pos, i]
-                    if score and prefix == score[:3] and (lower >= score[3] or (exact and first_feasible)):
+                    if score and prefix == score[:3] and exact and first_feasible:
+                        return
+                    if score and bound == score[:5] and lower >= score[5]:
                         return
 
     for exact in (True,) if exact_only else (True, False):
@@ -219,7 +399,7 @@ def solve_balance(
                 for i in selected:
                     k, n = cards[i]
                     demand[not licensed][k] += n
-                search(0, stock, demand, Counter(), {}, frozenset(), 0)
+                search(0, stock, demand, Counter(), {}, frozenset(), 0, 0, 0)
                 if exact and best:
                     if first_feasible or limit.reached():
                         best.status = "feasible"

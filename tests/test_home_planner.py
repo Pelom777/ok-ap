@@ -6,7 +6,7 @@ from unittest.mock import patch
 from ok.feature.Box import Box
 
 from src.data.home_buildings import HomeBuilding
-from src.data.home_orders import FOOD_PRIORITIES, output_ids
+from src.data.home_orders import FOOD_PRIORITIES, TERMINAL_RECIPES, output_ids
 from src.data.home_tabs import Order
 from src.home import optimization as opt
 from src.home import planner
@@ -304,3 +304,89 @@ class PlanningTests(unittest.TestCase):
         self.assertFalse(planner.Plan((), Counter({300000: 1}), "optimal", None).incomplete)
         self.assertTrue(planner.Plan((), Counter(), "unknown", None).incomplete)
         self.assertTrue(planner.Plan((), Counter(), "optimal", None, degradation=1).incomplete)
+
+    def test_isolated_snapshot_and_component_decomposition_skip_unrelated_requests(self):
+        stew = next(k for k, v in FOOD_PRIORITIES.items() if v == "high" and 9001401 in output_ids(k))
+        data = state(
+            {
+                300000: 90,
+                313011: 100,
+                701: 2000,
+                353007: 96,
+                353012: 48,
+                303018: 24,
+                353002: 40,
+                353005: 30,
+                1400503: 40,
+                1400403: 80,
+                1400303: 40,
+                400603: 40,
+            },
+            (stew, 15),
+        )
+        self.assertEqual(planner.isolated_snapshot(data, 350000)["requests"], [])
+        self.assertEqual(planner.isolated_snapshot(data, 50133)["requests"], [])
+        self.assertEqual(len(planner.isolated_snapshot(data, stew)["requests"]), 1)
+
+        with patch.object(planner, "_food_choices", side_effect=AssertionError("Unrelated food must not expand")):
+            self.assertEqual(max_craftable(data, 350000), 30)
+            self.assertEqual(max_craftable(data, 50133), 5)
+            sub_wood = planner.isolated_snapshot(data, 350000)
+            self.assertEqual(plan(preview_request(sub_wood, 350000, 7), lightweight=True).recipe_runs(), {302001: 7})
+            sub_equip = planner.isolated_snapshot(data, 50133)
+            # Single-combo wave picks 353005 (30 // 10 = 3 runs), while capacity mixes 2 + 3 = 5.
+            self.assertEqual(plan(preview_request(sub_equip, 50133, 2), lightweight=True).recipe_runs(), {16: 3})
+
+        # Disjoint components solve independently inside solve_balance while preserving exact totals.
+        combined = preview_request(preview_request(data, 350000, 7), 50133, 1)
+        result = plan(combined, lightweight=True)
+        self.assertFalse(result.incomplete)
+        self.assertFalse(result.missing)
+        self.assertEqual(result.recipe_runs()[302001], 7)
+        self.assertEqual(result.recipe_runs()[16], 3)
+
+    def test_forge_fill_never_starves_coexisting_ordinary_request(self):
+        # 50045 (recipe 7) and 1200019 share 353002 ingots (5 each).
+        order_rid = TERMINAL_RECIPES[1200019].recipe_id
+        base_stock = {313011: 25, 353002: 10, 702: 1000, 353012: 40}
+        tight = state(base_stock, (50045, 1), (1200019, 1))
+        tight_plan = plan(tight, lightweight=True)
+        self.assertFalse(tight_plan.missing)
+        self.assertEqual(tight_plan.recipe_runs()[7], 1)
+        self.assertEqual(tight_plan.recipe_runs()[order_rid], 1)
+
+        plenty = state({**base_stock, 353002: 25}, (50045, 1), (1200019, 1))
+        plenty_plan = plan(plenty, lightweight=True)
+        self.assertFalse(plenty_plan.missing)
+        self.assertEqual(plenty_plan.recipe_runs()[7], 4)
+        self.assertEqual(plenty_plan.recipe_runs()[order_rid], 1)
+
+        # Ordinary max_craftable lets existing 50045 keep its 1 guaranteed run and yield opportunistic fill slots.
+        only_equip = state({**base_stock, 353002: 20}, (50045, 1))
+        self.assertEqual(max_craftable(only_equip, 1200019), 3)
+
+    def test_forge_fill_preserves_candidate_priority_over_fill_count(self):
+        # 50045 candidates are [7, 8, 19, 6]. Give 2 runs for recipe 7 and 4 runs for recipe 8.
+        stock = {
+            313011: 10,
+            353002: 10,
+            702: 400,
+            353012: 16,
+            313001: 20,
+            353001: 20,
+            700: 800,
+            353007: 32,
+        }
+        data = state(stock, (50045, 1))
+        result = plan(data, lightweight=True)
+        self.assertFalse(result.missing)
+        self.assertEqual([(s.key, s.runs) for s in result.steps], [(7, 2)])
+        ready = next(planner.ready_forging(data, set()))
+        self.assertEqual((ready.key, ready.runs), (7, 2))
+
+    def test_forge_fill_expands_four_slot_intermediates_in_execution_schedule(self):
+        # 50045 qty=1 with abundant raw materials for 313011 (from 305902) prepares 20x 313011 for 4 forge slots.
+        stock = {353012: 32, 313011: 0, 353002: 20, 702: 800, 305902: 60}
+        result = plan(state(stock, (50045, 1)), executing=True)
+        self.assertFalse(result.missing)
+        self.assertEqual([(s.key, s.runs) for s in result.steps], [(309001, 20)])

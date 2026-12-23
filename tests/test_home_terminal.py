@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from ok import og
 from ok.core.start_controller import StartController
+from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.dialogs import Dialog
 from ok.ui.qt.kit.inputs import NumberBox
 from ok.ui.qt.kit.labels import Label
@@ -15,7 +16,7 @@ from ok.ui.qt.kit.table import Table
 from ok.ui.qt.tasks.tasks_page import task_status, visible_tasks
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
 from PySide6.QtGui import QFocusEvent, QKeyEvent, QPixmap
-from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit, QListView, QMenu
+from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit, QListView, QMenu, QSizePolicy
 
 from src.config import config
 from src.core.i18n import ensure_mo_compiled, load_catalogs, mo_path_for, read_mo
@@ -49,8 +50,9 @@ from src.gui.home_item_grid import (
     icon_store,
     item_icon,
 )
-from src.gui.home_terminal_tab import HomeTerminalTab
+from src.gui.home_terminal_tab import HomeTerminalTab, _BoundNumberBox
 from src.home.planner import Plan
+from src.home.planner import max_craftable as real_max_craftable
 from src.home.scheduler import CommitConflictError
 from src.home.terminal import HomeTerminal, VirtualRecipe
 from src.patches.cascade_dropdown_patch import GroupedDropDownEditor
@@ -253,6 +255,114 @@ class TerminalGuiTests(unittest.TestCase):
             self.tab._choose(BOARD)
             self.assertEqual(show.call_count, 2)
         self.assertFalse(self.tab.terminal.read()["requests"])
+
+    def test_choose_quantity_lazy_max_and_step_button_style(self):
+        expected_steps = {"+1", "+10", "+100", "+1000", "-1", "-10", "-100", "-1000"}
+
+        def interact(dialog: Dialog) -> bool:
+            box = dialog.findChild(_BoundNumberBox)
+            kiln = dialog.findChild(QCheckBox)
+            assert box is not None and kiln is not None
+            step_buttons = [b for b in dialog.findChildren(Button) if b.text() in expected_steps]
+            self.assertEqual({b.text() for b in step_buttons}, expected_steps)
+            for button in step_buttons:
+                policy = button.sizePolicy()
+                self.assertEqual(policy.horizontalPolicy(), QSizePolicy.Policy.Expanding)
+                self.assertEqual(policy.verticalPolicy(), QSizePolicy.Policy.Fixed)
+            # Opening the dialog does not compute max_craftable until MAX is clicked.
+            self.assertEqual(mock_max.call_count, 0)
+            self.assertIsNone(box.target_max)
+            self.assertTrue(box.plus_button.isEnabled())
+            # Clicking MAX computes once, sets the value, and disables MAX until invalidated or edited.
+            box.plus_button.click()
+            self.assertEqual(box.value(), 20)
+            self.assertEqual(box.target_max, 20)
+            self.assertEqual(mock_max.call_count, 1)
+            self.assertFalse(box.plus_button.isEnabled())
+            # Lowering the quantity re-enables MAX and reuses the cached value without recomputing.
+            box.setValue(5)
+            self.assertTrue(box.plus_button.isEnabled())
+            box.plus_button.click()
+            self.assertEqual(box.value(), 20)
+            self.assertEqual(mock_max.call_count, 1)
+            # Toggling kiln invalidates the cache lazily and re-enables MAX without recomputing.
+            kiln.setChecked(True)
+            self.assertEqual(mock_max.call_count, 1)
+            self.assertIsNone(box.target_max)
+            self.assertTrue(box.plus_button.isEnabled())
+            box.plus_button.click()
+            self.assertEqual(mock_max.call_count, 2)
+            # A ledger update also invalidates lazily; clicking MAX computes once for the new stock.
+            self.terminal.apply_scan(1, {WOOD: 90}, 2)
+            self.tab._tick()
+            self.assertEqual(mock_max.call_count, 2)
+            self.assertIsNone(box.target_max)
+            self.assertTrue(box.plus_button.isEnabled())
+            box.plus_button.click()
+            self.assertEqual(box.value(), 30)
+            self.assertEqual(box.target_max, 30)
+            self.assertEqual(mock_max.call_count, 3)
+            return False
+
+        with (
+            patch("src.gui.home_terminal_tab.max_craftable", side_effect=real_max_craftable) as mock_max,
+            patch.object(Dialog, "exec", autospec=True, side_effect=interact),
+        ):
+            self.tab._choose(BOARD)
+
+    def test_equipment_quantity_dialog_lazy_max_updates_note_and_step_buttons(self):
+        expected_steps = {"+1", "+5", "+10", "+50", "-1", "-5", "-10", "-50"}
+        pre_max_note = "每轮按空位最多排 4 次，实际获得件数以入包为准。"
+        sword_recipe = EQUIPMENT_TARGETS_BY_ID[SWORD].candidates[0].recipe
+        three_attempts_stock = {
+            slot.options[0].item.item_id: slot.options[0].count * 3 for slot in sword_recipe.ingredients
+        }
+
+        def note_texts(dialog: Dialog) -> list[str]:
+            return [label.text() for label in dialog.findChildren(Label)]
+
+        def interact(dialog: Dialog) -> bool:
+            box = dialog.findChild(_BoundNumberBox)
+            assert box is not None
+            step_buttons = [b for b in dialog.findChildren(Button) if b.text() in expected_steps]
+            self.assertEqual({b.text() for b in step_buttons}, expected_steps)
+            for button in step_buttons:
+                policy = button.sizePolicy()
+                self.assertEqual(policy.horizontalPolicy(), QSizePolicy.Policy.Expanding)
+                self.assertEqual(policy.verticalPolicy(), QSizePolicy.Policy.Fixed)
+            self.assertEqual(mock_max.call_count, 0)
+            self.assertIsNone(box.target_max)
+            self.assertTrue(box.plus_button.isEnabled())
+            texts = note_texts(dialog)
+            self.assertTrue(any(pre_max_note in t for t in texts))
+            self.assertFalse(any("None" in t or "材料可锻造" in t for t in texts))
+            # Clicking MAX when 0 attempts are craftable leaves value at 1 yet still updates the note.
+            box.plus_button.click()
+            self.assertEqual(mock_max.call_count, 1)
+            self.assertEqual(box.value(), 1)
+            self.assertEqual(box.target_max, 0)
+            self.assertFalse(box.plus_button.isEnabled())
+            self.assertTrue(any(f"材料可锻造 0 次，{pre_max_note}" in t for t in note_texts(dialog)))
+            # Scanning enough materials invalidates MAX lazily without eagerly recomputing.
+            self.terminal.apply_scan(1, three_attempts_stock, 2)
+            self.tab._tick()
+            self.assertEqual(mock_max.call_count, 1)
+            self.assertIsNone(box.target_max)
+            self.assertTrue(box.plus_button.isEnabled())
+            self.assertFalse(any("材料可锻造" in t for t in note_texts(dialog)))
+            box.plus_button.click()
+            self.assertEqual(mock_max.call_count, 2)
+            self.assertEqual(box.value(), 3)
+            self.assertEqual(box.target_max, 3)
+            self.assertFalse(box.plus_button.isEnabled())
+            self.assertTrue(any(f"材料可锻造 3 次，{pre_max_note}" in t for t in note_texts(dialog)))
+            return False
+
+        with (
+            patch("src.gui.home_terminal_tab.max_craftable", side_effect=real_max_craftable) as mock_max,
+            patch.object(Dialog, "exec", autospec=True, side_effect=interact),
+        ):
+            self.tab._choose(SWORD)
 
     def test_virtual_order_details_keep_original_lines(self):
         recipe = VirtualRecipe(((BOARD, 4), (BOARD, 3)), "home.submit_orders")
@@ -821,7 +931,8 @@ class ForgeCascadeAndLocaleTests(unittest.TestCase):
                 "装备制作",
                 "制作数量",
                 "制作次数",
-                "材料可锻造 {count} 次，实际获得件数以入包为准。",
+                "材料可锻造 {count} 次，每轮按空位最多排 4 次，实际获得件数以入包为准。",
+                "每轮按空位最多排 4 次，实际获得件数以入包为准。",
                 "预计回访",
                 "优先使用同星食材，必要时精确混星。仅在预览星级符合要求时开工。",
                 "全部取消",

@@ -599,11 +599,11 @@
     "ja_JP": "今回入れたキボの卵",
     "ko_KR": "이번에 넣은 키보 알"
   },
-  "材料可锻造 {count} 次，实际获得件数以入包为准。": {
-    "zh_TW": "材料可鍛造 {count} 次，實際獲得件數以入包為準。",
-    "en_US": "Materials cover {count} forge attempts. Only items received in the backpack count toward the request.",
-    "ja_JP": "素材は鍛造 {count} 回分あります。バッグに入った装備だけが依頼に反映されます。",
-    "ko_KR": "보유 재료로 {count}회 단조할 수 있습니다. 가방에 들어온 장비만 요청에 반영됩니다."
+  "材料可锻造 {count} 次，每轮按空位最多排 4 次，实际获得件数以入包为准。": {
+    "zh_TW": "材料可鍛造 {count} 次，每輪按空位最多排 4 次，實際獲得件數以入包為準。",
+    "en_US": "Materials cover {count} forge attempts. Each visit queues up to 4 slots as space permits; only items received in the backpack count toward the request.",
+    "ja_JP": "素材は鍛造 {count} 回分あります。1回の訪問で空き枠に応じて最大4回まで予約され、バッグに入った装備だけが依頼に反映されます。",
+    "ko_KR": "보유 재료로 {count}회 단조할 수 있습니다. 방문마다 빈 슬롯에 맞춰 최대 4회까지 예약되며, 가방에 들어온 장비만 요청에 반영됩니다."
   },
   "来源": {
     "zh_TW": "來源",
@@ -628,6 +628,12 @@
     "en_US": "This item has no home crafting recipe.",
     "ja_JP": "このアイテムには農園で使える製作レシピがありません。",
     "ko_KR": "홈에서 제작할 수 없는 아이템입니다."
+  },
+  "每轮按空位最多排 4 次，实际获得件数以入包为准。": {
+    "zh_TW": "每輪按空位最多排 4 次，實際獲得件數以入包為準。",
+    "en_US": "Each visit queues up to 4 slots as space permits; only items received in the backpack count toward the request.",
+    "ja_JP": "1回の訪問で空き枠に応じて最大4回まで予約され、バッグに入った装備だけが依頼に反映されます。",
+    "ko_KR": "방문마다 빈 슬롯에 맞춰 최대 4회까지 예약되며, 가방에 들어온 장비만 요청에 반영됩니다."
   },
   "没有匹配的物品": {
     "zh_TW": "沒有匹配的物品",
