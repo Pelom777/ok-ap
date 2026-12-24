@@ -19,6 +19,7 @@ from src.tasks.onetime.home_incubate_task import HomeIncubateTask
 from src.tasks.onetime.seed_shop_task import SeedShopTask
 
 SCREENSHOTS = Path(__file__).resolve().parents[1] / "ok_templates"
+HARVEST_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "home_harvest"
 MEDAL = np.s_[160:281, 900:1021]
 
 
@@ -242,11 +243,17 @@ class TestHomeHarvest(unittest.TestCase):
         cls.popup = _imread(SCREENSHOTS / "screenshot_20261127_225433.png")
         cls.harvest = _imread(SCREENSHOTS / "screenshot_20260920_180007.png")
         cls.home = _imread(SCREENSHOTS / "screenshot_20261127_220754.png")
+        dialog = _imread(HARVEST_FIXTURES / "particle_limit_popup.png")
+        cls.limit_popup = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        cls.limit_popup[540 : 540 + dialog.shape[0], 632 : 632 + dialog.shape[1]] = dialog
+        cls.limit_over_home = cv2.resize(cls.home, (2560, 1440))
+        cls.limit_over_home[540 : 540 + dialog.shape[0], 632 : 632 + dialog.shape[1]] = dialog
 
-    def claim_frames(self, *frames):
-        executor = Mock(frame=frames[0], feature_set=self.templates, pause_start=None)
-        executor.next_frame.return_value = frames[0]
-        executor.method.height, executor.method.width = frames[0].shape[:2]
+    def claim_frames(self, *frames, step=0.6, click_side_effect=None):
+        first = next(frame for frame in frames if frame is not None)
+        executor = Mock(frame=first, feature_set=self.templates, pause_start=None)
+        executor.next_frame.return_value = first
+        executor.method.height, executor.method.width = first.shape[:2]
         executor.device_manager.supported_ratio = 16 / 9
         task = HomeDailyTask(executor, Mock())
         elapsed = 0.0
@@ -254,14 +261,14 @@ class TestHomeHarvest(unittest.TestCase):
         def replay():
             nonlocal elapsed
             for frame in frames:
-                elapsed += 0.6
+                elapsed += step
                 executor.frame = frame
                 yield frame
 
         task.active_time = lambda: elapsed
         task.ui_goto = Mock(return_value=True)
         task.loop = Mock(return_value=replay())
-        task.click = Mock()
+        task.click = Mock(side_effect=click_side_effect)
         task.send_key = Mock()
         task.sleep = Mock()
         claim_home(task)
@@ -491,3 +498,168 @@ class TestHomeHarvest(unittest.TestCase):
                 FeatureList.home_claim_cross,
             ],
         )
+
+    def test_particle_limit_popup_confirms_across_resolutions_and_continues(self):
+        for size in ((1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)):
+            with self.subTest(size=size):
+
+                def resize(img):
+                    interp = cv2.INTER_AREA if size[0] < img.shape[1] else cv2.INTER_LINEAR
+                    return cv2.resize(img, size, interpolation=interp)
+
+                home = resize(self.home)
+                harvest = resize(self.harvest)
+                limit = resize(self.limit_popup)
+                over_home = resize(self.limit_over_home)
+                blank = np.zeros_like(home)
+                task = self.claim_frames(
+                    home,
+                    None,
+                    blank,
+                    over_home,
+                    limit,
+                    harvest,
+                    home,
+                    harvest,
+                    home,
+                    home,
+                    home,
+                    harvest,
+                )
+                clicked = [call.args[0].name for call in task.click.call_args_list]
+                self.assertEqual(
+                    clicked,
+                    [
+                        FeatureList.home_building_claim,
+                        FeatureList.confirm_button_2,
+                        FeatureList.confirm_button_2,
+                        FeatureList.home_claim_cross,
+                        FeatureList.home_ranch_claim,
+                        FeatureList.home_claim_cross,
+                    ],
+                )
+
+    def test_particle_limit_confirm_throttles_and_retries_swallowed_clicks(self):
+        home = cv2.resize(self.home, (2560, 1440))
+        harvest = cv2.resize(self.harvest, (2560, 1440))
+        # 每帧间隔 0.2s：首帧点击后在 0.5s 冷却内不连点，第 4 帧（+0.6s）重试。
+        task = self.claim_frames(
+            home,
+            self.limit_popup,
+            self.limit_popup,
+            self.limit_popup,
+            self.limit_popup,
+            harvest,
+            step=0.2,
+        )
+        clicked = [call.args[0].name for call in task.click.call_args_list]
+        self.assertEqual(
+            clicked,
+            [
+                FeatureList.home_building_claim,
+                FeatureList.confirm_button_2,
+                FeatureList.confirm_button_2,
+                FeatureList.home_claim_cross,
+            ],
+        )
+
+    def test_particle_limit_confirmed_does_not_reclick_pending_during_delay_or_empty_result(self):
+        home = cv2.resize(self.home, (2560, 1440))
+        harvest = cv2.resize(self.harvest, (2560, 1440))
+        popup = cv2.resize(self.popup, (2560, 1440))
+        # 确认后短暂回到家园、先出升级弹窗再出收获结果：不能重复点击建筑收获。
+        delayed = self.claim_frames(
+            home,
+            self.limit_popup,
+            home,
+            home,
+            home,
+            popup,
+            harvest,
+            home,
+            harvest,
+            home,
+            home,
+            home,
+        )
+        self.assertEqual(
+            [c.args[0] if c.args[0] == delayed.safe_box else c.args[0].name for c in delayed.click.call_args_list],
+            [
+                FeatureList.home_building_claim,
+                FeatureList.confirm_button_2,
+                delayed.safe_box,
+                FeatureList.home_claim_cross,
+                FeatureList.home_ranch_claim,
+                FeatureList.home_claim_cross,
+            ],
+        )
+
+        # 确认后若未弹出收获页且徽标仍在：等待结果超时后改领牧场，不能反复点开上限弹窗。
+        no_result = self.claim_frames(
+            home,
+            self.limit_popup,
+            *([home] * 11),
+            harvest,
+            home,
+            home,
+            home,
+        )
+        self.assertEqual(
+            [c.args[0].name for c in no_result.click.call_args_list],
+            [
+                FeatureList.home_building_claim,
+                FeatureList.confirm_button_2,
+                FeatureList.home_ranch_claim,
+                FeatureList.home_claim_cross,
+            ],
+        )
+
+    def test_rejected_limit_confirm_keeps_retrying_without_marking_confirmed(self):
+        home = cv2.resize(self.home, (2560, 1440))
+        harvest = cv2.resize(self.harvest, (2560, 1440))
+        # 确认点击被输入后端拒绝后若弹窗消失回到家园，仍应允许重试建筑收获。
+        task = self.claim_frames(
+            home,
+            self.limit_popup,
+            home,
+            home,
+            home,
+            self.limit_popup,
+            harvest,
+            click_side_effect=[True, False, True, True, True],
+        )
+        self.assertEqual(
+            [c.args[0].name for c in task.click.call_args_list],
+            [
+                FeatureList.home_building_claim,
+                FeatureList.confirm_button_2,
+                FeatureList.home_building_claim,
+                FeatureList.confirm_button_2,
+                FeatureList.home_claim_cross,
+            ],
+        )
+
+    def test_stuck_particle_limit_popup_propagates_timeout(self):
+        executor = Mock(frame=self.limit_popup, feature_set=self.templates, pause_start=None)
+        executor.next_frame.return_value = self.limit_popup
+        executor.method.height, executor.method.width = self.limit_popup.shape[:2]
+        executor.device_manager.supported_ratio = 16 / 9
+        executor.exit_event.is_set.return_value = False
+        task = HomeDailyTask(executor, Mock())
+        elapsed = 0.0
+
+        def next_frame():
+            nonlocal elapsed
+            elapsed += 5.0
+            executor.frame = self.limit_popup
+            return self.limit_popup
+
+        executor.next_frame.side_effect = next_frame
+        task.active_time = lambda: elapsed
+        task.ui_goto = Mock(return_value=True)
+        task.click = Mock(return_value=True)
+        task.sleep = Mock()
+        with self.assertRaises(TimeoutError):
+            claim_home(task)
+        self.assertGreater(task.click.call_count, 1)
+        self.assertTrue(all(c.args[0].name == FeatureList.confirm_button_2 for c in task.click.call_args_list))
