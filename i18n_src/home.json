@@ -53,12 +53,6 @@
     "ja_JP": "元素石炉で変換する",
     "ko_KR": "원소 석로 변환 사용"
   },
-  "使用库存": {
-    "zh_TW": "使用庫存",
-    "en_US": "From stock",
-    "ja_JP": "在庫使用数",
-    "ko_KR": "재고 사용"
-  },
   "元素微粒将在开工前核对。": {
     "zh_TW": "元素微粒將在開工前核對。",
     "en_US": "Elemental particles will be checked before crafting.",
@@ -310,6 +304,12 @@
     "en_US": "Claimed",
     "ja_JP": "受取済",
     "ko_KR": "수령 완료"
+  },
+  "已满足": {
+    "zh_TW": "已滿足",
+    "en_US": "Covered",
+    "ja_JP": "確保済み",
+    "ko_KR": "충족"
   },
   "已点击购买但未确认到账，请检查背包后再运行。": {
     "zh_TW": "已點擊購買但未確認收到物品，請檢查背包後再執行。",

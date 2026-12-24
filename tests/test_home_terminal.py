@@ -51,7 +51,7 @@ from src.gui.home_item_grid import (
     item_icon,
     recipe_icon,
 )
-from src.gui.home_terminal_tab import HomeTerminalTab, _BoundNumberBox
+from src.gui.home_terminal_tab import HomeTerminalTab, _BoundNumberBox, _QuantityDialog
 from src.home.planner import Plan
 from src.home.planner import max_craftable as real_max_craftable
 from src.home.scheduler import CommitConflictError
@@ -541,10 +541,23 @@ class TerminalGuiTests(unittest.TestCase):
         self.terminal.apply_scan(1, {WOOD: 10, BOARD: 6, CARVING: 0, **one_run}, 2)
         self.tab._tick(force=True)
 
-        # 1. Growing and shrinking material rows resizes the dialog panel immediately (no one-step lag).
+        # 1. Growing and shrinking material rows resizes the dialog panel immediately (no one-step lag)
+        #    and does not loop LayoutRequest events while idle.
+        fit_calls = [0]
+        orig_fit = _QuantityDialog._fit
+
+        def counted_fit(dlg: _QuantityDialog) -> None:
+            fit_calls[0] += 1
+            orig_fit(dlg)
+
         def inspect_row_growth(dialog: Dialog) -> bool:
             dialog.open()
             self.app.processEvents()
+            self.app.processEvents()
+            settled = fit_calls[0]
+            for _ in range(10):
+                self.app.processEvents()
+            self.assertEqual(fit_calls[0], settled)
             box = dialog.findChild(_BoundNumberBox)
             table = dialog.findChildren(Table)[0]
             assert box is not None
@@ -555,6 +568,11 @@ class TerminalGuiTests(unittest.TestCase):
             self.assertEqual(table.rowCount(), 2)
             self.assertEqual(table.height(), 136)
             self.assertEqual(dialog.panel.height(), h_one + 16)
+            self.app.processEvents()
+            settled_after_grow = fit_calls[0]
+            for _ in range(10):
+                self.app.processEvents()
+            self.assertEqual(fit_calls[0], settled_after_grow)
             box.setValue(1)
             self.assertEqual(table.rowCount(), 1)
             self.assertEqual(table.height(), 120)
@@ -573,7 +591,10 @@ class TerminalGuiTests(unittest.TestCase):
             self.assertEqual(dialog.panel.height(), h_one)
             return False
 
-        with patch.object(Dialog, "exec", autospec=True, side_effect=inspect_row_growth):
+        with (
+            patch.object(_QuantityDialog, "_fit", counted_fit),
+            patch.object(Dialog, "exec", autospec=True, side_effect=inspect_row_growth),
+        ):
             self.tab._choose_quantity(CARVING)
 
         # 2. Parent window height/width changes clamp table height so buttons stay visible, and restore cleanly.
@@ -809,11 +830,11 @@ class TerminalGuiTests(unittest.TestCase):
             item_icon(BOARD).pixmap(32, 32).toImage(),
         )
 
-        # Preview table inside _choose_quantity shows materials only (材料 / 使用库存 / 需制作 / 缺少).
+        # Preview table inside _choose_quantity shows materials only (材料 / 已满足 / 需制作 / 缺少).
         def inspect_brick_preview(dialog: Dialog) -> bool:
             preview_table = dialog.findChildren(Table)[0]
             headers = [self._header(preview_table, i).text() for i in range(preview_table.columnCount())]
-            self.assertEqual(headers, ["材料", "使用库存", "需制作", "缺少"])
+            self.assertEqual(headers, ["材料", "已满足", "需制作", "缺少"])
             rows = [
                 tuple(self._cell(preview_table, r, c).text() for c in range(4)) for r in range(preview_table.rowCount())
             ]
@@ -1368,6 +1389,9 @@ class ForgeCascadeAndLocaleTests(unittest.TestCase):
                 "首选配方",
                 "道具制作",
                 "装备制作",
+                "材料",
+                "已满足",
+                "需制作",
                 "制作数量",
                 "制作次数",
                 "材料可锻造 {count} 次，每轮按空位最多排 4 次，实际获得件数以入包为准。",

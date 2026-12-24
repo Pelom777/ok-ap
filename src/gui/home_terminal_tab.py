@@ -247,9 +247,7 @@ class _QuantityDialog(Dialog):
 
     def _measure_panel_height(self, width: int) -> int:
         panel_layout = self.panel.layout()
-        self.body.invalidate()
         if panel_layout is not None:
-            panel_layout.invalidate()
             panel_layout.activate()
         height = self.panel.heightForWidth(width)
         if height < 0:
@@ -1067,7 +1065,7 @@ class HomeTerminalTab(CustomTab):
                 strategy_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
                 recipe_row.addWidget(strategy_label, 1)
         dialog.body.addWidget(recipe_bar)
-        table = _table(self.tr("材料"), self.tr("使用库存"), self.tr("需制作"), self.tr("缺少"))
+        table = _table(self.tr("材料"), self.tr("已满足"), self.tr("需制作"), self.tr("缺少"))
         dialog.body.addWidget(table)
         verify_messages = [self.tr("成品不限星级，各星级合计入包。")] if key in FOOD_PRIORITIES else []
         note = Label("", "secondary", word_wrap=True)
@@ -1134,7 +1132,7 @@ class HomeTerminalTab(CustomTab):
                         table,
                         row.item,
                         self._item_name(row.item),
-                        row.used or "—",
+                        row.covered or "—",
                         row.craft or "—",
                         missing_text,
                         role=role,

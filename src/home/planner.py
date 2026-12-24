@@ -399,7 +399,7 @@ def plan_crafting(snapshot, *, include_equipment=True):
 @dataclass(frozen=True, slots=True)
 class MaterialNeed:
     item: int
-    used: int
+    covered: int
     craft: int
     missing: int
 
@@ -421,18 +421,18 @@ def _plan_production(planned) -> Counter[int]:
 
 
 def preview_materials(result, baseline) -> tuple[MaterialNeed, ...]:
-    """Incremental material breakdown (stock used, intermediate craft, missing) for a preview diff."""
+    """Incremental material breakdown (covered by stock/in-flight supply, intermediate craft, missing)."""
     inputs = _plan_inputs(result) - _plan_inputs(baseline)
     production = _plan_production(result) - _plan_production(baseline)
     missing = result.missing - baseline.missing
-    used: Counter[int] = Counter()
+    covered: Counter[int] = Counter()
     for key, need in inputs.items():
         amount = need - production[key] - missing[key]
         if amount > 0:
-            used[key] = amount
+            covered[key] = amount
     craft = Counter({key: count for key, count in production.items() if key in inputs})
     return tuple(
-        MaterialNeed(key, used[key], craft[key], missing[key]) for key in dict.fromkeys((*missing, *craft, *used))
+        MaterialNeed(key, covered[key], craft[key], missing[key]) for key in dict.fromkeys((*missing, *craft, *covered))
     )
 
 
