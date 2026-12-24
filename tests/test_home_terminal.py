@@ -13,6 +13,7 @@ from ok.ui.qt.kit.dialogs import Dialog
 from ok.ui.qt.kit.inputs import NumberBox
 from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.kit.table import Table
+from ok.ui.qt.kit.theme import theme
 from ok.ui.qt.tasks.tasks_page import task_status, visible_tasks
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import QFocusEvent, QKeyEvent, QMouseEvent, QPixmap
@@ -41,6 +42,7 @@ from src.data.home_orders import (
     TERMINAL_RECIPES,
     output_ids,
 )
+from src.data.home_recipes import FORGING_RECIPES_BY_ID
 from src.gui.home_item_grid import (
     KEY,
     SearchableChoiceBox,
@@ -217,8 +219,12 @@ class TerminalGuiTests(unittest.TestCase):
         warning = "计划计算未完成，材料缺口未知。"
         with patch("src.gui.home_terminal_tab.plan", return_value=unknown):
             self.tab._update_details()
-            self.assertEqual(self.tab.details.item(0, 0).text(), warning)
+            self.assertEqual(self._cell(self.tab.details, 0, 0).text(), warning)
+            self.assertEqual(self.tab.details.columnSpan(0, 0), self.tab.details.columnCount())
+            self.assertTrue(bool(self._cell(self.tab.details, 0, 0).textAlignment() & Qt.AlignmentFlag.AlignHCenter))
             self.assertEqual(self.tab.history.rowCount(), 1)
+        self.tab._update_details()
+        self.assertEqual(self.tab.details.columnSpan(0, 0), 1)
 
         def inspect_preview(dialog: Dialog):
             dialog.open()
@@ -277,8 +283,23 @@ class TerminalGuiTests(unittest.TestCase):
         self.terminal.confirm_start(b, BOARD, recipe, recipe.buildings[0], 5, {WOOD: 15}, 100)
         self.tab._tick()
         self.tab.tabs.set_current("details")
-        self.assertEqual([self.tab.history.item(i, 4).text() for i in range(2)], ["4", "1"])
-        self.assertEqual([self.tab.history.item(i, 5).text() for i in range(2)], ["0", "5"])
+        self.assertEqual(
+            [self._header(self.tab.history, c).text() for c in range(self.tab.history.columnCount())],
+            ["请求项目", "来源", "需求", "已完成", "剩余", ""],
+        )
+        self.assertEqual(
+            [self._header(self.tab.details, c).text() for c in range(self.tab.details.columnCount())],
+            ["计划项目", "库存", "待核对", "待生产", "状态"],
+        )
+        self.assertEqual(
+            [tuple(self._cell(self.tab.history, i, c).text() for c in (2, 3, 4)) for i in range(2)],
+            [("4", "0", "4"), ("6", "0", "6")],
+        )
+        self.assertEqual(self._cell(self.tab.details, 0, 0).text(), "软木板")
+        self.assertEqual(self._cell(self.tab.details, 0, 1).text(), "—")
+        self.assertEqual(self._cell(self.tab.details, 0, 2).text(), "5")
+        self.assertEqual(self._cell(self.tab.details, 0, 3).text(), "5")
+        self.assertRegex(self._cell(self.tab.details, 0, 4).text(), r"^预计核对 \d{2}:\d{2}$")
 
         def confirm():
             self.terminal.add_request(BOARD, 3)
@@ -290,6 +311,14 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertEqual([r["quantity"] for r in state["requests"]], [3])
         self.assertEqual(len(state["batches"]), 1)
         self.assertFalse(self.terminal.cancel_request(a))
+        # Cancelling the remaining request still keeps the unsettled batch visible in the plan table.
+        self.terminal.cancel_request(state["requests"][0]["id"])
+        self.tab._tick(force=True)
+        self.assertEqual(self.tab.history.rowCount(), 0)
+        self.assertEqual(self.tab.details.rowCount(), 1)
+        self.assertEqual(self._cell(self.tab.details, 0, 0).text(), "软木板")
+        self.assertEqual(self._cell(self.tab.details, 0, 2).text(), "5")
+        self.assertEqual(self._cell(self.tab.details, 0, 3).text(), "—")
 
     def test_switch_account_and_revision_during_dialog(self):
         def change_account():
@@ -655,14 +684,119 @@ class TerminalGuiTests(unittest.TestCase):
     def test_virtual_order_details_keep_original_lines(self):
         recipe = VirtualRecipe(((BOARD, 4), (BOARD, 3)), "home.submit_orders")
         self.terminal.apply_scan(1, {BOARD: 7}, 10)
-        self.terminal.add_request(recipe, 1, owner="home.orders")
+        rid = self.terminal.add_request(recipe, 1, owner="home.orders")
         self.tab._tick()
         self.tab.tabs.set_current("details")
         self.tab._show_batches(0, 0)
         self.assertIn("× 4", self.tab.message.text())
         self.assertIn("× 3", self.tab.message.text())
-        self.assertEqual(self.tab.details.item(0, 4).text(), "可交付")
-        self.assertEqual(self.tab.history.item(0, 2).text(), "1")
+        self.assertEqual(self._cell(self.tab.details, 0, 0).text(), "家园订单")
+        self.assertEqual(self._cell(self.tab.details, 0, 4).text(), "可交付")
+        self.assertEqual(self._cell(self.tab.details, 0, 4).foreground().color(), theme.color("success"))
+        self.assertEqual(tuple(self._cell(self.tab.history, 0, c).text() for c in (2, 3, 4)), ("2", "0", "2"))
+
+        # Partial consumption updates completed/remaining order counts without units.
+        self.terminal.confirm_consumption(rid, rid, {0: (BOARD, 4)})
+        self.tab._tick(force=True)
+        self.assertEqual(tuple(self._cell(self.tab.history, 0, c).text() for c in (2, 3, 4)), ("2", "1", "1"))
+        self.assertEqual(self._cell(self.tab.details, 0, 4).text(), "可交付")
+
+        # Waiting order reports 等待材料 without duplicating hand-calculated ingredient rows.
+        self.terminal.apply_scan(self.terminal.read()["revision"], {BOARD: 0, WOOD: 0}, 20)
+        self.tab._tick(force=True)
+        rows = [
+            tuple(self._cell(self.tab.details, r, c).text() for c in range(5))
+            for r in range(self.tab.details.rowCount())
+        ]
+        self.assertTrue(any(row[0] == "家园订单" and row[4] == "等待材料" for row in rows))
+        self.assertFalse(any("制作中" in row[4] for row in rows))
+        self.assertEqual(sum(1 for row in rows if row[0] == "软木"), 1)
+
+    def test_details_tab_unifies_forging_pool_partial_receipt_and_shortages(self):
+        same_pool_partner = 50028
+        forge_recipe = FORGING_RECIPES_BY_ID[7]
+        self.terminal.apply_scan(
+            1,
+            {CLOUD_RING: 3, same_pool_partner: 1, 702: 800, WOOD: 2},
+            10,
+        )
+        self.terminal.add_request(CLOUD_RING, 2)
+        self.terminal.add_request(same_pool_partner, 1)
+        self.terminal.confirm_start(
+            self.terminal.read()["revision"],
+            CLOUD_RING,
+            forge_recipe,
+            forge_recipe.buildings[0],
+            4,
+            {702: 400},
+            200,
+        )
+        # Settle 1 hit of CLOUD_RING before eta_at so received=1 and unsettled attempts=3.
+        self.terminal.apply_scan(self.terminal.read()["revision"], {CLOUD_RING: 4}, 100)
+        self.terminal.add_request(BOARD, 3)  # needs 9 wood, stock=2 -> missing 7 (scanned)
+        self.terminal.add_request(BRICK, 1)  # stone is unscanned -> 未盘点
+        self.tab._tick(force=True)
+        self.tab.tabs.set_current("details")
+
+        self.assertEqual(
+            [tuple(self._cell(self.tab.history, r, c).text() for c in (2, 3, 4)) for r in range(4)],
+            [("2", "1", "1"), ("1", "0", "1"), ("3", "0", "3"), ("1", "0", "1")],
+        )
+        # Clicking the equipment request shows unsettled attempts (3), not raw total attempts (4).
+        self.tab._show_batches(0, 0)
+        self.assertIn("× 3", self.tab.message.text())
+        self.assertNotIn("× 4", self.tab.message.text())
+
+        rows = {
+            self._cell(self.tab.details, r, 0).text(): (
+                r,
+                tuple(self._cell(self.tab.details, r, c).text() for c in range(1, 5)),
+            )
+            for r in range(self.tab.details.rowCount())
+        }
+        # Shared forging pool appears exactly once with attempts - received = 3.
+        forge_label = self.tab._recipe_name(forge_recipe.recipe_id)
+        self.assertEqual(
+            sum(
+                1
+                for r in range(self.tab.details.rowCount())
+                if self._cell(self.tab.details, r, 0).text() == forge_label
+            ),
+            1,
+        )
+        forge_row, forge_vals = rows[forge_label]
+        self.assertEqual(forge_vals[:3], ("—", "3", "—"))
+        self.assertRegex(forge_vals[3], r"^预计核对 \d{2}:\d{2}$")
+        self.assertFalse(self._cell(self.tab.details, forge_row, 0).icon().isNull())
+
+        # Scanned shortage uses danger color on status; unscanned uses warning.
+        wood_row, wood_vals = rows["软木"]
+        self.assertEqual(wood_vals, ("2", "—", "—", "缺少 7"))
+        self.assertEqual(self._cell(self.tab.details, wood_row, 4).foreground().color(), theme.color("danger"))
+        stone_row, stone_vals = rows["尘石"]
+        self.assertEqual(stone_vals, ("—", "—", "—", "未盘点"))
+        self.assertEqual(self._cell(self.tab.details, stone_row, 4).foreground().color(), theme.color("warning"))
+
+        # Even if planning fails (incomplete), verified active batches still render beneath the centered warning.
+        unknown = Plan((), Counter(), "unknown", None, 2)
+        with patch("src.gui.home_terminal_tab.plan", return_value=unknown):
+            self.tab._update_details()
+            self.assertEqual(self.tab.details.columnSpan(0, 0), 5)
+            self.assertEqual(self._cell(self.tab.details, 0, 0).text(), "计划计算未完成，材料缺口未知。")
+            self.assertEqual(self._cell(self.tab.details, 1, 0).text(), forge_label)
+            self.assertEqual(self._cell(self.tab.details, 1, 2).text(), "3")
+
+        # When the details table scrolls vertically, the status column still reserves space for the overlay scrollbar.
+        self.tab._update_details()
+        self.tab.resize(900, 320)
+        self.tab.show()
+        self.app.processEvents()
+        status_item = self._cell(self.tab.details, forge_row, 4)
+        cell_rect = self.tab.details.visualItemRect(status_item)
+        inset = self.tab.details._overlay_inset(cell_rect)
+        self.assertGreater(inset, 0)
+        raw_hint = Table.sizeHintForColumn(self.tab.details, 4)
+        self.assertGreaterEqual(cell_rect.width() - inset, raw_hint)
 
     def test_registered_editor_grid_and_pinyin(self):
         self.assertIn(["src.gui.home_terminal_tab", "HomeTerminalTab"], config["custom_tabs"])
@@ -1404,7 +1538,16 @@ class ForgeCascadeAndLocaleTests(unittest.TestCase):
                 "全部取消",
                 "取消请求",
                 "请求",
+                "请求项目",
+                "需求",
+                "剩余",
+                "计划项目",
+                "待核对",
                 "待生产",
+                "等待材料",
+                "未注册",
+                "缺少 {count}",
+                "预计核对 {time}",
                 "未确认开工，已停止本次制作。",
                 "未注册配方的消耗函数。",
                 "配方原料未全部确认消耗。",

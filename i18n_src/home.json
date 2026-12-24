@@ -185,6 +185,12 @@
     "ja_JP": "製作進捗",
     "ko_KR": "제작 진행도"
   },
+  "剩余": {
+    "zh_TW": "剩餘",
+    "en_US": "Remaining",
+    "ja_JP": "残り",
+    "ko_KR": "남음"
+  },
   "原料不足，已保留请求。": {
     "zh_TW": "原料不足，已保留請求。",
     "en_US": "Insufficient materials. The request is still queued.",
@@ -563,6 +569,12 @@
     "ja_JP": "レシピが見つかりません",
     "ko_KR": "레시피를 찾을 수 없음"
   },
+  "未注册": {
+    "zh_TW": "未註冊",
+    "en_US": "Unregistered",
+    "ja_JP": "未登録",
+    "ko_KR": "미등록"
+  },
   "未注册配方的消耗函数。": {
     "zh_TW": "未註冊配方的消耗函式。",
     "en_US": "No handler is registered to consume this recipe’s ingredients.",
@@ -741,6 +753,12 @@
     "ja_JP": "発注を確定",
     "ko_KR": "주문 확정"
   },
+  "等待材料": {
+    "zh_TW": "等待材料",
+    "en_US": "Waiting for materials",
+    "ja_JP": "素材待ち",
+    "ko_KR": "재료 대기"
+  },
   "素材": {
     "zh_TW": "素材",
     "en_US": "Components",
@@ -794,6 +812,12 @@
     "en_US": "Missing",
     "ja_JP": "不足数",
     "ko_KR": "부족"
+  },
+  "缺少 {count}": {
+    "zh_TW": "缺少 {count}",
+    "en_US": "Missing {count}",
+    "ja_JP": "不足 {count}",
+    "ko_KR": "부족 {count}"
   },
   "自动买种子": {
     "zh_TW": "自動買種子",
@@ -877,6 +901,12 @@
     "ja_JP": "計画の計算が完了していないため、素材の不足数は不明です。",
     "ko_KR": "계획 계산이 완료되지 않아 재료 부족량을 알 수 없습니다."
   },
+  "计划项目": {
+    "zh_TW": "計畫項目",
+    "en_US": "Plan item",
+    "ja_JP": "計画項目",
+    "ko_KR": "계획 항목"
+  },
   "订单未全部确认交付，请核对看板和终端请求。": {
     "zh_TW": "訂單尚未全部確認交付，請核對看板和終端請求。",
     "en_US": "Some deliveries are unconfirmed. Check the board and terminal requests.",
@@ -912,6 +942,12 @@
     "en_US": "Requests",
     "ja_JP": "リクエスト管理",
     "ko_KR": "요청 관리"
+  },
+  "请求项目": {
+    "zh_TW": "請求項目",
+    "en_US": "Request item",
+    "ja_JP": "依頼項目",
+    "ko_KR": "요청 항목"
   },
   "请选择有效的目标套装。": {
     "zh_TW": "請選擇有效的目標套裝。",
@@ -1027,11 +1063,23 @@
     "ja_JP": "製作数",
     "ko_KR": "제작 필요"
   },
+  "需求": {
+    "zh_TW": "需求",
+    "en_US": "Needed",
+    "ja_JP": "必要数",
+    "ko_KR": "필요"
+  },
   "预计回访": {
     "zh_TW": "預計回訪",
     "en_US": "Next check",
     "ja_JP": "次回確認予定",
     "ko_KR": "다음 확인 예정"
+  },
+  "预计核对 {time}": {
+    "zh_TW": "預計核對 {time}",
+    "en_US": "Check at {time}",
+    "ja_JP": "確認予定 {time}",
+    "ko_KR": "확인 예정 {time}"
   },
   "预计核对背包时间 {time}": {
     "zh_TW": "預計覈對揹包時間 {time}",

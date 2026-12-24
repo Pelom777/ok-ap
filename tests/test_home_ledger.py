@@ -15,6 +15,7 @@ from src.home.terminal import (
     _settle,
     allocate_batches,
     available_stock,
+    batch_remaining,
 )
 
 
@@ -77,6 +78,7 @@ class LedgerTests(unittest.TestCase):
             state = self.scan({350000: count}, at)
             self.assertEqual(state["requests"][0]["remaining"], owed)
         self.assertEqual([b["item"] for b in state["batches"]], [1200001])
+        self.assertEqual(batch_remaining(state["batches"][0]), 1)
         self.assertFalse(self.scan({1200001: 5}, 101)["batches"])
 
     def test_owner_restart_virtual_and_stale_writes(self):
@@ -104,9 +106,11 @@ class LedgerTests(unittest.TestCase):
         self.t.add_request(50045, 2)
         self.t.add_request(50028, 1)
         self.start(50045, 2, {702: 400})
+        self.assertEqual(batch_remaining(self.t.read()["batches"][0]), 2)
         self.t.add_request(50028, 1)
         state = self.scan({50045: 4}, 105)
         self.assertEqual(state["batches"][0]["received"], 1)
+        self.assertEqual(batch_remaining(state["batches"][0]), 1)
         self.t = HomeTerminal("A")
         state = self.scan({50028: 3, 50045: 4}, 106)
         self.assertFalse(state["batches"])

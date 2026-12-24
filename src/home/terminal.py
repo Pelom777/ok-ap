@@ -117,6 +117,13 @@ def batch_outputs(batch) -> tuple[int, ...]:
     return output_ids(batch["item"])
 
 
+def batch_remaining(batch) -> int:
+    """Return unsettled output count (ordinary) or unsettled forging attempts (equipment)."""
+    if "attempts" in batch:
+        return batch["attempts"] - batch["received"]
+    return batch["remaining"]
+
+
 def allocate_batches(requests, batches):
     """Merge two creation-ordered streams. Surplus never crosses a later request's creation ID."""
     allocations = []
