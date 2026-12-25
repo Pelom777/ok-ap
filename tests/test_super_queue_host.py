@@ -52,14 +52,12 @@ from src.super_queue.model import PRODUCTION, Member, Plan, Schedule
 from src.super_queue.scheduler import Defer, Done, Entry, Yield
 from src.super_queue.store import TimingStore, legacy_plans, load_plan, save_plan
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
+from src.tasks.home_production import ProductionJob
 from src.tasks.onetime.daily_task import DailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
-from src.tasks.onetime.home_incubate_task import HomeIncubateTask
 from src.tasks.onetime.home_inventory_task import HomeInventoryTask, HomeProductionTask
-from src.tasks.onetime.home_order_task import HomeOrderTask
-from src.tasks.onetime.seed_shop_task import SeedShopTask
 from src.tasks.onetime.super_queue_task import SuperQueueTask
-from src.tasks.queue_members import MemberSession, ReviewRequired, _panel_exit_button, registered
+from src.tasks.queue_members import MemberSession, ReviewRequired, _panel_exit_button, registered, task_options
 from tests.test_home_fixtures import screen_executor
 
 ITEM = next(iter(ITEM_RECIPES))
@@ -228,9 +226,7 @@ class FocusRecoveryCase(QueueFixture):
 
     def test_ambiguous_start_cannot_be_replayed(self):
         self.host._load(Plan())
-        with patch(
-            "src.tasks.onetime.super_queue_task.run_once", return_value=("blocked", ("start", "unconfirmed"))
-        ) as run:
+        with patch("src.tasks.home_production.run_once", return_value=("blocked", ("start", "unconfirmed"))) as run:
             self.host._run_member(self.host.queue.acquire(PRODUCTION.id, time.time()))
         run.assert_called_once()
         self.assertFalse(self.home.read()["batches"])
@@ -486,7 +482,7 @@ class FocusRecoveryCase(QueueFixture):
             raise InputFocusError("focus lost", hwnd=1)
 
         with (
-            patch("src.tasks.onetime.super_queue_task.run_once", side_effect=incomplete) as run,
+            patch("src.tasks.home_production.run_once", side_effect=incomplete) as run,
             self.assertRaises(ReviewRequired),
         ):
             self.host._run_member(self.host.queue.acquire(PRODUCTION.id, time.time()))
@@ -715,7 +711,7 @@ class QueueRecoveryCase(QueueFixture):
         q = host.queue
         run = q.acquire(PRODUCTION.id, time.time())
         self.executor.next_frame.return_value = self.detail
-        with patch("src.tasks.onetime.super_queue_task.run_once") as advance:
+        with patch("src.tasks.home_production.run_once") as advance:
             advance.return_value = ("done", None)
             host._prepare_member = Mock(side_effect=[PageNotFoundError(), None])
             host._run_member(run)
@@ -969,44 +965,45 @@ class HostCase(QueueFixture):
         task.current_account_id = "A"
         self.assertIs(task_terminal(task), self.host.home_terminal)
 
+    def test_legacy_sale_time_override_preserves_lead_and_does_not_rewrite_plan(self):
+        home = HomeDailyTask(self.executor, self.app)
+        home.config = dict(home.default_config)
+        old = {"出售时间": "02:30"}
+        self.assertEqual(task_options(home, old, "")["提前出售分钟数"], 90)
+        self.assertEqual(old, {"出售时间": "02:30"})
+        self.assertEqual(task_options(home, {**old, "提前出售分钟数": 15}, "")["提前出售分钟数"], 15)
+
     def test_nested_account_config_is_scoped_to_executor_and_row(self):
         uid = accounts.resolve_account_id("first", create_if_missing=True)
-        accounts.set_account_task_overrides(uid, "HomeDailyTask", {"自动孵蛋": True, "自动买种子": False})
-        accounts.set_account_task_overrides(uid, "HomeIncubateTask", {"孵化带特殊标志的蛋": False})
-        accounts.set_account_task_overrides(uid, "SeedShopTask", {"红茄种子": False, "派派种子": True})
+        accounts.set_account_task_overrides(uid, "HomeDailyTask", {"自动买种子": False, "派派种子": 250})
         home = HomeDailyTask(self.executor, self.app)
-        incubator = HomeIncubateTask(self.executor, self.app)
-        shop = SeedShopTask(self.executor, self.app)
-        self.executor.onetime_tasks.extend([home, incubator, shop])
+        self.executor.onetime_tasks.append(home)
         original = home.config = dict(home.default_config)
-        incubator.config = {"孵化带特殊标志的蛋": True}
-        shop.config = {"红茄种子": True}
         home.ensure_main = Mock()
-        home.ui_ensure = Mock(return_value=True)
         seen = []
         outside = []
 
-        def incubate():
-            seen.append((incubator.current_account_id, incubator._include_special()))
-            viewer = Thread(
-                target=lambda: outside.append((home.config, incubator.current_account_id, incubator._include_special()))
-            )
+        def collect(task):
+            viewer = Thread(target=lambda: outside.append((home.config, home.current_account_id)))
             viewer.start()
             viewer.join()
-            accounts.set_account_task_overrides(uid, "SeedShopTask", {"红茄种子": True})
+            accounts.set_account_task_overrides(uid, "HomeDailyTask", {"派派种子": 0})
 
-        incubator.run = incubate
-        shop.run = lambda: seen.append((shop.current_account_id, shop._requested()))
         m = Member("task", "src.tasks.onetime.home_daily_task.HomeDailyTask", options={"自动买种子": True})
         self.host._load(Plan((m,), account="first", production=False))
         self.assertEqual(self.host.home_terminal.account, uid)
-        with patch("src.tasks.onetime.home_daily_task.claim_home"):
+        with (
+            patch("src.tasks.onetime.home_daily_task.claim_home", side_effect=collect),
+            patch("src.tasks.onetime.home_daily_task.SeedShop") as shop,
+        ):
+            shop.return_value.buy.side_effect = lambda limits: seen.append(
+                (home.current_account_id, limits["派派种子"])
+            )
             self.host._run_member(self.host.queue.acquire(m.id, time.time()))
-        self.assertEqual(seen, [(uid, False), (uid, ["派派种子"])])
-        self.assertEqual(outside, [(original, "", True)])
+        self.assertEqual(seen, [(uid, 250)])
+        self.assertEqual(outside, [(original, "")])
         self.assertIs(home.config, original)
-        self.assertEqual(shop._requested(), ["红茄种子"])
-        self.assertEqual(shop.current_account_id, "")
+        self.assertEqual(home.config["派派种子"], 1000)
 
     def test_multi_account_rounds_are_detached_and_do_not_lock_future_launches(self):
         daily = DailyTask(self.executor, self.app)
@@ -1014,7 +1011,7 @@ class HostCase(QueueFixture):
         original = daily.config = {**daily.default_config, "账号列表": "a\nb\nc", "生成汇总文件": False}
         for name, enabled in (("plan", False), ("a", False), ("b", True), ("c", True)):
             accounts.set_account_task_overrides(
-                name, "DailyTask", {"家园每日": enabled, "每日收菜": False, "多账户模式": False}
+                name, "DailyTask", {"家园每日": enabled, "孵化奇波": False, "每日收菜": False, "多账户模式": False}
             )
         owned = HomeTerminal(accounts.account_key("plan"))
         owned.apply_scan(0, {ITEM: 9}, 1)
@@ -1063,9 +1060,7 @@ class HostCase(QueueFixture):
     def test_materials_backoff_retains_request_and_uses_fresh_scope(self):
         self.home.add_request(ITEM, 1)
         self.host._load(Plan())
-        with patch(
-            "src.tasks.onetime.super_queue_task.run_once", return_value=("blocked", ("materials", "missing"))
-        ) as run:
+        with patch("src.tasks.home_production.run_once", return_value=("blocked", ("materials", "missing"))) as run:
             start = time.time()
             self.host._run_member(self.host.queue.acquire(PRODUCTION.id, start))
         self.assertEqual(run.call_args.kwargs["scanned"], set())
@@ -1151,7 +1146,7 @@ class HostCase(QueueFixture):
 
     def test_hidden_entries_and_unarmed_launch(self):
         names = [n for _, n in config["onetime_tasks"]]
-        self.assertEqual(names[8:10], ["SuperQueueTask", "HomeProductionTask"])
+        self.assertEqual(names[6:8], ["SuperQueueTask", "HomeProductionTask"])
         self.assertFalse({"RunRouteTask", "RunPatrolTask"}.intersection(names))
         self.assertEqual(list(registered(self.executor).values()), [self.child])
         for task in (self.host, self.production):
@@ -1181,7 +1176,7 @@ class HostCase(QueueFixture):
         self.assertIsNone(host.queue.select(time.time()))
 
     def test_queue_suppresses_inline_crafting_even_with_explicit_overrides(self):
-        for cls, key in ((HomeOrderTask, "自动开始制作并提交"), (HomeInventoryTask, "自动开始制作")):
+        for cls, key in ((HomeInventoryTask, "自动开始制作"),):
             task = cls(self.executor, self.app)
             original = task.config = dict(task.default_config)
             task.ensure_main = Mock()
@@ -1199,14 +1194,14 @@ class HostCase(QueueFixture):
                     self.assertTrue(member.options[key])
                     self.assertNotIn("queue_context", vars(task))
 
-    def test_waiting_order_blocks_only_another_selection(self):
+    def test_waiting_order_never_blocks_other_home_steps(self):
         self.home.add_request(VirtualRecipe(((ITEM, 2),), "home.submit_orders"), 1, owner="home.orders")
-        order = HomeOrderTask(self.executor, self.app)
+        order = HomeDailyTask(self.executor, self.app)
         self.executor.onetime_tasks.append(order)
-        member = Member("task", "src.tasks.onetime.home_order_task.HomeOrderTask")
+        member = Member("task", "src.tasks.onetime.home_daily_task.HomeDailyTask")
         self.host._load(Plan((self.member, member)))
         self.assertTrue(self.host._check_home())
-        self.assertEqual(self.host.blocked, {member.id})
+        self.assertEqual(self.host.blocked, set())
 
     def test_production_progress_and_waiting_defer(self):
         self.host._load(Plan(threshold=120))
@@ -1221,14 +1216,53 @@ class HostCase(QueueFixture):
             self.home.confirm_start(rid, ITEM, recipe, recipe.buildings[0], 1, {300000: 3}, eta)
             return "waiting", eta
 
-        with patch("src.tasks.onetime.super_queue_task.run_once", side_effect=start_batch) as run:
+        with patch("src.tasks.home_production.run_once", side_effect=start_batch) as run:
             self.assertEqual(self.host._produce(ctx), Defer(eta, {}))
         run.assert_called_once()
         ctx.progress.assert_called_once()
         ctx.progress.reset_mock()
-        with patch("src.tasks.onetime.super_queue_task.run_once", return_value=("waiting", eta)):
+        with patch("src.tasks.home_production.run_once", return_value=("waiting", eta)):
             self.assertEqual(self.host._produce(ctx), Defer(eta, {}))
         ctx.progress.assert_not_called()
+
+    def test_sale_can_wake_queue_without_enabling_production_or_losing_account(self):
+        self.child.uses_home = True
+        self.host._load(Plan((self.member,), production=False, account="first"))
+        window = self.host.sale_window = Mock()
+        window.next_at.return_value = time.time() - 5
+        self.assertTrue(self.host._check_home())
+        queue = self.host.queue
+        ctx = MemberSession(self.host, queue, queue.acquire(PRODUCTION.id, time.time()))
+        seen = []
+        with (
+            patch(
+                "src.tasks.home_production.process_sales",
+                side_effect=lambda task, t, *a, **kw: seen.append((task.current_account_id, t.account, kw["window"])),
+            ),
+            patch("src.tasks.home_production.run_once") as run,
+        ):
+            self.assertEqual(self.host._execute(ctx), Done())
+        run.assert_not_called()
+        uid = accounts.account_key("first")
+        self.assertEqual(seen, [(uid, uid, window)])
+        self.assertEqual(self.host.current_account_id, "")
+        self.assertFalse(queue.state.plan.production)
+        window.next_at.return_value = time.time() + 300
+        self.assertFalse(self.host._check_home())
+
+    def test_queue_defers_until_earlier_sale_and_wakes_waiting_work(self):
+        self.host._load(Plan(threshold=120))
+        queue = self.host.queue
+        now = time.time()
+        ctx = MemberSession(self.host, queue, queue.acquire(PRODUCTION.id, now))
+        window = self.host.sale_window = Mock()
+        window.next_at.return_value = now + 300
+        with patch("src.tasks.home_production.run_once", return_value=("waiting", now + 3600)):
+            self.assertEqual(self.host._produce(ctx), Defer(now + 300, {}))
+        queue.apply(ctx.run, Defer(now + 300, {}), now)
+        window.next_at.return_value = now
+        self.assertTrue(self.host._check_home())
+        self.assertEqual(queue.select(time.time(), production=True), PRODUCTION.id)
 
     def test_production_short_wait_reuses_scanned_and_skip_defers(self):
         self.host._load(Plan(threshold=120))
@@ -1238,9 +1272,7 @@ class HostCase(QueueFixture):
         self.host.sleep.side_effect = lambda dt: now.__setitem__(0, now[0] + dt)
         with (
             patch("src.tasks.onetime.super_queue_task.time.time", side_effect=lambda: now[0]),
-            patch(
-                "src.tasks.onetime.super_queue_task.run_once", side_effect=[("waiting", 102.0), ("done", None)]
-            ) as run,
+            patch("src.tasks.home_production.run_once", side_effect=[("waiting", 102.0), ("done", None)]) as run,
         ):
             self.assertEqual(self.host._produce(ctx), Done())
         self.assertIs(run.call_args_list[0].kwargs["scanned"], run.call_args_list[1].kwargs["scanned"])
@@ -1249,7 +1281,7 @@ class HostCase(QueueFixture):
         self.host.skip_id = ctx.run.id
         with (
             patch("src.tasks.onetime.super_queue_task.time.time", return_value=100.0),
-            patch("src.tasks.onetime.super_queue_task.run_once", return_value=("waiting", 102.0)),
+            patch("src.tasks.home_production.run_once", return_value=("waiting", 102.0)),
         ):
             self.assertEqual(self.host._produce(ctx), Defer(105.0, {}))
 
@@ -1392,13 +1424,63 @@ class HostCase(QueueFixture):
         with self.assertRaises(ValueError):
             Member("order", "-1")
 
+    def test_daily_starts_outer_production_then_continues_even_during_a_short_wait(self):
+        daily: Any = DailyTask(self.executor, self.app)
+        daily.config = {**daily.default_config, "生成汇总文件": False}
+        daily.ensure_main = Mock()
+        daily.log_info = Mock()
+        daily.incubate.run = Mock()
+        self.executor.onetime_tasks.append(daily)
+
+        def submit(**kwargs):
+            self.home.add_request(ITEM, 1)
+            return ProductionJob(self.home)
+
+        daily.home_daily.run = Mock(side_effect=submit)
+        member = Member("task", "src.tasks.onetime.daily_task.DailyTask")
+        self.host._load(Plan((member,), threshold=120))
+        q = self.host.queue
+        self.host._run_member(q.acquire(member.id, time.time()))
+        self.assertEqual(q.state.runs[member.id].phase, "yielded")
+        daily.incubate.run.assert_not_called()
+        self.assertEqual(q.select(time.time(), production=self.host._check_home()), PRODUCTION.id)
+        due = time.time() + 30
+        with patch("src.tasks.home_production.run_once", return_value=("waiting", due)) as advance:
+            self.host._run_member(q.acquire(PRODUCTION.id, time.time()))
+        advance.assert_called_once()
+        self.assertEqual(q.state.runs[PRODUCTION.id].due, due)
+        self.assertEqual(q.select(time.time(), production=self.host._check_home()), member.id)
+        self.host._run_member(q.acquire(member.id, time.time()))
+        daily.home_daily.run.assert_called_once()
+        daily.incubate.run.assert_called_once()
+        self.assertEqual(q.state.history[member.id].result, "done")
+        self.assertEqual(q.state.runs[PRODUCTION.id].phase, "waiting")
+
+    def test_daily_without_requests_does_not_preempt_its_own_remaining_tasks(self):
+        daily: Any = DailyTask(self.executor, self.app)
+        daily.config = {**daily.default_config, "生成汇总文件": False}
+        daily.ensure_main = Mock()
+        daily.log_info = Mock()
+        daily.incubate.run = Mock()
+        daily.home_daily.run = Mock(return_value=ProductionJob(self.home))
+        self.executor.onetime_tasks.append(daily)
+        member = Member("task", "src.tasks.onetime.daily_task.DailyTask")
+        self.host._load(Plan((member,)))
+        q = self.host.queue
+        self.host._run_member(q.acquire(member.id, time.time()))
+        daily.incubate.run.assert_called_once()
+        self.assertEqual(q.state.history[member.id].result, "done")
+        self.assertFalse(q.state.runs)
+        self.assertIsNone(q.select(time.time(), above=0))
+
     def test_real_single_account_daily_resumes_without_repeating_or_resetting_account(self):
         daily: Any = DailyTask(self.executor, self.app)
         original = daily.config = dict(daily.default_config)
         daily.ensure_main = Mock()
         daily.log_info = Mock()
         accounts = []
-        daily.home_daily.run = Mock(side_effect=lambda: accounts.append(daily.current_account_id))
+        daily.home_daily.run = Mock(side_effect=lambda **_: accounts.append(daily.current_account_id))
+        daily.incubate.run = Mock(side_effect=lambda: accounts.append(daily.current_account_id))
         daily.claim_daily.run = Mock(side_effect=lambda: accounts.append(daily.current_account_id))
         self.executor.onetime_tasks.append(daily)
         member = Member("task", "src.tasks.onetime.daily_task.DailyTask", options={"每日收菜": True})
@@ -1414,7 +1496,7 @@ class HostCase(QueueFixture):
             report.assert_not_called()
             self.host._run_member(q.acquire(member.id, time.time()))
             report.assert_called_once()
-        self.assertEqual(accounts, ["first", "first"])
+        self.assertEqual(accounts, ["first", "first", "first"])
         self.assertEqual(q.state.history[member.id].result, "done")
         self.assertIs(daily.config, original)
         self.assertFalse(daily.config["每日收菜"])
@@ -1472,7 +1554,7 @@ class HostCase(QueueFixture):
         self.host._load(Plan())
         with (
             patch(
-                "src.tasks.onetime.super_queue_task.run_once",
+                "src.tasks.home_production.run_once",
                 side_effect=ForgeTargetingOccupiedError("锻造定向槽非空，请清空后再试。"),
             ),
             self.assertRaisesRegex(ReviewRequired, "锻造定向槽非空"),
@@ -1760,6 +1842,22 @@ class GuiCase(QueueFixture):
             self.assertEqual((due.text(), result.text()), ("—", status))
         self.assertFalse(self.timing.exists())
 
+    def test_sale_only_visit_is_visible_in_history_without_enabling_production(self):
+        plan = Plan((self.member,), production=False)
+        self.tab.set_plan(plan)
+        self.host._load(plan)
+        queue = self.host.queue
+        queue.wake_home(time.time())
+        queue.apply(queue.acquire(PRODUCTION.id, time.time()), Done(), time.time())
+        self.host._publish()
+        self.tab._tick()
+        for page, row in (("active", 1), ("events", 0)):
+            self.tab.tabs.set_current(page)
+            name = self.tab.table.item(row, 1)
+            assert name is not None
+            self.assertEqual(name.text(), "定时收菜出售")
+        self.assertFalse(self.tab.plan.production)
+
     def test_editor_previews_next_due_time_from_saved_history(self):
         now = datetime(2026, 12, 15, 8, tzinfo=UTC).timestamp()
         timed = replace(self.member, schedule=Schedule())
@@ -1889,7 +1987,7 @@ class GuiCase(QueueFixture):
         self.assertEqual(dlg.member.options, {"count": 7})
 
     def test_home_member_placeholder_shows_effective_crafting_switch(self):
-        for cls, key in ((HomeOrderTask, "自动开始制作并提交"), (HomeInventoryTask, "自动开始制作")):
+        for cls, key in ((HomeInventoryTask, "自动开始制作"),):
             task = cls(self.executor, self.app)
             self.executor.onetime_tasks.append(task)
             dlg = MemberDialog(self.tab, Member("task", f"{cls.__module__}.{cls.__name__}"))

@@ -541,10 +541,11 @@ def _direct_fallback(snapshot, rows):
     recipe = TERMINAL_RECIPES.get(item)
     if not recipe or any(len(slot.options) != 1 for slot in recipe.ingredients):
         return []
-    if not allocate_batches([row], snapshot["batches"])[1].get(row["id"]):
+    remaining = allocate_batches([row], snapshot["batches"])[1].get(row["id"])
+    if not remaining:
         return []
     inputs = tuple((s.options[0].item.item_id, s.options[0].count) for s in recipe.ingredients)
-    return [Step(item, recipe, 1, inputs, row["id"])]
+    return [Step(item, recipe, remaining, inputs, row["id"])]
 
 
 def _locations(step, observations, excluded):
@@ -570,6 +571,7 @@ def plan(
     limit=None,
     lightweight=False,
     executing=False,
+    keep_dependencies=False,
 ):
     """Times are seconds relative to now, except next_ready_at (ledger wall clock)."""
     now = time.time() if now is None else now
@@ -617,21 +619,54 @@ def plan(
         return Plan((), shortage, status, None, 2)
     if executing:
         steps = [step for step in steps if isinstance(step.recipe, HomeRecipe)]
-    return single_step(
-        snapshot, steps or _direct_fallback(snapshot, rows), observations, excluded, shortage, status, now
+        if keep_dependencies and steps and not shortage:
+            # 建筑探测和回访还需要尚未到料的下游工序，不能只保留此刻可开工的批次。
+            return Plan(tuple(steps), shortage, status, None, 2)
+    return ready_batches(
+        snapshot,
+        steps or _direct_fallback(snapshot, rows),
+        observations,
+        excluded,
+        shortage,
+        status,
+        now,
+        balanced=executing and bool(steps) and not shortage,
     )
 
 
-def single_step(snapshot, steps, observations, excluded, shortage, status, now):
+def ready_batches(snapshot, steps, observations, excluded, shortage, status, now, *, balanced=False):
+    """排程未完成时保留已算出的批量。只有全量配平成功才同时派发多个批次。"""
     stock = available_stock(snapshot)
+    free = {(o.building, o.number): o.free_slots for o in observations or ()}
+    tails = Counter()
+    ready = []
     for step in steps:
         locations = _locations(step, observations, excluded)
-        if locations and all(stock[k] >= n for k, n in step.costs().items()):
-            building, number = locations[0]
-            duration = 1 if building is None else max(1, step.recipe.seconds)
-            single = replace(step, runs=1, building=building, number=number, end=duration)
-            return Plan((single,), shortage, status, now, 2)
-    return Plan((), shortage, status, None, 2)
+        costs = step.costs()
+        remaining = min([step.runs, *(stock[k] // n for k, n in costs.items())])
+        batch_limit = (step.recipe.batch_limit or remaining) if isinstance(step.recipe, HomeRecipe) else 1
+        # 探测前只需列出候选建筑。探测后，每一批都必须占用一个实际空位。
+        while remaining > 0 and locations:
+            location = min(locations, key=tails.__getitem__)
+            if not free.get(location, 1):
+                locations.remove(location)
+                continue
+            building, number = location
+            runs = min(remaining, batch_limit)
+            start = tails[location]
+            end = start + (1 if building is None else max(1, step.recipe.seconds) * runs)
+            ready.append(replace(step, runs=runs, building=building, number=number, start=start, end=end))
+            if not balanced:
+                return Plan(tuple(ready), shortage, status, now, 2)
+            remaining -= runs
+            tails[location] = end
+            # 不能把本次拟开工的产物或尚未入包的在制品当作下一批现货。
+            for key, cost in costs.items():
+                stock[key] -= cost * runs
+            if observations is None:
+                break
+            free[location] -= 1
+    return Plan(tuple(ready), shortage, status, now if ready else None, 2)
 
 
 def _variants(item, recipe, limit):
@@ -827,7 +862,7 @@ def select_orders(snapshot, cards, kiln):
 
 
 def production_steps(snapshot, include_equipment, unavailable, *, limit=None):
-    result = plan(snapshot, include_equipment, unavailable, executing=True, limit=limit)
+    result = plan(snapshot, include_equipment, unavailable, executing=True, keep_dependencies=True, limit=limit)
     return [step for step in result.steps if isinstance(step.recipe, HomeRecipe)]
 
 
@@ -970,7 +1005,14 @@ def _schedule(snapshot, graph, balance, chosen, observations, now, limit, exclud
             # Include the residual after confirmed arrivals as a separate
             # block so the solver can choose either supply path.
             residual = chosen.get((p, i), 0)
-            cuts = sorted({0, cap, min(cap, residual), min(cap, target)})
+            cuts = {0, cap, min(cap, residual), min(cap, target)}
+            # A single large job would otherwise wait for the last ingredient
+            # even when a smaller batch could run while it is being made.
+            costs = g.variants[i]
+            if executing and not virtual and any(arrivals.get(k) for k in costs):
+                funded = min(stock[k] // n for k, n in costs.items())
+                if 0 < funded < size:
+                    cuts.add(funded)
             if not target and arrivals[g.item]:
                 remaining = qty
                 for delay in sorted(arrivals[g.item]):
@@ -979,9 +1021,8 @@ def _schedule(snapshot, graph, balance, chosen, observations, now, limit, exclud
                     if remaining <= 0:
                         break
                     if remaining < cap:
-                        cuts.append(remaining)
-                cuts = sorted(set(cuts))
-            for left, right in pairwise(cuts):
+                        cuts.add(remaining)
+            for left, right in pairwise(sorted(cuts)):
                 for offset in range(left, right, size):
                     _check_limit(limit)
                     n = min(size, right - offset)

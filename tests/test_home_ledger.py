@@ -101,6 +101,27 @@ class LedgerTests(unittest.TestCase):
         self.assertFalse(t.read()["requests"])
         self.assertEqual(available_stock(t.read())[350000], 0)
 
+    def test_refresh_virtual_request_resets_lines_without_refunding_confirmed_inputs(self):
+        self.scan({350000: 8})
+        recipe = VirtualRecipe(((350000, 4), (350000, 4)), "test")
+        rid = self.t.add_request(recipe, 1, owner="home.orders")
+        rev = self.t.confirm_consumption(rid, rid, {0: (350000, 4)})
+        before = self.path.read_bytes()
+        with self.assertRaises(ValueError):
+            self.t.replace_virtual_request(rev, "home.orders", VirtualRecipe((), "test"))
+        self.assertEqual(self.path.read_bytes(), before)
+        updated = self.t.replace_virtual_request(rev, "home.orders", VirtualRecipe(((350000, 4),), "test"))
+        snapshot = self.t.read()
+        (row,) = snapshot["requests"]
+        self.assertEqual(updated, rev + 1)
+        self.assertEqual(row["id"], updated)
+        self.assertNotIn("consumed_slots", row)
+        self.assertEqual(available_stock(snapshot)[350000], 4)
+        regular = self.t.add_request(350000, 1, owner="other")
+        with self.assertRaises(ValueError):
+            self.t.replace_virtual_request(regular, "other", None)
+        self.assertEqual([r["id"] for r in self.t.read()["requests"]], [updated, regular])
+
     def test_forge_budget_split_scan_reboot_and_late_requests(self):
         self.scan({50045: 3, 50028: 1, 702: 400})
         self.t.add_request(50045, 2)

@@ -513,6 +513,7 @@ def install_agent_enhancements() -> None:
             except Exception:
                 pass
         exe_names = {name.lower() for name in (self.window.exe_names or ())}
+        killed_procs = []
         for proc in psutil.process_iter(["pid", "name"]):
             try:
                 pid = proc.info["pid"]
@@ -521,9 +522,13 @@ def install_agent_enhancements() -> None:
                     pid
                 ) == self.session:
                     proc.kill()
+                    killed_procs.append(proc)
                     killed += 1
             except Exception:
                 continue
+        if killed_procs:
+            with suppress(Exception):
+                psutil.wait_procs(killed_procs, timeout=5)
         self.window._hwnd = 0
         return killed
 

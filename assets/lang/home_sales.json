@@ -1,0 +1,30 @@
+{
+    "title": {
+        "zh_CN": {"string": "货品出售"},
+        "zh_TW": {"string": "貨品出售"},
+        "en_US": {"string": "Merchant's Backpack"},
+        "ja_JP": {"string": "商品の売却"},
+        "ko_KR": {"string": ""}
+    },
+    "confirm_sale": {
+        "zh_CN": {"pattern": "^是否确认出售选中的货品[？?]?$"},
+        "zh_TW": {"pattern": "^是否確認出售選中的貨品[？?]?$"},
+        "en_US": {"pattern": "(?i)^Sell *the *items *in *the *shipping *box[?]?$"},
+        "ja_JP": {"pattern": "^選択した商品を売却しますか[？?]?$"},
+        "ko_KR": {"string": ""}
+    },
+    "confirm_materials": {
+        "zh_CN": {"pattern": "^确定售卖基础素材么"},
+        "zh_TW": {"pattern": "^確定要出售基礎素材嗎"},
+        "en_US": {"string": ""},
+        "ja_JP": {"pattern": "^基本素材を売却しますか"},
+        "ko_KR": {"string": ""}
+    },
+    "confirm_button": {
+        "zh_CN": {"pattern": "^确[认定]$"},
+        "zh_TW": {"pattern": "^確[認定]$"},
+        "en_US": {"pattern": "(?i)^(?:OK|Confirm)$"},
+        "ja_JP": {"pattern": "^確[認定]$"},
+        "ko_KR": {"pattern": "^확인$"}
+    }
+}

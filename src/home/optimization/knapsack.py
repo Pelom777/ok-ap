@@ -8,6 +8,47 @@ from collections.abc import Sequence
 from math import gcd
 
 
+def minimum_cover(weights: Sequence[int], limits: Sequence[int], target: int) -> tuple[int, ...]:
+    """Find the smallest attainable sum >= target with bounded positive integer weights."""
+    if target <= 0 or any(w <= 0 or n < 0 for w, n in zip(weights, limits, strict=True)):
+        raise ValueError("Expected a positive target, positive weights and nonnegative limits")
+    if sum(w * n for w, n in zip(weights, limits, strict=True)) < target:
+        raise ValueError("Unreachable target")
+    if len(weights) == 1:
+        return ((target - 1) // weights[0] + 1,)
+
+    # Bit k indicates a reachable sum k. A minimum cover overshoots by less than
+    # one unit, so the size depends on the target, not the total inventory.
+    ceiling = target + max(weights) - 1
+    mask = (1 << (ceiling + 1)) - 1
+    reachable = 1
+    prefixes = []
+    for weight, limit in zip(weights, limits, strict=True):
+        prefixes.append(reachable.to_bytes((reachable.bit_length() + 7) // 8, "little"))
+        left = min(limit, ceiling // weight)
+        size = 1
+        while left:
+            n = min(left, size)
+            reachable |= (reachable << (weight * n)) & mask
+            left -= n
+            size *= 2
+        if (reachable >> target) & 1:
+            break
+
+    above = reachable >> target
+    remaining = target + (above & -above).bit_length() - 1
+    counts = [0] * len(weights)
+    for i in reversed(range(len(prefixes))):
+        prefix = prefixes[i]
+        for n in range(min(limits[i], remaining // weights[i]) + 1):
+            previous = remaining - n * weights[i]
+            if previous // 8 < len(prefix) and prefix[previous // 8] & (1 << (previous % 8)):
+                counts[i] = n
+                remaining = previous
+                break
+    return tuple(counts)
+
+
 def knapsack(
     weights: Sequence[int], profits: Sequence[int], capacity: int, limits: Sequence[int] | None = None
 ) -> tuple[int, tuple[int, ...]]:

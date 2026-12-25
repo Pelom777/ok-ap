@@ -18,6 +18,8 @@ class TestDailySummaryStatus(unittest.TestCase):
     def setUp(self):
         self.task = SimpleNamespace(
             name="一键日常",
+            executor=Mock(),
+            loop=lambda **_: iter(range(20)),
             config=dict.fromkeys(KEYS, True),
             tr=str,
             log_info=Mock(),

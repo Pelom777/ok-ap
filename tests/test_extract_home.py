@@ -83,6 +83,16 @@ def _resources():
         ],
         "drop": [{"dropId": 1, "type": 33, "itemId": 50016, "minValue": 1, "maxValue": 1, "weight": 10000}],
         "home_exchange_order": [{"orderID": 4, "orderLevel": 2, "orderNeedMaterials": "3#3#5"}],
+        "home_exchange_event": [{"EventId": 10, "PriceIncreaseTag": "114|115|116"}],
+        "home_exchange_tag": [
+            {"TagID": 114, "TagIcon": SHARED},
+            {"TagID": 115, "TagIcon": ORDER},
+            {"TagID": 116, "TagIcon": FORGE_COST},
+        ],
+        "home_exchange_item": [
+            {"type": 3, "itemId": 3, "price": 20, "Tag": "114|116"},
+            {"type": 3, "itemId": 1, "price": 5, "Tag": "999"},
+        ],
     }
     assets = {
         "Assets/Arts/" + name: name for name in (SHARED, ORDER, FORGE_CARD, FORGE_COST, PARTICLE, EQUIPMENT, BUILDING)
@@ -174,6 +184,12 @@ class HomeExtractorTests(unittest.TestCase):
         self.assertEqual(buildings["buildings"]["12"]["preview_icon"], "shared.webp")
         self.assertEqual(len(list(self.home.rglob("*.bin"))), 1)
         self.assertEqual(orders["orders"], {"4": [2, [[3, 5]]]})
+        exchange = orders["exchange"]
+        self.assertEqual(exchange["events"], {"10": [114, 115, 116]})
+        self.assertEqual(exchange["prices"], {"3": 20, "1": 5})
+        self.assertEqual(exchange["tags"]["114"], {"icon_item": 1, "items": [3]})
+        self.assertEqual(exchange["tags"]["115"], {"icon_item": 3, "items": []})
+        self.assertEqual(exchange["tags"]["116"], {"icon_item": 5, "items": [3]})
         self.assertNotIn("seconds", orders)
         self.assertEqual(
             [row["icon"] for row in orders["items"].values()],

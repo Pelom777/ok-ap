@@ -206,8 +206,9 @@ class AccountConfigTab(CustomTab):
         for task in list(getattr(self.executor, "onetime_tasks", [])) + list(
             getattr(self.executor, "trigger_tasks", [])
         ):
-            # 声明了子任务参数的任务也纳入：家园每日等子任务的参数
-            # 平时只存在子任务自己的配置文件里，按账号覆盖时在账号配置页编辑
+            # 有专用账号编辑器的任务在自己的页面维护完整配置。
+            if getattr(task, "custom_account_editor", False) is True:
+                continue
             if not getattr(task, "support_multi_account", False) and not getattr(task, "sub_task_default_config", None):
                 continue
             class_name = task.__class__.__name__

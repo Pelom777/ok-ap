@@ -198,12 +198,10 @@ config: AppConfig = {
     "onetime_tasks": [  # 用户点击触发的任务（一次性业务任务在前，调试/测试任务在后）
         ["src.tasks.onetime.daily_task", "DailyTask"],
         ["src.tasks.onetime.home_daily_task", "HomeDailyTask"],
-        ["src.tasks.onetime.home_hatch_task", "HomeHatchTask"],
         ["src.tasks.onetime.home_incubate_task", "HomeIncubateTask"],
+        ["src.tasks.onetime.shiny_treasure_task", "ShinyTreasureTask"],
         ["src.tasks.onetime.commission_daily_task", "CommissionDailyTask"],
         ["src.tasks.onetime.claim_daily_task", "ClaimDailyTask"],
-        ["src.tasks.onetime.home_order_task", "HomeOrderTask"],
-        ["src.tasks.onetime.seed_shop_task", "SeedShopTask"],
         ["src.tasks.onetime.super_queue_task", "SuperQueueTask"],
         ["src.tasks.onetime.home_inventory_task", "HomeProductionTask"],
         ["src.tasks.onetime.home_inventory_task", "HomeInventoryTask"],
@@ -217,6 +215,7 @@ config: AppConfig = {
     ],
     "custom_tabs": [
         ["src.gui.super_queue_tab", "SuperQueueTab"],
+        ["src.gui.home_daily_tab", "HomeDailyTab"],
         ["src.gui.home_terminal_tab", "HomeTerminalTab"],
         ["src.gui.character_tab", "CharacterTab"],
         ["src.gui.combat_tab", "CombatTab"],

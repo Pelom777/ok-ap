@@ -5,13 +5,15 @@ import time
 from copy import deepcopy
 from dataclasses import replace
 
+from src.account.context import AccountScope
 from src.account.store import account_key
+from src.core.game_lifecycle import wait_with_game_closed
 from src.core.game_window import capture_manual_frame
 from src.core.local_meta import local_package
 from src.core.subroute_settings import runnable_subroutes, subroute_settings
 from src.data.page import Page
 from src.home.forge import ForgeTargetingOccupiedError
-from src.home.scheduler import run_once
+from src.home.market import SaleWindow
 from src.home.terminal import HomeTerminal
 from src.image.bond_level_up import bond_level_up_visible
 from src.image.map_location import locate_player
@@ -24,8 +26,8 @@ from src.super_queue.model import PRODUCTION, Plan
 from src.super_queue.scheduler import Defer, Done, Scheduler, State
 from src.super_queue.store import TimingStore, load_selected_plan
 from src.tasks.account_session import check_terminal_account
-from src.tasks.onetime.daily_task import DailyTask
-from src.tasks.queue_members import InvalidMember, MemberSession, ReviewRequired, registered, task_options
+from src.tasks.home_production import ProductionJob, has_production_work
+from src.tasks.queue_members import InvalidMember, MemberSession, ReviewRequired, registered
 from src.tasks.queue_recovery import MemberRecovery
 
 
@@ -50,6 +52,8 @@ class SuperQueueTask(BaseRouteTask):
         self._preparing_member = False
         self._queue = None
         self._home_terminal: HomeTerminal | None = None
+        self.sale_window: SaleWindow | None = None
+        self.close_game_after: float | None = None
         self._timing: TimingStore | None = None
         self.snapshot: State | None = None
         self._tasks = {}
@@ -184,31 +188,22 @@ class SuperQueueTask(BaseRouteTask):
         snapshot = self.home_terminal.read()
         self.blocked.clear()
         owners = {r.get("owner") for r in snapshot["requests"]}
-        work = bool(snapshot["requests"] or snapshot["batches"])
+        work = has_production_work(snapshot)
+        now = time.time()
+        sale_due = self.sale_window is not None and self.sale_window.next_at(now) <= now
+        if sale_due:
+            self.queue.wake_home(now)
         for key, member in self.queue.members.items():
             if member.kind == "order" and f"queue/{state.plan.id}/{key}" in owners and key not in state.runs:
                 self.blocked.add(key)
                 if not member.schedule and state.history[key].result != "pending":
-                    self.queue.note(key, time.time(), "pending")
+                    self.queue.note(key, now, "pending")
         for key, task in self._tasks.items():
             member = self.queue.members[key]
-            if ((work or state.runs.keys() - {key}) and self._multi_account(member, task)) or (
-                "home.orders" in owners and self._selects_orders(member, task)
-            ):
+            # 家园每日会按当前看板更新旧请求，只有切号成员需要等待账本结清。
+            if (work or sale_due or state.runs.keys() - {key}) and self._multi_account(member, task):
                 self.blocked.add(key)
-        return state.plan.production and work
-
-    def _selects_orders(self, member, task):
-        if not isinstance(task, DailyTask):
-            return getattr(task, "submits_home_orders", False)
-        run = self.queue.state.runs.get(member.id)
-        if run and "daily" in run.checkpoint and task.home_order.switch_key not in run.checkpoint["daily"]["all"]:
-            return False
-        try:
-            options = task_options(task, member.options, self.queue.state.plan.account)
-            return options[task.home_order.switch_key]
-        except InvalidMember:
-            return False
+        return sale_due or (state.plan.production and work)
 
     @staticmethod
     def _multi_account(member, task):
@@ -222,12 +217,14 @@ class SuperQueueTask(BaseRouteTask):
         plan = replace(plan, account=account_key(plan.account))
         self._timing = None if self.trial else TimingStore(plan)
         history = self._timing.load() if self._timing else {}
-        self._queue = Scheduler(State(plan, history=history))
+        self._queue = Scheduler(State(plan, history=history), single_pass=self.trial)
         self._tasks = self._member_tasks()
         self.blocked.clear()
         self.skip_id = ""
         self.wait_message = ""
         self._home_terminal = HomeTerminal(plan.account)
+        self.sale_window = None
+        self.close_game_after = None
         self._publish()
 
     def run(self):
@@ -251,6 +248,8 @@ class SuperQueueTask(BaseRouteTask):
             finally:
                 self._queue = None
                 self._home_terminal = None
+                self.sale_window = None
+                self.close_game_after = None
                 self._timing = None
                 self._tasks.clear()
                 self.single_kind = ""
@@ -279,14 +278,13 @@ class SuperQueueTask(BaseRouteTask):
     def _dispatch(self):
         queue = self.queue
         state = queue.state
+        hibernation_failed_for = None
         for _ in self.loop(time_out=math.inf, yield_frame=False):
             self.executor.check_enabled()
             if self.paused or self.executor.paused:
                 self.executor.sleep(0.1)
                 continue
             available = self._retry_storage(self._check_home)
-            if self.trial:
-                self.blocked.update(k for k, history in state.history.items() if history.end is not None)
             now = time.time()
             key = queue.select(now, production=available, blocked=self.blocked)
             if queue.dirty:
@@ -294,6 +292,41 @@ class SuperQueueTask(BaseRouteTask):
             if not key:
                 if self.trial:
                     return
+                home_waiting = (
+                    PRODUCTION.id in state.runs and state.runs[PRODUCTION.id].phase == "waiting"
+                ) or self.sale_window is not None
+                wake_at = queue.next_at
+                if self.sale_window is not None:
+                    sale_at = self.sale_window.next_at(now)
+                    wake_at = sale_at if wake_at is None else min(wake_at, sale_at)
+                if (
+                    home_waiting
+                    and self.close_game_after is not None
+                    and wake_at is not None
+                    and wake_at - now > self.close_game_after
+                    and hibernation_failed_for != wake_at
+                ):
+
+                    def _on_closed(due):
+                        self.wait_message = (
+                            self.tr("已关闭游戏，下次运行") + " " + time.strftime("%m-%d %H:%M:%S", time.localtime(due))
+                        )
+                        self._publish()
+
+                    def _on_relaunching():
+                        self.wait_message = self.tr("正在重新启动游戏…")
+                        self._publish()
+
+                    restarted = wait_with_game_closed(
+                        self,
+                        wake_at,
+                        on_closed=_on_closed,
+                        on_relaunching=_on_relaunching,
+                    )
+                    if restarted is True:
+                        self.wait_message = ""
+                        continue
+                    hibernation_failed_for = wake_at
                 if queue.next_at:
                     self.wait_message = (
                         self.tr("下次运行") + " " + time.strftime("%m-%d %H:%M:%S", time.localtime(queue.next_at))
@@ -350,6 +383,10 @@ class SuperQueueTask(BaseRouteTask):
         if m.kind == "task":
             return ctx.task()
         if m == PRODUCTION:
+            # 家园回访与下单成员使用同一方案账号。已有的会话身份仍由终端核验。
+            if not self.has_account_binding and not self.current_account_id:
+                with self.use_account(AccountScope.load(self.queue.state.plan.account)):
+                    return self._produce(ctx)
             return self._produce(ctx)
         try:
             plan = (route_store if m.kind == "route" else patrol_store).load(m.target)
@@ -374,13 +411,14 @@ class SuperQueueTask(BaseRouteTask):
         return ctx.result or Done()
 
     def _produce(self, ctx):
-        self._prepare_member()
         check_terminal_account(self, self.home_terminal)
-        scanned = set()
+        self._prepare_member()
+        job = ProductionJob(self.home_terminal, sale_window=self.sale_window)
         wake_at = 0
         for _ in self.loop(time_out=math.inf, yield_frame=False):
             self.executor.check_enabled()
-            delay = wake_at - time.time()
+            now = time.time()
+            delay = wake_at - now
             if delay > 0:
                 if self.skip_id == ctx.run.id:
                     return Defer(time.time() + 5, {})
@@ -389,7 +427,7 @@ class SuperQueueTask(BaseRouteTask):
             ctx.replay_checkpoint = None
             before = self.home_terminal.read()
             try:
-                status, detail = run_once(self, self.home_terminal, scanned=scanned)
+                status, detail = job.advance(self, produce=ctx.queue.state.plan.production)
             except ForgeTargetingOccupiedError as exc:
                 raise ReviewRequired(str(exc)) from exc
             after = self.home_terminal.read()
@@ -398,7 +436,15 @@ class SuperQueueTask(BaseRouteTask):
             if status == "waiting":
                 if self.skip_id == ctx.run.id:
                     return Defer(time.time() + 5, {})
-                if detail - time.time() > ctx.queue.state.plan.threshold:
+                # 日常清单还有可运行的项目时，即便只等几秒也先交还操作权。
+                waiting_task = any(
+                    r.phase == "yielded" and getattr(self._tasks.get(r.member_id), "uses_home", False)
+                    for r in ctx.queue.state.runs.values()
+                )
+                limit = 0 if waiting_task else ctx.queue.state.plan.threshold
+                if self.close_game_after is not None:
+                    limit = min(limit, self.close_game_after)
+                if detail - time.time() > limit:
                     return Defer(detail, {})
                 wake_at = detail
             elif status == "blocked":

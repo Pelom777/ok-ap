@@ -20,6 +20,7 @@ from src.home.production import (
     RecipeNotFoundError,
     StartedBatch,
     apply_material_choice,
+    find_claim_baskets,
     open_material_picker,
     scroll_views,
     select_card,
@@ -121,22 +122,7 @@ class ForgePanel:
 
     def find_claim_baskets(self, frame: MatLike | None) -> list[Box]:
         """Observe ready baskets in the tilted queue without clicking them."""
-        if frame is None:
-            return []
-        hits = self.task.find_feature(
-            FeatureList.home_hatch_collect,
-            box=self.task.box_of_screen(*FORGE_QUEUE_CLAIM_BOX),
-            use_gray_scale=True,
-            threshold=0.72,
-            frame=frame,
-            limit=QUEUE_CAPACITY,
-        )
-        ordered = sorted(hits, key=lambda box: box.y)
-        deduped: list[Box] = []
-        for box in ordered:
-            if not deduped or abs(box.y - deduped[-1].y) > max(16, box.height // 2):
-                deduped.append(box)
-        return deduped[:QUEUE_CAPACITY]
+        return find_claim_baskets(self.task, frame, FORGE_QUEUE_CLAIM_BOX)
 
     def count_claim_baskets(self, frame: MatLike | None) -> int | None:
         """Count ready baskets in the tilted queue (observe only, never collected in-panel)."""

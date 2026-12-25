@@ -5,9 +5,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
+import win32con
 from ok import Box
 
 from src.core.base_game_task import BaseGameTask
+from src.interaction.game_interaction import GameInteraction
 from src.interaction.key import move_keys
 
 GAME_INPUTS = {
@@ -26,6 +28,7 @@ GAME_INPUTS = {
     "scroll_relative",
     "swipe",
     "smooth_drag",
+    "long_press_drag",
 }
 
 
@@ -126,8 +129,6 @@ class ScreenLoopTests(unittest.TestCase):
         # Only local GameInteraction receives keep_cursor=True (child/cloud no longer auto-park).
         self.assertFalse(task.click(0.5, 0.5, keep_cursor=True))
         self.assertNotIn("keep_cursor", device.click.call_args.kwargs)
-        from src.interaction.game_interaction import GameInteraction
-
         local_device = Mock(spec=GameInteraction)
         local_device.click.return_value = False
         task._executor.interaction = local_device
@@ -141,6 +142,56 @@ class ScreenLoopTests(unittest.TestCase):
         device.send_key_up.assert_not_called()
         device.send_key.return_value = None
         self.assertTrue(task.send_key("f"))
+
+    def test_long_press_drag_scales_and_releases_at_the_local_destination(self):
+        task = object.__new__(BaseGameTask)
+        device = Mock(spec=GameInteraction)
+        task._executor = Mock(interaction=device)
+        task._executor.method.width, task._executor.method.height = 1280, 720
+        task.sleep = Mock()
+        task.smooth_drag = Mock()
+        start, end = (0.75, 0.5), (0.25, 0.25)
+        task.long_press_drag(start, end)
+        device.mouse_down.assert_called_once_with(960, 360, key="left")
+        task.smooth_drag.assert_called_once_with(start, end, duration=0.25)
+        device.move.assert_called_once_with(320, 180, down_btn=win32con.MK_LBUTTON)
+        device.mouse_up.assert_called_once_with(key="left")
+
+    def test_long_press_drag_stops_on_refusal_and_releases_original_device_on_cancel(self):
+        task = object.__new__(BaseGameTask)
+        task._executor = Mock()
+        task._executor.method.width, task._executor.method.height = 1920, 1080
+        task.sleep = Mock()
+        task.smooth_drag = Mock()
+        device = task._executor.interaction
+        device.mouse_down.return_value = False
+        task.long_press_drag((0.7, 0.5), (0.3, 0.4))
+        task.smooth_drag.assert_not_called()
+        device.mouse_up.assert_not_called()
+
+        def cancel(_duration):
+            task._executor.interaction = Mock()
+            raise InterruptedError
+
+        device.mouse_down.return_value = True
+        task.sleep.side_effect = cancel
+        with self.assertRaises(InterruptedError):
+            task.long_press_drag((0.7, 0.5), (0.3, 0.4))
+        task.smooth_drag.assert_not_called()
+        device.mouse_up.assert_called_once_with(key="left")
+        task._executor.interaction.mouse_up.assert_not_called()
+
+    def test_long_press_drag_releases_even_if_move_raises(self):
+        task = object.__new__(BaseGameTask)
+        task._executor = Mock()
+        task._executor.method.width, task._executor.method.height = 1920, 1080
+        task.sleep = Mock()
+        task.smooth_drag = Mock(side_effect=RuntimeError("move failed"))
+        device = task._executor.interaction
+        device.mouse_up.side_effect = [False, True]
+        with self.assertRaisesRegex(RuntimeError, "move failed"):
+            task.long_press_drag((0.7, 0.5), (0.3, 0.4))
+        self.assertEqual(device.mouse_up.call_args_list, [call(key="left")] * 2)
 
     def test_key_release_only_retries_explicit_refusal_and_fails_closed(self):
         task = object.__new__(BaseGameTask)

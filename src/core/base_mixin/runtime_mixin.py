@@ -10,6 +10,7 @@ from collections.abc import Callable
 from enum import Enum
 
 import numpy as np
+import win32con
 import win32gui
 from ok import Box, FinishedException, TaskDisabledException
 from ok.task.exceptions import CaptureBusyException, CaptureException
@@ -29,7 +30,7 @@ from src.interaction.child_session import (
     is_child_session_window,
 )
 from src.interaction.game_interaction import GameInteraction
-from src.interaction.key import hold_key
+from src.interaction.key import hold_key, release_held_input
 from src.interaction.key import move_keys as send_move_keys
 from src.interaction.mouse import (
     InputFocusError,
@@ -264,6 +265,24 @@ class RuntimeMixin(TaskMixinBase):
             self.normalize_pos(end),
             duration,
         )
+
+    def long_press_drag(self, start, end, *, hold=0.5, duration=0.25):
+        """按住左键再拖动。起止点均为归一化坐标，由调用方在新帧核对结果。"""
+        device = self.executor.interaction
+        self.executor.reset_scene()
+        if device.mouse_down(*self.normalize_pos(start), key="left") is False:
+            return
+        try:
+            self.sleep(hold)
+            if self.executor.interaction is not device:
+                return
+            self.smooth_drag(start, end, duration=duration)
+            if isinstance(device, GameInteraction):
+                # smooth_drag 只移动系统光标，本机松键消息还需要更新客户区落点。
+                device.move(*self.normalize_pos(end), down_btn=win32con.MK_LBUTTON)
+            self.sleep(0.1)
+        finally:
+            release_held_input(device, "left", mouse=True)
 
     def find_window_by_class(self, class_name: str) -> int | None:
         """按类名查找窗口，返回 HWND 或 None。"""

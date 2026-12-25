@@ -141,7 +141,26 @@
         "豊穣の星律コンパス"
       ]
     },
+    "home_sales": {
+      "title": [
+        "商品の売却"
+      ],
+      "confirm_sale": [
+        "選択した商品を売却しますか？"
+      ],
+      "confirm_materials": [
+        "基本素材を売却しますか？加工後の製品はより高い利益を得られます。"
+      ],
+      "confirm_button": [
+        "確認"
+      ]
+    },
     "home_production": {
+      "batch_duration": [
+        "1時間7分",
+        "16分40秒",
+        "2秒"
+      ],
       "start_hatching": [
         "孵化開始"
       ],

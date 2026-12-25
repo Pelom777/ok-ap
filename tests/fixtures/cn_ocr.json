@@ -140,7 +140,26 @@
         "丰壤星律罗盘"
       ]
     },
+    "home_sales": {
+      "title": [
+        "货品出售"
+      ],
+      "confirm_sale": [
+        "是否确认出售选中的货品？"
+      ],
+      "confirm_materials": [
+        "确定售卖基础素材么，加工后产品会获得更多收益"
+      ],
+      "confirm_button": [
+        "确认"
+      ]
+    },
     "home_production": {
+      "batch_duration": [
+        "1小时7分钟",
+        "16分钟40秒",
+        "2秒"
+      ],
       "start_hatching": [
         "开始孵化"
       ],

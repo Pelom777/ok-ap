@@ -9,14 +9,16 @@ from ok.feature.FeatureSet import FeatureSet
 
 from src.config import config
 from src.data.feature_list import FeatureList
+from src.data.home_seeds import SHOP_SEEDS, SeedKind
 from src.data.page import Page, page_home, page_home_farm_hut, page_home_seed_storage, page_main
+from src.home.farm_hut import FarmHut
 from src.home.harvest import claim_home
 from src.home.hatch import HatchClaimFailed
+from src.tasks.daily.home_config import HomeSettings
 from src.tasks.onetime.daily_task import DailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
-from src.tasks.onetime.home_hatch_task import HomeHatchTask
 from src.tasks.onetime.home_incubate_task import HomeIncubateTask
-from src.tasks.onetime.seed_shop_task import SeedShopTask
+from src.tasks.onetime.shiny_treasure_task import ShinyTreasureTask
 
 SCREENSHOTS = Path(__file__).resolve().parents[1] / "ok_templates"
 MEDAL = np.s_[160:281, 900:1021]
@@ -30,163 +32,135 @@ def _imread(path: Path) -> np.ndarray:
 
 class TestHomeDailyFlow(unittest.TestCase):
     def setUp(self):
-        self.executor = Mock()
+        self.executor = Mock(pause_start=None)
         self.app = Mock(tr=lambda message: message)
         self.home = HomeDailyTask(self.executor, self.app)
-        hatch = HomeHatchTask(self.executor, self.app)
         self.incubate = HomeIncubateTask(self.executor, self.app)
-        self.shop = SeedShopTask(self.executor, self.app)
-        self.executor.onetime_tasks = [self.home, hatch, self.incubate, self.shop]
+        self.executor.onetime_tasks = [self.home, self.incubate]
         self.home.config = dict(self.home.default_config)
         self.incubate.config = dict(self.incubate.default_config)
-        self.shop.config = dict(self.shop.default_config)
         self.steps = Mock()
-        self.enterContext(patch("src.tasks.onetime.home_daily_task.claim_home", self.steps.claim))
-        hatch.run = self.steps.hatch
-        self.incubate.run = self.steps.incubate
-        self.home.ui_ensure = self.steps.ui_ensure
-        self.steps.ui_ensure.return_value = True
+        module = "src.tasks.onetime.home_daily_task."
+        self.enterContext(patch(module + "claim_home", self.steps.claim))
+        self.enterContext(patch(module + "SeedShop.buy", self.steps.buy))
+        self.enterContext(patch(module + "FarmHut.adjust_daily", self.steps.farm))
+        self.sales = self.enterContext(patch(module + "process_sales"))
+        self.incubate.run = self.steps.hatch
+        self.production = self.enterContext(patch(module + "run_production", return_value=True))
 
-    def test_default_only_harvests_and_hatches_even_with_seeds_selected(self):
-        self.shop.config["红茄种子"] = True
-        self.shop.run = self.steps.buy
-        self.assertIs(self.home.config["闪亮奇珍"], False)
-        self.assertIs(self.home.config["自动买种子"], False)
-        self.assertIs(self.home.config["自动孵蛋"], False)
+    def test_default_only_collects_and_old_entries_are_removed(self):
         self.home.run()
-        self.assertEqual(self.steps.mock_calls, [call.claim(self.home), call.hatch(), call.ui_ensure(page_main)])
+        self.assertEqual(self.steps.mock_calls, [call.claim(self.home)])
+        self.production.assert_not_called()
+        names = {cls for _, cls in config["onetime_tasks"]}
+        self.assertTrue(names.isdisjoint({"HomeHatchTask", "HomeOrderTask", "SeedShopTask"}))
+        self.assertTrue({"HomeDailyTask", "HomeIncubateTask", "ShinyTreasureTask"} <= names)
+        with patch("src.tasks.onetime.shiny_treasure_task.ShinyTreasureShop") as shop:
+            task = ShinyTreasureTask(self.executor, self.app)
+            task.run()
+            shop.assert_called_once_with(task)
+            shop.return_value.run.assert_called_once_with()
 
-    def test_add_seeds_after_hatch_without_buying(self):
-        self.home.config["自动添加种子"] = True
-        self.home._add_seeds = self.steps.add_seeds
-        self.home.run()
+    def test_independent_steps_share_one_collection_and_finalize_once(self):
+        self.home.config.update({"自动买种子": True, "调整耕作小屋": True, "家园订单": True, "制作与出售": True})
+        settings = HomeSettings.read(self.home.config)
         self.assertEqual(
-            self.steps.mock_calls,
-            [call.claim(self.home), call.hatch(), call.ui_ensure(page_main), call.add_seeds()],
+            settings.ratios,
+            {
+                SeedKind.WHEAT: 9,
+                SeedKind.TOMATO: 6,
+                SeedKind.PIE: 6,
+                SeedKind.POTATO: 6,
+                SeedKind.CORN: 3,
+                SeedKind.PEPPER: 3,
+                SeedKind.CABBAGE: 1,
+            },
+        )
+        self.home._orders = self.steps.orders
+        self.home._crafts = self.steps.crafts
+        self.assertTrue(self.home.run())
+        self.assertEqual([c[0] for c in self.steps.mock_calls], ["claim", "buy", "farm", "orders", "crafts"])
+        self.steps.buy.assert_called_once_with(dict.fromkeys(SHOP_SEEDS, 1000))
+        self.steps.farm.assert_called_once_with(settings.ratios)
+        terminal = self.steps.orders.call_args.args[1]
+        self.assertIs(terminal, self.steps.crafts.call_args.args[1])
+        self.sales.assert_called_once()
+        window = self.sales.call_args.kwargs["window"]
+        self.assertEqual(window.minutes_before_reset, 30)
+        self.production.assert_called_once_with(
+            self.home, terminal, self.steps.crafts.call_args.args[2], sale_window=window
         )
 
-    def test_seed_storage_timeout_never_clicks_add(self):
-        self.home.config["自动添加种子"] = True
-        self.home.loop = Mock(side_effect=WaitFailedException("storage"))
-        self.home.click = Mock()
-        with self.assertRaises(WaitFailedException):
-            self.home.run()
-        self.home.click.assert_not_called()
+    def test_queue_only_registers_crafts_and_orders_regardless_of_follow_switch(self):
+        self.home.config.update({"家园订单": True, "制作与出售": True})
+        self.home._orders = self.steps.orders
+        self.home._crafts = self.steps.crafts
+        for production in (True, False):
+            ctx = vars(self.home)["queue_context"] = Mock()
+            ctx.host.home_terminal.account = ""
+            ctx.host.trial = False
+            vars(self.home)["queue_production"] = production
+            self.assertTrue(self.home.run())
+            self.assertEqual(ctx.host.sale_window.minutes_before_reset, 30)
+            self.assertIs(self.steps.orders.call_args.args[1], ctx.host.home_terminal)
+            self.assertIs(self.steps.crafts.call_args.args[1], ctx.host.home_terminal)
+        self.assertEqual(self.steps.crafts.call_count, 2)
+        self.production.assert_not_called()
 
-    def test_incubation_replaces_claim_only_visit_before_shop(self):
-        self.shop.run = self.steps.buy
-        self.home._add_seeds = self.steps.add_seeds
-        self.enterContext(patch("src.tasks.onetime.home_daily_task.ShinyTreasureShop.run", self.steps.shiny))
-        self.home.config.update({"自动孵蛋": True, "自动买种子": True, "自动添加种子": True, "闪亮奇珍": True})
+    def test_farm_does_not_depend_on_shop(self):
+        self.home.config["调整耕作小屋"] = True
         self.home.run()
-        self.assertEqual(
-            self.steps.mock_calls,
-            [
-                call.claim(self.home),
-                call.incubate(),
-                call.ui_ensure(page_main),
-                call.buy(),
-                call.add_seeds(),
-                call.shiny(),
-            ],
-        )
+        self.assertEqual([c[0] for c in self.steps.mock_calls], ["claim", "farm"])
 
-    def test_missing_incubator_does_not_silently_fall_back_to_collection(self):
-        self.home.config["自动孵蛋"] = True
-        self.home.log_info = Mock()
-        self.executor.onetime_tasks.remove(self.incubate)
-        with self.assertRaisesRegex(RuntimeError, "自动孵蛋"):
+    def test_daily_zero_ratios_skip_adjustment_and_invalid_ratios_fail_before_claim(self):
+        self.home.config.update({"调整耕作小屋": True, "产物比例": {"金麦": 0}})
+        for value in (-1, True, 1.5, "2"):
+            with self.assertRaises(ValueError):
+                HomeSettings.read(self.home.config | {"产物比例": {"金麦": value}})
+        self.home.run()
+        self.assertEqual(self.steps.mock_calls, [call.claim(self.home)])
+
+    def test_old_seed_choices_do_not_change_default_ratios(self):
+        old = {"调整耕作小屋": True, "固定全种": ["月麻种子"], "填充空位": []}
+        self.assertEqual(self.home.migrate_queue_options(old), {"调整耕作小屋": True})
+        self.assertEqual(HomeSettings.read(old).ratios, HomeSettings.read({"调整耕作小屋": True}).ratios)
+
+    def test_purchase_error_blocks_later_steps(self):
+        self.home.config.update({"自动买种子": True, "调整耕作小屋": True})
+        self.steps.buy.side_effect = WaitFailedException("未确认到账")
+        with self.assertRaisesRegex(WaitFailedException, "未确认到账"):
             self.home.run()
-        self.steps.hatch.assert_not_called()
+        self.steps.buy.assert_called_once()
+        self.steps.farm.assert_not_called()
 
-    def test_daily_applies_both_incubation_options_per_account(self):
+    def test_daily_applies_incubation_options_per_account(self):
         daily = DailyTask(self.executor, self.app)
         daily.running = True
         daily.config = {"多账户独立配置": True}
         selections = []
         task = self.incubate
-        task.run = lambda: selections.append((task.current_user, task._include_special()))
+        task.run = lambda: selections.append(
+            (task.current_user, task._sub_task_cfg("自动孵蛋"), task._include_special())
+        )
         overrides = {
-            ("first", "HomeDailyTask"): {"自动孵蛋": "true"},
-            ("first", "HomeIncubateTask"): {"孵化带特殊标志的蛋": "true"},
-            ("second", "HomeDailyTask"): {"自动孵蛋": True},
+            ("first", "HomeIncubateTask"): {"自动孵蛋": "true", "孵化带特殊标志的蛋": "true"},
+            ("second", "HomeIncubateTask"): {"自动孵蛋": True},
         }
         with patch("src.account.override_mixin.get_account_task_overrides") as lookup:
             lookup.side_effect = lambda account, name, **kwargs: overrides.get((account, name))
             for daily.current_user in ("first", "second", "third"):
-                daily.home_daily.run()
-        self.assertEqual(selections, [("first", True), ("second", False)])
-        self.steps.hatch.assert_called_once_with()
+                daily.incubate.run()
+        self.assertEqual(selections, [("first", True, True), ("second", True, False), ("third", False, False)])
         self.assertIsNone(task._account_override_provider)
         self.assertFalse(task._include_special())
 
-    def test_buy_after_returning_to_main_skips_shop_when_selection_is_empty(self):
-        self.home.config["自动买种子"] = True
-        self.shop._open_shop = Mock()
-        self.shop.log_info = Mock()
-        self.steps.buy.side_effect = self.shop.run
-        self.shop.run = self.steps.buy
-        self.home.run()
-        self.assertEqual(
-            self.steps.mock_calls, [call.claim(self.home), call.hatch(), call.ui_ensure(page_main), call.buy()]
-        )
-        self.shop._open_shop.assert_not_called()
-
-    def test_cancelled_navigation_does_not_start_purchase(self):
-        self.home.config["自动买种子"] = True
-        self.steps.ui_ensure.return_value = False
-        self.shop.run = Mock()
-        with self.assertRaises(TaskDisabledException):
-            self.home.run()
-        self.shop.run.assert_not_called()
-
-    def test_missing_enabled_shop_fails_home_daily(self):
-        self.home.config["自动买种子"] = True
-        self.home.log_info = Mock()
-        self.executor.onetime_tasks.remove(self.shop)
-        with self.assertRaisesRegex(RuntimeError, "自动买种子"):
-            self.home.run()
-
-    def test_daily_forwards_account_switch_and_seed_selection_without_leaking(self):
-        daily = DailyTask(self.executor, self.app)
-        daily.running = True
-        daily.config = {"多账户独立配置": True}
-        self.shop.config["红茄种子"] = True
-        purchases = []
-        self.shop.run = lambda: purchases.append((self.shop.current_user, self.shop._requested()))
-        overrides = {
-            ("first", "HomeDailyTask"): {"自动买种子": "true"},
-            ("first", "SeedShopTask"): {"红茄种子": "false", "派派种子": True},
-            ("second", "HomeDailyTask"): {"自动买种子": True},
-        }
-        with patch("src.account.override_mixin.get_account_task_overrides") as lookup:
-            lookup.side_effect = lambda account, name, **kwargs: overrides.get((account, name))
-            for user in ("first", "second", "third"):
-                daily.current_user = user
-                daily.home_daily.run()
-        self.assertEqual(purchases, [("first", ["派派种子"]), ("second", ["红茄种子"])])
-        self.assertIsNone(self.shop._account_override_provider)
-        self.assertEqual(self.shop._requested(), ["红茄种子"])
-
-    def test_purchase_error_is_not_retried(self):
-        self.home.config["自动买种子"] = True
-        self.shop.run = Mock(side_effect=WaitFailedException("未确认到账"))
-        with self.assertRaisesRegex(WaitFailedException, "未确认到账"):
-            self.home.run()
-        self.shop.run.assert_called_once_with()
-
     def _daily_with_followup(self):
-        class Config(dict):
-            """与框架配置一致，允许账号覆盖绑定 get。"""
-
         daily = DailyTask(self.executor, self.app)
-        daily.config = Config({"家园每日": True, "每日收菜": True, "生成汇总文件": False})
+        daily.config = {"家园每日": False, "孵化奇波": True, "每日收菜": True, "生成汇总文件": False}
         daily.ensure_main = self.steps.ensure_main
         daily.claim_daily.run = self.steps.followup
         daily.screenshot = self.steps.screenshot
         daily.log_info = Mock()
-        self.home.config["自动买种子"] = True
-        self.shop.run = self.steps.buy
         return daily
 
     def test_hatch_failure_records_screenshot_then_recovers_and_continues_daily(self):
@@ -197,7 +171,6 @@ class TestHomeDailyFlow(unittest.TestCase):
             self.steps.mock_calls,
             [
                 call.ensure_main(time_out=90),
-                call.claim(self.home),
                 call.hatch(),
                 call.screenshot("DailyTask_HatchClaimFailed"),
                 call.ensure_main(time_out=30),
@@ -207,7 +180,7 @@ class TestHomeDailyFlow(unittest.TestCase):
         )
         summary = daily.daily_runner.final_summary
         self.assertEqual(summary["status"], "部分失败")
-        self.assertEqual(summary["failure_details"][""]["家园每日"], "孵化未确认")
+        self.assertEqual(summary["failure_details"][""]["孵化奇波"], "孵化未确认")
         self.assertEqual(summary["per_round"][0]["success"], ["每日收菜"])
 
     def test_failed_return_to_main_stops_daily(self):
@@ -231,7 +204,7 @@ class TestHomeDailyFlow(unittest.TestCase):
                 self.steps.followup.assert_not_called()
         self.steps.hatch.side_effect = HatchClaimFailed()
         with self.assertRaises(HatchClaimFailed):
-            self.home.run()
+            self.incubate.run()
 
 
 class TestHomeHarvest(unittest.TestCase):
@@ -289,7 +262,7 @@ class TestHomeHarvest(unittest.TestCase):
         task.click = actions.click
         task.sleep = actions.sleep
         task.active_time = lambda: executor.next_frame.call_count * 0.6
-        task._add_seeds()
+        FarmHut(task).add_all()
         self.assertGreater(task.click.call_count, 1)
         self.assertTrue(all(c == call(0.884, 0.896, after_sleep=0.6) for c in task.click.call_args_list))
         self.assertEqual(
@@ -315,7 +288,7 @@ class TestHomeHarvest(unittest.TestCase):
         task.is_loading_screen.return_value = False
         task.loop.return_value = [partial] * 9 + [None, empty, empty, partial]
         task.active_time.side_effect = range(0, 30, 2)
-        HomeDailyTask._add_seeds(task)
+        FarmHut(task).add_all()
         self.assertEqual(task.click.call_count, 9)
 
     def test_seed_storage_returns_through_farm_hut(self):

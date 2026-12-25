@@ -9,7 +9,7 @@ from src.core.base_game_task import BaseGameTask
 from src.data.home_buildings import HomeBuilding
 from src.home.buildings import BuildingNavigator
 from src.home.forge import ForgePanel
-from src.home.production import ProductionPanel
+from src.home.production import ProductionPanel, find_claim_baskets
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,8 +72,8 @@ class BuildingSession:
             if building == HomeBuilding.FORGE:
                 _, free, baskets = ForgePanel(self.nav).read_queue()
             else:
-                _, free = ProductionPanel(self.nav, building).read_queue("free production slots")
-                baskets = 0
+                frame, free = ProductionPanel(self.nav, building).read_queue("free production slots")
+                baskets = 0 if free else len(find_claim_baskets(self.task, frame))
             return BuildingObservation(building, number, page, card, free, baskets)
         except BaseException:
             self.current = None

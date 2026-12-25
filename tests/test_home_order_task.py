@@ -25,6 +25,7 @@ from src.home.orders.board import BoardScan, OrderBoard
 from src.home.planner import plan, preview_request
 from src.home.production import ProductionPanel
 from src.home.reading import HomeReadError
+from src.home.scheduler import select_orders
 from src.home.workshop import Workshop
 from src.image.home_inventory import (
     PARTICLE_PILL,
@@ -45,7 +46,7 @@ from src.image.home_recipes import (
     material_slot_selected,
     product_grade,
 )
-from src.tasks.onetime.home_order_task import HomeOrderTask, select_orders
+from src.tasks.onetime.home_daily_task import HomeDailyTask
 from tests.test_home_fixtures import fixture_frame, screen_executor
 
 
@@ -95,7 +96,7 @@ class OrderPlanningTests(unittest.TestCase):
 
 class BoardAndInventoryTests(unittest.TestCase):
     def test_ingredient_rows_and_chance_are_independent_of_the_output_stars(self):
-        task = HomeOrderTask(screen_executor(), Mock())
+        task = HomeDailyTask(screen_executor(), Mock())
         task.lang = get_lang_accessor("zh_CN")
         panel = ProductionPanel(BuildingNavigator(task), HomeBuilding.COOKING_POT)
         for name, grades, product, exact in (
@@ -728,13 +729,13 @@ class ScheduleTests(unittest.TestCase):
             PARTICLE_DISMISS_POS[0] / 1920, PARTICLE_DISMISS_POS[1] / 1080
         )
 
-    def test_registered_as_independent_one_time_task(self):
-        self.assertIn(["src.tasks.onetime.home_order_task", "HomeOrderTask"], config["onetime_tasks"])
+    def test_orders_are_part_of_home_daily(self):
+        self.assertNotIn(["src.tasks.onetime.home_order_task", "HomeOrderTask"], config["onetime_tasks"])
 
 
 class JapaneseOrderScreenTests(unittest.TestCase):
     def setUp(self):
-        self.task = HomeOrderTask(screen_executor(), Mock())
+        self.task = HomeDailyTask(screen_executor(), Mock())
         self.task.lang = get_lang_accessor("en_US")
 
     def test_board_counter_and_four_insufficient_orders(self):
@@ -772,9 +773,8 @@ class JapaneseOrderScreenTests(unittest.TestCase):
         )
 
     def test_real_inventory_quantity_ocr_and_default_switches(self):
-        self.assertEqual(
-            self.task.default_config, {"提交普通订单": False, "使用元素石炉转换": False, "自动开始制作并提交": True}
-        )
+        for key in ("提交普通订单", "使用元素石炉转换", "家园订单"):
+            self.assertIs(self.task.default_config[key], False)
         bag = HomeInventory(self.task)
         frame = fixture_frame("inventory.jpg", 167, 160)
         self.task.loop = Mock(return_value=[None])

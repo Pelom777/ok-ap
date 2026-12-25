@@ -85,6 +85,8 @@ def _queue_config(task, scope, options=None):
 
 def task_settings(task, options, account):
     """Determine the login mode before selecting anyone's overrides."""
+    if migrate := getattr(type(task), "migrate_queue_options", None):
+        options = migrate(options)
     if not options.keys() <= task.default_config.keys():
         raise InvalidMember(task.tr("任务参数已变化，请重新配置。"))
     for key, value in options.items():

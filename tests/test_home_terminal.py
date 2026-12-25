@@ -205,7 +205,7 @@ class TerminalGuiTests(unittest.TestCase):
         self.tab._track_update(task)
         with (
             patch.object(task, "loop", return_value=[None]),
-            patch("src.tasks.onetime.home_inventory_task.run_once", side_effect=CommitConflictError("请核对开工数量")),
+            patch("src.tasks.home_production.run_once", side_effect=CommitConflictError("请核对开工数量")),
         ):
             self.assertIs(run_production(task, self.terminal, set()), False)
         self.tab._tick()

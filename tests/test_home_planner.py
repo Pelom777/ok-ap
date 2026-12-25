@@ -103,6 +103,18 @@ class PlanningTests(unittest.TestCase):
         data["batches"][0]["eta_at"] = 100
         self.assertEqual(plan(data, now=100, executing=True).next_ready_at, 100)
 
+    def test_workshop_can_start_with_bricks_on_hand_before_the_last_batch_arrives(self):
+        data = state({351001: 75, 353005: 133}, (1200021, 21))
+        data["batches"] = [{"id": 2, "item": 351001, "remaining": 30, "eta_at": 1822}]
+        b = HomeBuilding.WORKSHOP
+        observations = {(b, 0): BuildingObservation(b, 0, 0, Box(0, 0, 1, 1), 1)}
+        result = plan(data, now=100, executing=True, observations=observations)
+        self.assertFalse(result.degraded)
+        self.assertEqual([(s.item, s.runs, s.start) for s in result.steps], [(1200021, 15, 0), (1200021, 6, 1722)])
+        data["stock"][351001]["last_count"] = 105
+        result = plan(data, now=100, executing=True, observations=observations)
+        self.assertEqual([(s.item, s.runs, s.start) for s in result.steps], [(1200021, 21, 0)])
+
     def test_licensed_production_cannot_fund_restricted_share(self):
         data = preview_request(state({302001: 30, 302011: 6}, (313002, 1)), 313002, 1, kiln=True)
         result = plan(data, executing=True)
@@ -141,8 +153,45 @@ class PlanningTests(unittest.TestCase):
         for limit in (opt.TimeLimit(0), opt.TimeLimit(cancel=lambda: True)):
             result = plan(snapshot, limit=limit)
             self.assertEqual(result.degradation, 2)
-            self.assertEqual([s.runs for s in result.steps], [1])
+            self.assertEqual([(s.item, s.runs) for s in result.steps], [(350000, 2)])
         self.assertFalse(plan(snapshot, observations={}).steps)
+
+    def test_execution_timeout_retains_funded_batch_and_accounts_for_running_output(self):
+        building = HomeBuilding.SMELTERY
+        obs = {(building, 0): BuildingObservation(building, 0, 0, Box(0, 0, 1, 1), 2)}
+        for ore, requested, started, expected in ((900, 230, 17, 213), (302, 230, 17, 100), (2100, 690, 0, 500)):
+            with self.subTest(ore=ore, requested=requested, started=started):
+                data = state({303007: ore, 350006: 800}, (353005, requested))
+                if started:
+                    data["batches"] = [{"id": 2, "item": 353005, "remaining": started, "eta_at": 120}]
+                with patch.object(planner, "_finalize", side_effect=planner._BudgetExpired):
+                    result = plan(data, observations=obs, executing=True, now=100)
+                self.assertTrue(result.degraded)
+                step = result.steps[0]
+                self.assertEqual((step.item, step.runs, step.number, step.start), (353005, expected, 0, 0))
+                self.assertEqual(step.end, expected * TERMINAL_RECIPES[353005].seconds)
+
+    def test_direct_execution_fallback_respects_existing_batches_and_real_stock(self):
+        data = state({300000: 24}, (350000, 16))
+        data["batches"] = [{"id": 2, "item": 350000, "remaining": 10, "eta_at": 120}]
+        result = plan(data, executing=True, now=100, limit=opt.TimeLimit(0))
+        self.assertEqual([s.runs for s in result.steps], [6])
+        data["batches"][0]["remaining"] = 16
+        self.assertFalse(plan(data, executing=True, limit=opt.TimeLimit(0)).steps)
+
+    def test_timeout_respects_free_slots_and_excluded_instances(self):
+        data = state({300000: 5400}, (350000, 1800))
+        building = HomeBuilding.WORKBENCH
+        observations = {
+            (building, i): BuildingObservation(building, i, 0, Box(0, 0, 1, 1), free)
+            for i, free in enumerate((0, 4, 2, 1))
+        }
+        excluded = {(TERMINAL_RECIPES[350000].recipe_id, building, 1)}
+        with patch.object(planner, "_schedule", side_effect=planner._BudgetExpired):
+            result = plan(data, observations=observations, excluded=excluded, executing=True)
+        self.assertEqual(
+            [(s.number, s.runs, s.start) for s in result.steps], [(2, 500, 0), (3, 500, 0), (2, 500, 1500)]
+        )
 
     def test_order_graph_timeout_preserves_cause(self):
         with (

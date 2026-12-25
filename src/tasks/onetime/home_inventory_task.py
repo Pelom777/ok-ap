@@ -1,17 +1,17 @@
 """Update the home terminal from a fresh collection and backpack scan."""
 
 import json
-import time
 
 from PySide6.QtCore import QLockFile
 
 from src.core.base_game_task import BaseGameTask
 from src.core.user_data import HOME_RULES_FILE
 from src.data.home_orders import TERMINAL_RECIPES, output_ids
-from src.home.scheduler import CommitConflictError, due_for_collection, refresh_inventory, run_once
+from src.home.scheduler import refresh_inventory
 from src.home.terminal import MAX_QUANTITY, HomeTerminal, available_stock, validate_request
 from src.icons import Icons
 from src.tasks.account_session import check_terminal_account, task_terminal
+from src.tasks.home_production import ProductionJob, has_production_work, run_production
 from src.workshop.store import atomic_write
 
 
@@ -62,8 +62,8 @@ def save_rule(account, item, rule):
         lock.unlock()
 
 
-def update_inventory(task, terminal, issued, scanned):
-    snapshot = refresh_inventory(task, terminal, scanned=scanned)
+def update_inventory(task, terminal, issued, scanned, *, collected_at=None):
+    snapshot = refresh_inventory(task, terminal, scanned=scanned, collected_at=collected_at)
     stock = available_stock(snapshot)
     busy = {row["item"] for row in snapshot["requests"] + snapshot["batches"]}
     for item, rule in read_rules(terminal.account).items():
@@ -74,40 +74,6 @@ def update_inventory(task, terminal, issued, scanned):
             terminal.add_request(item, rule["quantity"], owner=f"rule/{item}", kiln=rule["kiln"])
             issued.add(item)
     return terminal.read()
-
-
-def run_production(task, terminal, scanned, *, request_id=None, include_equipment=True):
-    cooldowns = {}
-    wake_at = 0
-    for _ in task.loop(time_out=float("inf"), yield_frame=False):
-        task.executor.check_enabled()
-        if request_id is not None and not any(r["id"] == request_id for r in terminal.read()["requests"]):
-            return False
-        now = time.time()
-        delay = wake_at - now
-        if delay > 0 and not due_for_collection(
-            terminal.read()["batches"], now, cooldowns, include_equipment=include_equipment
-        ):
-            task.sleep(min(delay, 1.0))
-            continue
-        try:
-            status, detail = run_once(task, terminal, scanned=scanned, include_equipment=include_equipment)
-        except CommitConflictError as exc:
-            task.log_warning(str(exc))
-            task.info_set(task.tr("待核对"), str(exc))
-            return False
-        if request_id is not None and not any(r["id"] == request_id for r in terminal.read()["requests"]):
-            return True
-        if status == "waiting":
-            wake_at = detail
-        elif status == "blocked":
-            task.log_warning(detail[1])
-            task.info_set(task.tr("Error"), detail[1])
-            return False
-        elif status == "done":
-            return True
-        else:
-            raise ValueError(status)
 
 
 class HomeInventoryTask(BaseGameTask):
@@ -136,28 +102,35 @@ class HomeInventoryTask(BaseGameTask):
         self.requested_terminal = None
         super().disable()
 
-    def run(self, *, issued=None):
-        issued = set() if issued is None else issued
+    def run(self):
         ctx = vars(self).get("queue_context")
         if not ctx and not self.has_account_binding and self.requested_terminal is not None:
             terminal, self.requested_terminal = self.requested_terminal, None
             with self.use_account(self.account_scope, options=self.queue_config_overrides):
-                completed = self._update(terminal, issued)
+                completed = self._update(terminal)
         else:
-            completed = self._update(task_terminal(self), issued)
+            completed = self._update(task_terminal(self))
         if completed and not self.has_account_binding:
             self.completed_runs += 1
         return completed
 
-    def _update(self, terminal, issued):
+    def prepare(self, *, issued=None, terminal=None) -> ProductionJob | None:
+        if terminal is None:
+            terminal = task_terminal(self)
         check_terminal_account(self, terminal)
         scanned = set()
-        update_inventory(self, terminal, issued, scanned)
-        if vars(self).get("queue_context") or self._sub_task_cfg("自动开始制作") is not True:
+        update_inventory(self, terminal, issued if issued is not None else set(), scanned)
+        if vars(self).get("queue_context") or self._sub_task_cfg("自动开始制作") is True:
+            return ProductionJob(terminal, scanned)
+        return None
+
+    def _update(self, terminal):
+        job = self.prepare(terminal=terminal)
+        if job is None or vars(self).get("queue_context"):
             return True
         self.crafting = True
         try:
-            return run_production(self, terminal, scanned)
+            return run_production(self, job.terminal, job.scanned)
         finally:
             self.crafting = False
 
@@ -186,8 +159,7 @@ class HomeProductionTask(BaseGameTask):
         if terminal is None:
             raise ValueError(self.tr("请从超级队列或家园终端启动。"))
         check_terminal_account(self, terminal)
-        snapshot = terminal.read()
-        if snapshot["requests"] or snapshot["batches"]:
+        if has_production_work(terminal.read()):
             self._logged_in = False
             self.ensure_main()
         completed = run_production(self, terminal, set())

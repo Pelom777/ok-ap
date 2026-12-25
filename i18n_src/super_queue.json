@@ -149,6 +149,12 @@
     "ja_JP": "プラン「{name}」を保存しました。",
     "ko_KR": "‘{name}’ 계획을 저장했습니다."
   },
+  "已关闭游戏，下次运行": {
+    "zh_TW": "已關閉遊戲，下次運行",
+    "en_US": "Game closed, next run",
+    "ja_JP": "ゲーム終了済み、次回実行",
+    "ko_KR": "게임 종료됨, 다음 실행"
+  },
   "已到期，等待安全位置。": {
     "zh_TW": "已到期，等待安全位置。",
     "en_US": "Due. Waiting for a safe point.",

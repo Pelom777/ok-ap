@@ -53,7 +53,30 @@ def install_capture_timestamp_patch():
         if not hasattr(self, "_capture_timestamps"):
             self._capture_timestamps = local()
         self._capture_timestamps.value = None
+        session = self.session
+        # 首帧之前的尺寸是 WinRT 预估值，等一次实际转换后再建立比较基准。
+        size = None
+        if isinstance(session, PythonWGCSession) and hasattr(session, "_converted_frame_timestamp"):
+            size = session.last_size
+        generation = self._frame_cancel_generation
         image = original_capture(self, frame_deadline=frame_deadline)
+        # 3.0.27 只在 ContentSize 改变时替换 last_size。最小化还原后，
+        # 原会话可能把不可见的底边计入高度，导致整帧裁剪上移。
+        # 丢弃偏移帧，只在原目标上重建一次会话，不激活或恢复窗口。
+        if size is not None and self.session is session and session.last_size is not size:
+            target = self.capture_target_signature
+            if (
+                generation != self._frame_cancel_generation
+                or not target
+                or self.hwnd_window is None
+                or target != self.hwnd_window.capture_target_signature
+                or target[0] != self.get_capture_hwnd()
+            ):
+                return None
+            self.close()
+            image = original_capture(self, frame_deadline=frame_deadline)
+            if self.capture_target_signature != target or self.get_capture_hwnd() != target[0]:
+                return None
         if image is not None:
             self._capture_timestamps.value = getattr(self.session, "_converted_frame_timestamp", None)
         return image

@@ -1,122 +1,127 @@
-from __future__ import annotations
+"""家园每日。收菜后按配置顺序执行，所有制作共用同一账号的终端。"""
 
-from ok import TaskDisabledException, WaitFailedException
+import time
+from copy import deepcopy
 
 from src.core.base_game_task import BaseGameTask
-from src.data.feature_list import FeatureList
-from src.data.page import page_home, page_main
+from src.core.config_migration import legacy_sale_minutes, migrate_home_daily, migrate_home_options
+from src.data.home_orders import output_ids
+from src.home.farm_hut import FarmHut
 from src.home.harvest import claim_home
-from src.home.shiny_treasure import ShinyTreasureShop
+from src.home.market import SaleWindow
+from src.home.orders.board import OrderBoard
+from src.home.sales import HomeSales
+from src.home.scheduler import max_craftable, process_sales, refresh_inventory, select_orders
+from src.home.seed_shop import SeedShop
 from src.icons import Icons
-from src.image.seed_shop import storage_state
-from src.tasks.daily.daily_feature import DailyFeature
-from src.tasks.onetime.home_hatch_task import HomeHatchTask
-from src.tasks.onetime.home_incubate_task import HomeIncubateTask
-from src.tasks.onetime.seed_shop_task import SeedShopTask
+from src.tasks.account_session import task_terminal
+from src.tasks.daily.home_config import HOME_DEFAULTS, HomeSettings
+from src.tasks.home_production import ProductionJob, run_production
+from src.tasks.onetime.home_inventory_task import update_inventory
 
 
 class HomeDailyTask(BaseGameTask):
-    """家园每日任务：收菜 → 领取奇波并按需孵蛋 → 回主界面 → 买种子 → 添加种子 → 闪亮奇珍。
-
-    独立运行；也可由 ``DailyFeature`` 包装后接入一键日常（日常不继承本类）。
-    """
-
     uses_home = True
-
-    # ── 子任务参数（供 DailyFeature 接入日常时复用） ──
-    # 账号覆盖存储挂的任务名；参数配置文件即 configs/<sub_task_config_name>.json，
-    # 由框架加载进本实例的 self.config。
+    custom_account_editor = True
+    scroll_cursor_delay = 0.06
+    once_sleep_time = 0.45
+    config_key_migrations = {"自动添加种子": "调整耕作小屋", "出售时间": "提前出售分钟数"}
+    config_value_migrations = {"提前出售分钟数": legacy_sale_minutes}
     sub_task_config_name = "HomeDailyTask"
-    # 参数声明：{配置键: 默认值}。声明后：
-    #   1. 本任务面板可编辑（_init_home_daily_config 注册）
-    #   2. 被日常执行时经 _sub_task_cfg 读取（多账号覆盖 → 自身配置 → 默认值）
-    #   3. 「账号配置」页可按账号覆盖（account_config_tab 收集声明了参数的子任务）
-    sub_task_default_config: dict = {
-        "自动孵蛋": False,
-        "自动买种子": False,
-        "自动添加种子": False,
-        "闪亮奇珍": False,
-    }
-    # 与 sub_task_default_config 同键的说明文案
-    sub_task_config_description: dict = {
-        "自动孵蛋": "领取奇波后消耗星结卡孵蛋。是否孵化带特殊标志的蛋可在「自动孵蛋」任务中设置。",
-        "自动买种子": "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。",
-        "自动添加种子": "进入耕作小屋，在种子仓库点击一键添加。",
-        "闪亮奇珍": "按最大数量购买角色养成和奇波养成的折扣商品，星结卡只买幻彩",
-    }
+    sub_task_default_config = HOME_DEFAULTS
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = "家园每日"
         self.icon = Icons.Task
-        self.description = "完成家园每日任务"
-        # 注册子任务参数声明
-        self._init_home_daily_config()
+        self.description = "先收菜，再按「家园每日」页的设置执行。"
+        self.default_config.update(deepcopy(HOME_DEFAULTS))
+        self.config_type.update({key: {"hidden": True} for key in HOME_DEFAULTS})
 
-    def _init_home_daily_config(self):
-        """把参数声明注册进本任务的 default_config / config_description。"""
-        self.default_config.update(self.sub_task_default_config)
-        self.config_description.update(self.sub_task_config_description)
+    @staticmethod
+    def migrate_queue_options(options):
+        # 旧队列可带已删除的选种字段，忽略它们，按当前产物比例运行。
+        return migrate_home_options({k: v for k, v in options.items() if k not in ("固定全种", "填充空位")})
 
-    def _add_seeds(self) -> None:
-        """家园中枢 → 耕作小屋 → 种子管理 → 种子仓库 → 一键添加。"""
-        if not self.ui_ensure(page_home):
-            raise TaskDisabledException()
+    def load_config(self):
+        migrate_home_daily()
+        super().load_config()
 
-        stable_since = None
-        for frame in self.loop(25, raise_if_time_out=WaitFailedException("Could not verify seed storage")):
-            if frame is None or self.is_loading_screen(frame):
-                stable_since = None
+    def _orders(self, settings, terminal, issued, scanned, collected_at):
+        self.info_set(self.tr("已提交订单"), 0)
+        board = OrderBoard(self)
+        if settings.ordinary:
+            board.scan(ordinary=True, on_submit=lambda n: self.info_set(self.tr("已提交订单"), n))
+        # 普通单先交，再盘点一次，确保虚拟配方与后面的 MAX 没有重复占用原料。
+        snapshot = update_inventory(self, terminal, issued, scanned, collected_at=collected_at)
+        # 旧订单不参与本轮原料分配。看板读取和选单都成功后才替换，空看板也会撤销旧请求。
+        owner = "home.orders"
+        other = [r for r in snapshot["requests"] if r.get("owner") != owner]
+        recipe = select_orders({**snapshot, "requests": other}, board.scan().orders, settings.kiln)
+        terminal.replace_virtual_request(snapshot["revision"], owner, recipe, kiln=settings.kiln)
+
+    def _crafts(self, settings, terminal, scanned, collected_at):
+        if not scanned:
+            refresh_inventory(self, terminal, scanned=scanned, collected_at=collected_at)
+        for item, reserve in settings.crafts:
+            self.executor.check_enabled()
+            snapshot = terminal.read()
+            owner = f"home.daily/{item}"
+            if any(row.get("owner") == owner for row in snapshot["requests"]):
                 continue
-            if self.find_one(FeatureList.home_seed_storage, frame=frame):
-                enabled, full, reserve = storage_state(frame)
-                # 满仓仍可合并同种堆叠。只有确实占满十二格或没有背包种子，
-                # 才允许在稳定后结束，绝不以连续丢失输入作为成功证据。
-                if full or not reserve:
-                    now = self.active_time()
-                    if stable_since is None:
-                        stable_since = now
-                    elif now - stable_since >= (3 if enabled else 1):
-                        return
-                else:
-                    stable_since = None
-                if enabled:
-                    self.click(0.884, 0.896, after_sleep=0.6)
-                else:
-                    self.sleep(0.1)
-                continue
-            stable_since = None
-            if button := self.find_one(FeatureList.home_seed_manage, frame=frame) or self.find_one(
-                FeatureList.home_farm_hut, frame=frame
-            ):
-                self.click_box(button, after_sleep=0.6)
+            # 每次重新读取，先前的订单和清单项已经预留了材料。
+            quantity = max_craftable(snapshot, item) - reserve
+            if quantity > 0:
+                terminal.add_request(item, quantity, owner=owner, sale=settings.policy, revision=snapshot["revision"])
 
-    def run_home_daily(self):
-        """家园每日完整流程，独立运行与被日常执行共用。"""
-        # 收菜
+    def prepare(self, *, issued=None) -> ProductionJob | None:
+        """只做本次清单的操作与下单。返回后可多次回访制作，不重复下单。"""
+        settings = HomeSettings.read(self.config)
+        ctx = vars(self).get("queue_context")
+        terminal = task_terminal(self) if settings.orders or settings.crafts else None
+        if ctx:
+            ctx.host.sale_window = None
+            ctx.host.close_game_after = None
+        collected_at = time.time()
         claim_home(self)
+        if settings.limits:
+            SeedShop(self).buy(settings.limits)
+        if settings.ratios:
+            FarmHut(self).adjust_daily(settings.ratios)
+        if terminal is None:
+            return None
 
-        # 自动孵蛋在同一次遍历中先领取再补蛋，不重复打开建筑。
-        if self._sub_task_cfg("自动孵蛋") is True:
-            if DailyFeature(self, HomeIncubateTask, switch_key="自动孵蛋").run() is False:
-                raise RuntimeError(self.tr("未找到自动孵蛋任务"))
-        elif DailyFeature(self, HomeHatchTask, switch_key="自动孵化").run() is False:
-            raise RuntimeError("未找到自动孵化任务")
+        scanned = set()
+        if settings.orders:
+            self._orders(settings, terminal, issued if issued is not None else set(), scanned, collected_at)
+        if settings.crafts:
+            self._crafts(settings, terminal, scanned, collected_at)
 
-        # 子任务不会执行独立启动时的归位检查，按 H 进家园前必须先回到主界面。
-        if not self.ui_ensure(page_main):
-            raise TaskDisabledException()
-        if (
-            self._sub_task_cfg("自动买种子") is True
-            and DailyFeature(self, SeedShopTask, switch_key="自动买种子").run() is False
-        ):
-            raise RuntimeError(self.tr("未找到自动买种子任务"))
-
-        if self._sub_task_cfg("自动添加种子") is True:
-            self._add_seeds()
-
-        if self._sub_task_cfg("闪亮奇珍") is True:
-            ShinyTreasureShop(self).run()
+        window = None
+        if settings.minutes_before_reset is not None and not (ctx and ctx.host.trial):
+            items = tuple(dict.fromkeys(k for item, _ in settings.crafts for k in output_ids(item)))
+            window = SaleWindow(HomeSales(self).account(), items, settings.policy, settings.minutes_before_reset)
+            process_sales(self, terminal, scanned, window=window, collected_at=collected_at)
+        close_after = (
+            settings.close_game_after_minutes * 60
+            if settings.close_game_after_minutes is not None and not (ctx and ctx.host.trial)
+            else None
+        )
+        if ctx:
+            ctx.host.sale_window = window
+            ctx.host.close_game_after = close_after
+        return ProductionJob(terminal, scanned, window, close_after)
 
     def run(self):
-        self.run_home_daily()
+        job = self.prepare()
+        if job is None or vars(self).get("queue_context"):
+            return True
+        if job.close_game_after is not None:
+            return run_production(
+                self,
+                job.terminal,
+                job.scanned,
+                sale_window=job.sale_window,
+                close_game_after=job.close_game_after,
+            )
+        return run_production(self, job.terminal, job.scanned, sale_window=job.sale_window)

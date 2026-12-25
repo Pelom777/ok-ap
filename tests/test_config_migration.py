@@ -12,12 +12,79 @@ from src.core.config_migration import (
     apply_value_migrations,
     migrate_collection_switches,
     migrate_config_file_keys,
+    migrate_config_values,
+    migrate_home_daily,
     migrate_minigame_config,
 )
 from src.tasks.trigger.auto_pickup_task import AutoPickupTask
 
 
 class TestConfigMigration(unittest.TestCase):
+    def test_home_sale_time_migrates_relative_to_previous_reset(self):
+        from src.tasks.onetime.home_daily_task import HomeDailyTask
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(Config, "config_folder", folder):
+            path = Path(folder, "HomeDailyTask.json")
+            for clock, minutes in (("03:30", 30), ("01:23", 157), ("23:30", 270), ("04:00", 1440)):
+                path.write_text(json.dumps({"出售时间": clock}), encoding="utf8")
+                migrate_config_file_keys("HomeDailyTask", HomeDailyTask.config_key_migrations)
+                self.assertEqual(json.loads(path.read_bytes())["提前出售分钟数"], clock)
+                for _ in range(2):
+                    migrate_config_values("HomeDailyTask", HomeDailyTask.config_value_migrations)
+                self.assertEqual(json.loads(path.read_bytes()), {"出售时间": clock, "提前出售分钟数": minutes})
+
+            accounts = {
+                "accounts": {
+                    "a": {"HomeDailyTask": {"出售时间": "03:45"}},
+                    "b": {"HomeDailyTask": {"出售时间": "02:00", "提前出售分钟数": 7}},
+                }
+            }
+            with patch("src.account.store.update_overrides", side_effect=lambda update: update(accounts)):
+                migrate_home_daily()
+                migrate_home_daily()
+            self.assertEqual(accounts["accounts"]["a"]["HomeDailyTask"], {"提前出售分钟数": 15})
+            self.assertEqual(accounts["accounts"]["b"]["HomeDailyTask"], {"提前出售分钟数": 7})
+
+    def test_home_daily_merges_purchases_incubation_and_orders_before_framework_load(self):
+        from src.tasks.onetime.home_daily_task import HomeDailyTask
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(Config, "config_folder", folder):
+            root = Path(folder)
+            old = {
+                "DailyTask": {"家园每日": False, "一键家园订单": True},
+                "HomeDailyTask": {"自动孵蛋": True, "自动买种子": True, "自动添加种子": True, "金麦种子": 250},
+                "SeedShopTask": {"金麦种子": True, "红茄种子": True, "派派种子": False},
+                "HomeOrderTask": {"使用元素石炉转换": True},
+                "HomeIncubateTask": {"孵化带特殊标志的蛋": True},
+            }
+            for name, values in old.items():
+                (root / f"{name}.json").write_text(json.dumps(values), encoding="utf8")
+            accounts = {"accounts": {"a": old}}
+            with patch("src.account.store.update_overrides", side_effect=lambda update: update(accounts)):
+                migrate_config_file_keys("HomeDailyTask", HomeDailyTask.config_key_migrations)
+                migrate_home_daily()
+                task = HomeDailyTask(Mock(), Mock(tr=str))
+                task.load_config()
+                self.assertEqual(
+                    json.loads((root / "DailyTask.json").read_text(encoding="utf8")),
+                    {"家园每日": True, "孵化奇波": False},
+                )
+                self.assertEqual(
+                    json.loads((root / "HomeIncubateTask.json").read_text(encoding="utf8")),
+                    {"自动孵蛋": True, "孵化带特殊标志的蛋": True},
+                )
+                for settings in (accounts["accounts"]["a"]["HomeDailyTask"], task.config):
+                    self.assertTrue(settings["家园订单"])
+                    self.assertTrue(settings["调整耕作小屋"])
+                    self.assertTrue(settings["使用元素石炉转换"])
+                    self.assertEqual([settings[name] for name in ("金麦种子", "红茄种子", "派派种子")], [250, 1000, 0])
+                self.assertEqual(task.config["云棉种子"], 0)
+                self.assertNotIn("云棉种子", accounts["accounts"]["a"]["HomeDailyTask"])
+                task.config["派派种子"] = 440
+                task.load_config()
+                self.assertEqual(task.config["派派种子"], 440)
+                self.assertTrue((root / "SeedShopTask.json").exists())
+
     def test_minigame_migrates_switches_and_timing_values(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(Config, "config_folder", folder):
             root = Path(folder)

@@ -18,6 +18,15 @@ class BackpackItem:
     icon: Path
 
 
+@dataclass(frozen=True, slots=True)
+class MarketEvent:
+    """行商手记的一组今日标签和所有命中至少一个标签的可售物品。"""
+
+    event_id: int
+    tags: frozenset[int]
+    increased: frozenset[int]
+
+
 def _load():
     data = json.loads((HOME_DIR / "orders/orders.json").read_text(encoding="utf-8"))
     items = {int(key): BackpackItem(**{**row, "icon": ITEM_DIR / row["icon"]}) for key, row in data["items"].items()}
@@ -28,10 +37,20 @@ def _load():
             continue
         ((item, count),) = materials
         demands[tier, count].add(item)
-    return items, dict(demands)
+    exchange = data["exchange"]
+    prices = {int(key): price for key, price in exchange["prices"].items()}
+    tags = {int(key): row for key, row in exchange["tags"].items()}
+    icons = {key: items[row["icon_item"]].icon for key, row in tags.items()}
+    events = {
+        int(key): MarketEvent(
+            int(key), frozenset(group), frozenset(item for tag in group for item in tags[tag]["items"])
+        )
+        for key, group in exchange["events"].items()
+    }
+    return items, dict(demands), prices, icons, events
 
 
-BACKPACK_ITEMS, ORDER_DEMANDS = _load()
+BACKPACK_ITEMS, ORDER_DEMANDS, SALE_PRICES, MARKET_ICONS, MARKET_EVENTS = _load()
 
 PARTICLE_TAB = 10
 PARTICLE_IDS: frozenset[int] = frozenset(k for k, v in BACKPACK_ITEMS.items() if v.tab == PARTICLE_TAB)
@@ -87,6 +106,9 @@ def output_ids(key: int) -> tuple[int, ...]:
     if key in FOOD_PRIORITIES:
         return tuple(p.item.item_id for p in TERMINAL_RECIPES[key].products)
     return (key,)
+
+
+SELLABLE_RECIPES = tuple(k for k in TERMINAL_RECIPES if all(i in SALE_PRICES for i in output_ids(k)))
 
 
 def item_tab(key: int) -> int:

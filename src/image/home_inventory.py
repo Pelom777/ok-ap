@@ -100,7 +100,7 @@ def backpack_visible(frame: MatLike) -> bool:
     ref = reference_frame(frame)
     return bool(
         (ref[160:210, 334:1200].max(axis=2) < 110).mean() > 0.94
-        and (ref[210:760, 175:205].max(axis=2) < 110).mean() > 0.70
+        and (ref[210:760, 175:205].max(axis=2) < 130).mean() > 0.70
         and (active_tab(ref) is not None or active_equip_tab(ref) is not None)
     )
 
@@ -138,14 +138,23 @@ def _rows(frame):
     # The last scroll is clamped. Locate the top edge of the first card in
     # each complete row independently of both item art and rarity colour.
     side = frame[:, 269:358, 1][:, np.r_[:12, 77:89]].mean(axis=1)
-    edges = np.flatnonzero((side[1:] > 155) & (side[:-1] <= 155)) + 1
+    edges = np.flatnonzero((side[1:] > 155) & ((side[:-1] <= 155) | (np.diff(side) > 30))) + 1
     rows = []
     for y in edges:
         if (
             230 <= y <= 810
             and (not rows or y - rows[-1] > 110)
-            and side[y - 7 : y - 2].mean() < 140
             and side[y + 3 : y + 16].mean() > 155
+            and (
+                side[y - 7 : y - 2].mean() < 140
+                # 浅色场景会透过行间隙。按行距、卡片顶边反差和深色数量条确认末行。
+                or (
+                    rows
+                    and abs(y - rows[-1] - ROW_PITCH) <= 3
+                    and side[y + 3 : y + 16].mean() - side[y - 7 : y - 2].mean() > 30
+                    and side[y + 101 : y + 114].mean() < 120
+                )
+            )
         ):
             rows.append(int(y))
     # The selected card has a three pixel highlight around its edges.
@@ -184,7 +193,9 @@ def grid(frame, tab):
     cards = []
     for y in rows:
         for x in COLUMNS:
-            if frame[y + 8 : y + 76, x - 46 : x - 37, 1].mean() < 145:
+            face = frame[y + 8 : y + 76, x - 46 : x - 37, 1].mean()
+            badge = frame[y + 101 : y + 114, x - 45 : x - 32, 1].mean()
+            if face < 145 or face - badge < 50:
                 break
             cards.append((x, y))
     if not cards:

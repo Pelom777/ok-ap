@@ -257,7 +257,18 @@ def ocr_examples(game: GameText, stages, maps):
             "praise_compass": [text("common_item", 1830001)],
             "fertility_compass": [text("common_item", 1830002)],
         },
+        "home_sales": {
+            "title": [word("PageHomeCenterPet_pageHomeCenterNew_1004")],
+            "confirm_sale": [word("notice_exchange_sell_immediately")],
+            "confirm_materials": [word("notice_exchange_sell_base_material")],
+            "confirm_button": [word("common_window_1")],
+        },
         "home_production": {
+            "batch_duration": [
+                word("ui_timeUtil_06").format(1, 7),
+                word("ui_timeUtil_07").format(16, 40),
+                word("ui_timeUtil_11").format(2),
+            ],
             "start_hatching": [text("home_building_group", 3023, "startButtonWord")],
             "hatch_card_prompt": [
                 hatch_prompt.format("", text("common_item", key))

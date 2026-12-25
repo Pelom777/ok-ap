@@ -43,12 +43,20 @@ class HatchIncubator(HatchCollector):
         submitted = False
         dialog_seen = False
         prompt = None
+        prompt_mismatch = 0
         confirmations = 0
         start_at = check_at = confirm_at = 0.0
         observe_only = False
         for frame in task.loop(10, raise_if_time_out=False):
-            if frame is None or task.is_loading_screen(frame) or self._notice_visible(frame):
+            if frame is None:
                 previous = None
+                prompt_mismatch = 0
+                if dialog_seen and (confirmations or observe_only):
+                    observe_only = True
+                continue
+            if task.is_loading_screen(frame) or self._notice_visible(frame):
+                previous = None
+                prompt_mismatch = 0
                 if dialog_seen:
                     observe_only = True
                 continue
@@ -63,12 +71,28 @@ class HatchIncubator(HatchCollector):
                 previous = None
                 if observe_only:
                     continue
+                # 首次确认前，空帧、漏检、正文不可读、勾选未知或单帧正文不一致只跳过当前帧。
                 action, text = dialog
                 confirming = action is not None and action.name == FeatureList.confirm_button_2
-                if (prompt is not None and text != prompt) or (confirmations and not confirming):
+                if text is None:
+                    prompt_mismatch = 0
+                    if confirmations:
+                        observe_only = True
+                    continue
+                if prompt is None:
+                    prompt = text
+                if text != prompt:
+                    if confirmations:
+                        observe_only = True
+                    else:
+                        prompt_mismatch += 1
+                        if prompt_mismatch >= 2:
+                            observe_only = True
+                    continue
+                prompt_mismatch = 0
+                if confirmations and not confirming:
                     observe_only = True
                     continue
-                prompt = text
                 if action is None:
                     continue
                 if confirming and task.active_time() >= confirm_at:
@@ -82,7 +106,9 @@ class HatchIncubator(HatchCollector):
                 continue
 
             if dialog_seen:
-                observe_only = True
+                prompt_mismatch = 0
+                if confirmations or observe_only:
+                    observe_only = True
             if free is not None and free == previous:
                 if after_start is None:
                     return frame, free
@@ -92,6 +118,7 @@ class HatchIncubator(HatchCollector):
                     return frame, free
                 if (
                     egg is not None
+                    and not dialog_seen
                     and free == after_start
                     and not observe_only
                     and task.active_time() >= start_at

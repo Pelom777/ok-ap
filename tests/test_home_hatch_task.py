@@ -11,7 +11,7 @@ from src.config import config
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_main
 from src.home.hatch import HatchClaimFailed, HatchCollector
-from src.tasks.onetime.home_hatch_task import HomeHatchTask
+from src.tasks.onetime.home_incubate_task import HomeIncubateTask
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,7 +43,7 @@ class HatchClaimTests(unittest.TestCase):
         executor = Mock(feature_set=self.templates, pause_start=None)
         executor.method.width, executor.method.height = 1280, 720
         executor.device_manager.supported_ratio = 16 / 9
-        self.task = HomeHatchTask(executor, Mock(tr=str))
+        self.task = HomeIncubateTask(executor, Mock(tr=str))
         self.collector = HatchCollector(self.task)
         self.actions = []
         self.tick = 0
@@ -253,9 +253,9 @@ class HatchClaimTests(unittest.TestCase):
         self.assertEqual(self.actions, [(2, "home_hatch_collect"), (3, "esc"), (6, "home_hatch_collect"), (7, "esc")])
 
 
-class HomeHatchTaskTest(unittest.TestCase):
+class HomeIncubateTaskTest(unittest.TestCase):
     def test_one_frame_finds_repeated_stations_and_preserves_empty_cells(self):
-        task = HomeHatchTask(Mock(), Mock(tr=str))
+        task = HomeIncubateTask(Mock(), Mock(tr=str))
         task.find_one = Mock(return_value=Box(0, 0, 10, 10))
         frame = _read("ok_templates/home_hatch_list.png")
         # Repeat the actual occupied hatchery cell at whole grid offsets.

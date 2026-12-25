@@ -68,6 +68,23 @@ class HomeIncubateTests(unittest.TestCase):
         stream = iter(frames)
         self.task.loop = Mock(side_effect=lambda *args, **kwargs: stream)
 
+    def replay_tracked(self, *frames):
+        position = [-1]
+        clicked = []
+
+        def stream(*args, **kwargs):
+            for index, frame in enumerate(frames):
+                position[0] = index
+                yield frame
+
+        def click(*args, **kwargs):
+            clicked.append((position[0], getattr(args[0], "name", args[0])))
+            return True
+
+        self.task.loop = Mock(side_effect=stream)
+        self.click.side_effect = click
+        return clicked
+
     def test_registered_default_and_translations(self):
         task = self.task
         self.assertIn([HomeIncubateTask.__module__, HomeIncubateTask.__name__], config["onetime_tasks"])
@@ -78,6 +95,11 @@ class HomeIncubateTests(unittest.TestCase):
             catalog = read_mo(mo_path_for(locale, ROOT / "i18n"))
             for key in [task.name, task.description, *task.default_config, *task.config_description.values()]:
                 self.assertTrue(catalog.get(key), (locale, key))
+        with patch("src.tasks.onetime.home_incubate_task.HatchCollector") as collect:
+            task.run()
+            collect.assert_called_once_with(task)
+            collect.return_value.run.assert_called_once_with()
+        task.config["自动孵蛋"] = True
         task.config["孵化带特殊标志的蛋"] = True
         with patch("src.tasks.onetime.home_incubate_task.HatchIncubator") as make:
             task.info_set = Mock()
@@ -148,6 +170,83 @@ class HomeIncubateTests(unittest.TestCase):
             [0.82, FeatureList.dialog_remember_uncheck, FeatureList.confirm_button_2, FeatureList.confirm_button_2],
         )
 
+    def test_transient_unreadable_frame_after_uncheck_recovers(self):
+        egg = next(e for e in visible_eggs(self.ready) if e.selected)
+        unreadable = self.checked.copy()
+        unreadable[470:545, :] = 0
+        clicked = self.replay_tracked(
+            self.ready, self.ready, self.prompt, unreadable, self.checked, self.started, self.started
+        )
+        _, free = self.inc._queue(after_start=4, egg=egg)
+        self.assertEqual(free, 3)
+        self.assertEqual(
+            clicked,
+            [(1, 0.82), (2, FeatureList.dialog_remember_uncheck), (4, FeatureList.confirm_button_2)],
+        )
+
+    def test_single_lost_frame_after_uncheck_recovers(self):
+        egg = next(e for e in visible_eggs(self.ready) if e.selected)
+        clicked = self.replay_tracked(
+            self.ready, self.ready, self.prompt, None, self.checked, self.started, self.started
+        )
+        _, free = self.inc._queue(after_start=4, egg=egg)
+        self.assertEqual(free, 3)
+        self.assertEqual(
+            clicked,
+            [(1, 0.82), (2, FeatureList.dialog_remember_uncheck), (4, FeatureList.confirm_button_2)],
+        )
+
+    def test_one_frame_prompt_jitter_recovers_before_confirmation(self):
+        egg = next(e for e in visible_eggs(self.ready) if e.selected)
+        original = "本次孵化将消耗奇特的星结卡*1，是否确认孵化？"
+        changed = original.replace("奇特", "普通")
+        self.task.ocr = Mock(
+            side_effect=[[Box(0, 0, 1, 1, name=line)] for line in ("开始孵化", original, changed, original)]
+        )
+        clicked = self.replay_tracked(
+            self.ready, self.ready, self.prompt, self.checked, self.checked, self.started, self.started
+        )
+        _, free = self.inc._queue(after_start=4, egg=egg)
+        self.assertEqual(free, 3)
+        self.assertEqual(
+            clicked,
+            [(1, 0.82), (2, FeatureList.dialog_remember_uncheck), (4, FeatureList.confirm_button_2)],
+        )
+
+    def test_ambiguous_checkbox_frame_recovers_on_next_checked_frame(self):
+        egg = next(e for e in visible_eggs(self.ready) if e.selected)
+        ambiguous = self.checked.copy()
+        region = (slice(537, 575), slice(865, 910))
+        ambiguous[region] = cv2.addWeighted(self.checked[region], 0.5, self.prompt[region], 0.5, 0)
+        dialog = self.inc._card_dialog(ambiguous)
+        assert dialog is not None and dialog[0] is None and dialog[1]
+        clicked = self.replay_tracked(
+            self.ready, self.ready, self.prompt, ambiguous, self.checked, self.started, self.started
+        )
+        _, free = self.inc._queue(after_start=4, egg=egg)
+        self.assertEqual(free, 3)
+        self.assertEqual(
+            clicked,
+            [(1, 0.82), (2, FeatureList.dialog_remember_uncheck), (4, FeatureList.confirm_button_2)],
+        )
+
+    def test_first_readable_prompt_kept_when_checkbox_ambiguous(self):
+        egg = next(e for e in visible_eggs(self.ready) if e.selected)
+        ambiguous = self.checked.copy()
+        region = (slice(537, 575), slice(865, 910))
+        ambiguous[region] = cv2.addWeighted(self.checked[region], 0.5, self.prompt[region], 0.5, 0)
+        dialog = self.inc._card_dialog(ambiguous)
+        assert dialog is not None and dialog[0] is None and dialog[1]
+        original = "本次孵化将消耗奇特的星结卡*1，是否确认孵化？"
+        changed = original.replace("奇特", "普通")
+        self.task.ocr = Mock(
+            side_effect=[[Box(0, 0, 1, 1, name=line)] for line in ("开始孵化", original, changed, changed)]
+        )
+        clicked = self.replay_tracked(self.ready, self.ready, ambiguous, ambiguous, self.checked)
+        with self.assertRaises(WaitFailedException):
+            self.inc._queue(after_start=4, egg=egg)
+        self.assertEqual(clicked, [(1, 0.82)])
+
     def test_card_dialog_with_single_and_wrapped_lines_at_game_resolutions(self):
         for size in ((1280, 720), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160)):
             self.task.executor.method.width, self.task.executor.method.height = size
@@ -209,17 +308,29 @@ class HomeIncubateTests(unittest.TestCase):
         self.assertEqual(free, 3)
         self.assertEqual(sent, [1, 2, 4, 6, 8])
 
-    def test_unreadable_dialog_blocks_restart_even_if_original_preview_returns(self):
+    def test_unreadable_first_dialog_blocks_restart_and_recovers_when_readable(self):
         egg = next(e for e in visible_eggs(self.ready) if e.selected)
         vars(self.task)["queue_context"] = ctx = Mock(pending_review="")
         self.task.active_time = Mock(side_effect=range(0, 100, 2))
         unreadable = self.prompt.copy()
         unreadable[470:545, :] = 0
-        self.replay(self.ready, self.ready, unreadable, self.ready, self.ready, self.checked)
-        with self.assertRaises(WaitFailedException):
-            self.inc._queue(after_start=4, egg=egg)
-        self.click.assert_called_once_with(0.82, 0.838, after_sleep=0)
-        self.assertTrue(ctx.pending_review)
+        self.replay(
+            self.ready,
+            self.ready,
+            unreadable,
+            self.ready,
+            self.ready,
+            self.checked,
+            self.started,
+            self.started,
+        )
+        _, free = self.inc._queue(after_start=4, egg=egg)
+        self.assertEqual(free, 3)
+        self.assertEqual(
+            [getattr(c.args[0], "name", c.args[0]) for c in self.click.call_args_list],
+            [0.82, FeatureList.confirm_button_2],
+        )
+        self.assertEqual(ctx.pending_review, "")
 
     def test_unreadable_first_frame_can_become_legible_in_same_dialog(self):
         egg = next(e for e in visible_eggs(self.ready) if e.selected)

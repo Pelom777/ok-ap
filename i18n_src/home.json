@@ -1,10 +1,4 @@
 {
-  "一键家园订单": {
-    "zh_TW": "一鍵家園訂單",
-    "en_US": "Homestead orders",
-    "ja_JP": "農園の注文を一括納品",
-    "ko_KR": "홈 주문 일괄 납품"
-  },
   "一键收集家园并扫描背包，按补货规则下单。": {
     "zh_TW": "一鍵收集家園並掃描揹包，按補貨規則下單。",
     "en_US": "Collect home items, scan the backpack and place restock orders.",
@@ -29,11 +23,47 @@
     "ja_JP": "依頼数",
     "ko_KR": "주문 수량"
   },
+  "下次回访剩余时间超过该分钟数时关闭游戏，支持普通窗口、子会话和云游戏。": {
+    "zh_TW": "下次回訪剩餘時間超過該分鐘數時關閉遊戲，支援一般視窗、子工作階段和雲端遊戲。",
+    "en_US": "Close the game when more than this many minutes remain until the next check. Works with normal windows, child sessions, and cloud gaming.",
+    "ja_JP": "次回確認までの残り時間がこの分数を超えるとゲームを終了します。通常ウィンドウ、子セッション、クラウドゲームに対応します。",
+    "ko_KR": "다음 확인까지 남은 시간이 이 분을 초과하면 게임을 종료합니다. 일반 창, 하위 세션 및 클라우드 게임을 모두 지원합니다."
+  },
+  "买种子": {
+    "zh_TW": "買種子",
+    "en_US": "Buy seeds",
+    "ja_JP": "種を購入",
+    "ko_KR": "씨앗 구매"
+  },
+  "云游戏浏览器路径不存在，保持游戏运行等待。": {
+    "zh_TW": "雲端遊戲瀏覽器路徑不存在，保持遊戲執行等待。",
+    "en_US": "Cloud browser executable not found; keeping the game open while waiting.",
+    "ja_JP": "クラウドゲームのブラウザパスが見つからないため、ゲームを起動したまま待機します。",
+    "ko_KR": "클라우드 게임 브라우저 경로가 없어 게임을 켠 상태로 대기합니다."
+  },
+  "产物比例": {
+    "zh_TW": "產物比例",
+    "en_US": "Crop ratios",
+    "ja_JP": "収穫物の比率",
+    "ko_KR": "수확물 비율"
+  },
   "产物记录": {
     "zh_TW": "產物記錄",
     "en_US": "Output log",
     "ja_JP": "成果物記録",
     "ko_KR": "산출물 기록"
+  },
+  "仅涨价时出售": {
+    "zh_TW": "僅漲價時出售",
+    "en_US": "Sell only when prices rise",
+    "ja_JP": "値上がり時のみ売却",
+    "ko_KR": "가격 상승 시에만 판매"
+  },
+  "价格固定的物品随时出售。": {
+    "zh_TW": "價格固定的物品隨時出售。",
+    "en_US": "Items with fixed prices can always be sold.",
+    "ja_JP": "固定価格の品はいつでも売却します。",
+    "ko_KR": "가격이 고정된 아이템은 언제든 판매합니다."
   },
   "优先使用同星食材，必要时精确混星。仅在预览星级符合要求时开工。": {
     "zh_TW": "優先使用同星食材，必要時可混搭不同星級。僅在預覽星級符合要求時開工。",
@@ -53,11 +83,41 @@
     "ja_JP": "元素石炉で変換する",
     "ko_KR": "원소 석로 변환 사용"
   },
+  "使用全局配置": {
+    "zh_TW": "使用全域設定",
+    "en_US": "Use global settings",
+    "ja_JP": "共通設定に戻す",
+    "ko_KR": "공통 설정 사용"
+  },
+  "依次按 MAX 减去预留份数下单。完工后整堆出售，按星级排序的配方包含所有星级。临近周上限时自动减量，卖满后本周停止出售。": {
+    "zh_TW": "依序以 MAX 減去預留份數下單。完工後整疊出售，按星級排序的配方包含所有星級。接近每週上限時自動減量，達到上限後本週停止出售。",
+    "en_US": "Order MAX minus the reserve for each item in turn. Sell full stacks on completion, including all grades for priority recipes. Reduce quantities near the weekly cap and stop selling for the week once it’s reached.",
+    "ja_JP": "順番に最大数から確保分を引いて発注します。完成後に全数売却し、等級優先のレシピは全等級を対象とします。週間上限が近づくと売却数を調整し、上限に達すると翌週まで売却を停止します。",
+    "ko_KR": "순서대로 MAX에서 남길 수량을 빼고 주문합니다. 완성 시 묶음 전체를 판매하며 등급 우선 레시피는 모든 등급을 포함합니다. 주간 한도에 가까워지면 판매량을 줄이고 한도에 도달하면 다음 주까지 판매를 중단합니다."
+  },
+  "允许转换低阶材料，可能消耗元素微粒或星质原液。": {
+    "zh_TW": "允許轉換低階材料，可能消耗元素微粒或星質原液。",
+    "en_US": "Convert lower-tier materials. This may consume elemental particles or Stellar Essence.",
+    "ja_JP": "低ランクの素材を変換します。元素の微粒子や星の霊液を消費する場合があります。",
+    "ko_KR": "낮은 등급의 재료를 변환합니다. 원소 입자나 별의 원액이 소모될 수 있습니다."
+  },
   "元素微粒将在开工前核对。": {
     "zh_TW": "元素微粒將在開工前核對。",
     "en_US": "Elemental particles will be checked before crafting.",
     "ja_JP": "製作前に元素の微粒子の数を確認します。",
     "ko_KR": "제작 전에 원소 입자 수량을 확인합니다."
+  },
+  "先收菜，再按「家园每日」页的设置执行。": {
+    "zh_TW": "先收菜，再按「家園每日」頁的設定執行。",
+    "en_US": "Collect first, then follow the Home Daily settings.",
+    "ja_JP": "一括回収後、農園デイリーの設定に従って実行します。",
+    "ko_KR": "먼저 수확하고 홈 일일 작업 설정에 따라 실행합니다."
+  },
+  "全局配置": {
+    "zh_TW": "全域設定",
+    "en_US": "Global settings",
+    "ja_JP": "共通設定",
+    "ko_KR": "공통 설정"
   },
   "全部分类": {
     "zh_TW": "全部分類",
@@ -119,17 +179,35 @@
     "ja_JP": "オフの場合、右上に特殊なマークが付いたキボの卵を飛ばします。オンにすると、これらの卵も一覧の順に孵化させます。",
     "ko_KR": "끄면 오른쪽 위에 특수 표식이 있는 키보 알을 건너뜁니다. 켜면 해당 알도 목록 순서대로 부화시킵니다."
   },
+  "关闭游戏等待分钟数": {
+    "zh_TW": "關閉遊戲等待分鐘數",
+    "en_US": "Wait minutes before closing game",
+    "ja_JP": "ゲーム終了の待機しきい値（分）",
+    "ko_KR": "게임 종료 대기 시간(분)"
+  },
   "养成材料": {
     "zh_TW": "養成材料",
     "en_US": "Growth Materials",
     "ja_JP": "育成素材",
     "ko_KR": "육성 재료"
   },
+  "出售结果待核对": {
+    "zh_TW": "出售結果待核對",
+    "en_US": "Check the sale result",
+    "ja_JP": "売却結果を確認してください",
+    "ko_KR": "판매 결과를 확인하세요"
+  },
   "制作": {
     "zh_TW": "製作",
     "en_US": "Craft",
     "ja_JP": "製作",
     "ko_KR": "제작"
+  },
+  "制作与出售": {
+    "zh_TW": "製作與出售",
+    "en_US": "Craft and sell",
+    "ja_JP": "製作と売却",
+    "ko_KR": "제작 및 판매"
   },
   "制作中": {
     "zh_TW": "製作中",
@@ -161,11 +239,11 @@
     "ja_JP": "製作回数",
     "ko_KR": "제작 횟수"
   },
-  "制作缺少的物品，确认入包后返回看板交单。超级队列调用时由随队制作接管。": {
-    "zh_TW": "製作缺少的物品，確認放入揹包後返回看板交單。由超級隊列執行時，交由「隨隊製作」處理。",
-    "en_US": "Craft the missing items, then return to the board to submit the orders once the items are in your backpack. Super Queue uses the “Craft with queue” setting instead.",
-    "ja_JP": "不足分を製作し、バッグへの入荷を確認してから掲示板に戻って納品します。スーパーキューでは「キューと一緒に製作」の設定に従います。",
-    "ko_KR": "부족한 물품을 제작하고 가방에 들어온 것을 확인한 뒤 게시판으로 돌아가 납품합니다. 슈퍼 대기열에서는 ‘대기열과 함께 제작’ 설정을 따릅니다."
+  "制作清单": {
+    "zh_TW": "製作清單",
+    "en_US": "Craft list",
+    "ja_JP": "製作リスト",
+    "ko_KR": "제작 목록"
   },
   "制作详情": {
     "zh_TW": "製作詳情",
@@ -227,6 +305,12 @@
     "ja_JP": "依頼をキャンセル",
     "ko_KR": "요청 취소"
   },
+  "只提交材料齐备的普通订单，不为普通订单补产。": {
+    "zh_TW": "只提交材料齊備的普通訂單，不為普通訂單補產。",
+    "en_US": "Submit normal orders only when all materials are in stock. No extra items will be crafted for them.",
+    "ja_JP": "素材が揃っている普通の注文だけを納品します。足りない分は製作しません。",
+    "ko_KR": "재료가 모두 있는 일반 주문만 납품합니다. 부족한 재료는 추가로 제작하지 않습니다."
+  },
   "可交付": {
     "zh_TW": "可交付",
     "en_US": "Ready to deliver",
@@ -239,11 +323,41 @@
     "ja_JP": "製作可能",
     "ko_KR": "제작 가능"
   },
-  "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。": {
-    "zh_TW": "在「自動買種子」任務中勾選種子。每種買到當日上限，未勾選時跳過。",
-    "en_US": "Select seeds in the “Buy seeds” task. Each selected seed is bought up to its daily limit. If none are selected, the shop is skipped.",
-    "ja_JP": "「種の自動購入」タスクで種を選んでください。選んだ種をそれぞれ本日の上限まで購入します。未選択の場合はお店に行きません。",
-    "ko_KR": "‘씨앗 자동 구매’ 작업에서 씨앗을 선택하세요. 선택한 씨앗을 종류별로 일일 한도까지 구매합니다. 선택한 씨앗이 없으면 상점에 가지 않습니다."
+  "合计背包和耕作小屋的一星或无星种子。低于上限就按 MAX 买满当天余量，买后可能超过上限。": {
+    "zh_TW": "合計背包與耕作小屋的一星或無星種子。低於上限就按 MAX 買完當天剩餘數量，買後可能超過上限。",
+    "en_US": "Counts one-star and ungraded seeds across the backpack and farm hut. Below the limit, MAX buys the day's remaining stock and may take your inventory over the limit.",
+    "ja_JP": "バッグと耕作小屋の星1または星なしの種を合計します。上限未満なら MAX で当日の残りをすべて購入するため、購入後に上限を超えることがあります。",
+    "ko_KR": "가방과 경작 오두막의 1성 또는 등급 없는 씨앗을 합산합니다. 상한 미만이면 MAX로 당일 남은 수량을 모두 구매하므로 상한을 넘을 수 있습니다."
+  },
+  "商品、数量、总价或余额未通过核对，已取消付款。": {
+    "zh_TW": "商品、數量、總價或餘額未通過核對，已取消付款。",
+    "en_US": "Payment canceled. Could not verify the items, quantities, total price or balance.",
+    "ja_JP": "商品、数量、合計金額または残高を確認できなかったため、支払いを取り消しました。",
+    "ko_KR": "상품, 수량, 총액 또는 잔액을 확인할 수 없어 결제를 취소했습니다."
+  },
+  "回访时间已到，正在重新启动游戏…": {
+    "zh_TW": "回訪時間已到，正在重新啟動遊戲…",
+    "en_US": "Next check is due. Relaunching the game…",
+    "ja_JP": "確認時刻になりました。ゲームを再起動しています…",
+    "ko_KR": "확인 시간이 되어 게임을 다시 실행하는 중…"
+  },
+  "填 0 不参与种植。全部为 0 时不调整小屋。": {
+    "zh_TW": "填 0 不參與種植。全部為 0 時不調整小屋。",
+    "en_US": "Set a crop to 0 to skip it. If all ratios are 0, the hut stays unchanged.",
+    "ja_JP": "0 の作物は植えません。すべて 0 の場合は小屋を変更しません。",
+    "ko_KR": "0으로 설정한 작물은 심지 않습니다. 모두 0이면 오두막을 변경하지 않습니다."
+  },
+  "子会话代理未连接，保持游戏运行等待。": {
+    "zh_TW": "子工作階段代理未連線，保持遊戲執行等待。",
+    "en_US": "Child-session agent is not connected; keeping the game open while waiting.",
+    "ja_JP": "子セッションエージェントに接続できないため、ゲームを起動したまま待機します。",
+    "ko_KR": "하위 세션 에이전트가 연결되지 않아 게임을 켠 상태로 대기합니다."
+  },
+  "孵化奇波": {
+    "zh_TW": "孵化奇波",
+    "en_US": "Hatch Kibo",
+    "ja_JP": "キボの孵化",
+    "ko_KR": "키보 부화"
   },
   "孵化带特殊标志的蛋": {
     "zh_TW": "孵化帶特殊標誌的蛋",
@@ -251,11 +365,11 @@
     "ja_JP": "特殊なマークの付いた卵も孵化させる",
     "ko_KR": "특수 표식이 있는 알도 부화"
   },
-  "完成家园每日任务": {
-    "zh_TW": "完成家園每日任務",
-    "en_US": "Complete home daily tasks",
-    "ja_JP": "農園のデイリータスクを完了します。",
-    "ko_KR": "홈 데일리 작업 완료"
+  "定时收菜出售": {
+    "zh_TW": "定時收菜出售",
+    "en_US": "Scheduled collection and sale",
+    "ja_JP": "定時回収と売却",
+    "ko_KR": "예약 수확 및 판매"
   },
   "家园每日": {
     "zh_TW": "家園每日",
@@ -275,12 +389,6 @@
     "ja_JP": "農園の注文",
     "ko_KR": "홈 주문"
   },
-  "将选中的家园订单加入终端，制作时消耗所需物品并交单。": {
-    "zh_TW": "將選取的家園訂單加入終端，製作時消耗所需物品並交單。",
-    "en_US": "Add selected orders to the terminal. Crafting consumes the listed items and delivers the orders.",
-    "ja_JP": "選んだ農園の注文を端末に追加します。製作時に必要なアイテムを消費し、納品します。",
-    "ko_KR": "선택한 홈 주문을 단말기에 추가합니다. 제작 시 필요한 아이템을 소비하고 주문을 납품합니다."
-  },
   "小铺已有待购买商品，请清空后重试。": {
     "zh_TW": "小舖已有待購買商品，請清空後重試。",
     "en_US": "The cart already contains items. Clear it and try again.",
@@ -298,6 +406,18 @@
     "en_US": "Received",
     "ja_JP": "入手済み",
     "ko_KR": "획득"
+  },
+  "已关闭游戏": {
+    "zh_TW": "已關閉遊戲",
+    "en_US": "Game closed",
+    "ja_JP": "ゲーム終了済み",
+    "ko_KR": "게임 종료됨"
+  },
+  "已关闭游戏等待回访，预计 {time} 重新启动。": {
+    "zh_TW": "已關閉遊戲等待回訪，預計 {time} 重新啟動。",
+    "en_US": "Closed the game while waiting for the next check. Scheduled relaunch at {time}.",
+    "ja_JP": "次回確認までゲームを終了して待機します。{time} に再起動予定です。",
+    "ko_KR": "다음 확인까지 게임을 종료하고 대기합니다. {time}에 다시 실행할 예정입니다."
   },
   "已提交订单": {
     "zh_TW": "已提交訂單",
@@ -335,6 +455,12 @@
     "ja_JP": "在庫",
     "ko_KR": "재고"
   },
+  "库存上限": {
+    "zh_TW": "庫存上限",
+    "en_US": "Stock limits",
+    "ja_JP": "在庫の上限",
+    "ko_KR": "재고 상한"
+  },
   "库存低于": {
     "zh_TW": "庫存低於",
     "en_US": "When stock is below",
@@ -364,6 +490,18 @@
     "en_US": "Current",
     "ja_JP": "現在所持",
     "ko_KR": "현재 보유"
+  },
+  "当前权限不足以关闭游戏，请以管理员权限运行后再开启此选项。": {
+    "zh_TW": "目前權限不足以關閉遊戲，請以系統管理員權限執行後再開啟此選項。",
+    "en_US": "Insufficient permissions to close the game. Run as administrator to use this option.",
+    "ja_JP": "ゲームを終了する権限が不足しています。管理者権限で実行してから有効にしてください。",
+    "ko_KR": "게임을 종료할 권한이 부족합니다. 관리자 권한으로 실행한 뒤 이 옵션을 켜세요."
+  },
+  "当前运行环境不支持重新连接云游戏，保持游戏运行等待。": {
+    "zh_TW": "目前執行環境不支援重新連線雲端遊戲，保持遊戲執行等待。",
+    "en_US": "This runtime cannot reconnect cloud gaming; keeping the game open while waiting.",
+    "ja_JP": "現在の実行環境ではクラウドゲームに再接続できないため、ゲームを起動したまま待機します。",
+    "ko_KR": "현재 실행 환경에서는 클라우드 게임에 다시 연결할 수 없어 게임을 켠 상태로 대기합니다."
   },
   "当前配方": {
     "zh_TW": "當前配方",
@@ -431,6 +569,12 @@
     "ja_JP": "普通の注文を納品する",
     "ko_KR": "일반 주문 납품"
   },
+  "提前出售分钟数": {
+    "zh_TW": "提前出售分鐘數",
+    "en_US": "Minutes before price reset",
+    "ja_JP": "相場更新の何分前に売却するか",
+    "ko_KR": "시세 갱신 몇 분 전에 판매할지 설정"
+  },
   "搜索物品": {
     "zh_TW": "搜索物品",
     "en_US": "Search items",
@@ -479,11 +623,11 @@
     "ja_JP": "セット効果なし",
     "ko_KR": "세트 효과 없음"
   },
-  "无法核对商品或最大数量，已停止购买。": {
-    "zh_TW": "無法核對商品或最大數量，已停止購買。",
-    "en_US": "Could not verify the item or maximum quantity. Purchasing stopped.",
-    "ja_JP": "商品または最大数量を確認できなかったため、購入を停止しました。",
-    "ko_KR": "상품 또는 최대 수량을 확인하지 못해 구매를 중단했습니다."
+  "无法核对商品或购买数量，已停止购买。": {
+    "zh_TW": "無法核對商品或購買數量，已停止購買。",
+    "en_US": "Could not verify the item or quantity. Purchase stopped.",
+    "ja_JP": "商品または数量を確認できないため購入を中止しました。",
+    "ko_KR": "상품 또는 수량을 확인할 수 없어 구매를 중단했습니다."
   },
   "无法确认孵化桩的空位。": {
     "zh_TW": "無法確認孵化樁的空位。",
@@ -551,17 +695,11 @@
     "ja_JP": "種屋の会話アイコンが見つかりません。",
     "ko_KR": "씨앗 상점의 상호작용 아이콘을 찾지 못했습니다."
   },
-  "未找到自动买种子任务": {
-    "zh_TW": "找不到「自動買種子」任務",
-    "en_US": "Could not find the “Buy seeds” task.",
-    "ja_JP": "「種の自動購入」タスクが見つかりません。",
-    "ko_KR": "‘씨앗 자동 구매’ 작업을 찾을 수 없습니다."
-  },
-  "未找到自动孵蛋任务": {
-    "zh_TW": "找不到自動孵蛋任務",
-    "en_US": "Could not find the Auto Hatch Eggs task.",
-    "ja_JP": "「卵の自動孵化」タスクが見つかりません。",
-    "ko_KR": "알 자동 부화 작업을 찾을 수 없습니다."
+  "未找到游戏程序路径，无法在回访时重新启动，保持游戏运行等待。": {
+    "zh_TW": "找不到遊戲程式路徑，無法在回訪時重新啟動，保持遊戲執行等待。",
+    "en_US": "Game executable path not found, so it cannot be relaunched later; keeping the game open while waiting.",
+    "ja_JP": "ゲームの実行ファイルパスが見つからず再起動できないため、ゲームを起動したまま待機します。",
+    "ko_KR": "게임 실행 파일 경로를 찾을 수 없어 다시 실행할 수 없으므로 게임을 켠 상태로 대기합니다."
   },
   "未找到配方": {
     "zh_TW": "找不到配方",
@@ -599,6 +737,18 @@
     "ja_JP": "店を開くか、まとめ買いを有効にすることができませんでした。",
     "ko_KR": "상점을 열거나 일괄 구매를 켜지 못했습니다."
   },
+  "未能确认云游戏窗口已关闭，保持运行等待。": {
+    "zh_TW": "未能確認雲端遊戲視窗已關閉，保持執行等待。",
+    "en_US": "Could not confirm that the cloud game window closed; continuing to wait.",
+    "ja_JP": "クラウドゲームのウィンドウ終了を確認できなかったため、そのまま待機します。",
+    "ko_KR": "클라우드 게임 창이 닫혔는지 확인할 수 없어 그대로 대기합니다."
+  },
+  "未能确认子会话内的游戏已关闭，保持运行等待。": {
+    "zh_TW": "未能確認子工作階段內的遊戲已關閉，保持執行等待。",
+    "en_US": "Could not confirm that the game inside the child session closed; continuing to wait.",
+    "ja_JP": "子セッション内のゲーム終了を確認できなかったため、そのまま待機します。",
+    "ko_KR": "하위 세션 내 게임이 종료되었는지 확인할 수 없어 그대로 대기합니다."
+  },
   "未能确认孵化已开始，已停止放入奇波蛋。": {
     "zh_TW": "無法確認孵化是否已開始，已停止放入奇波蛋。",
     "en_US": "Could not verify that incubation started. No more Kibo eggs will be added.",
@@ -610,6 +760,12 @@
     "en_US": "Could not confirm that the hatched Kibo was collected.",
     "ja_JP": "孵化したキボを受け取れたか確認できませんでした。",
     "ko_KR": "부화한 키보를 받았는지 확인할 수 없습니다."
+  },
+  "未能确认游戏进程已退出，保持运行等待。": {
+    "zh_TW": "未能確認遊戲程序已結束，保持執行等待。",
+    "en_US": "Could not confirm that the game process exited; continuing to wait.",
+    "ja_JP": "ゲームプロセスの終了を確認できなかったため、そのまま待機します。",
+    "ko_KR": "게임 프로세스가 종료되었는지 확인할 수 없어 그대로 대기합니다."
   },
   "未能确认选中的奇波蛋可以孵化。": {
     "zh_TW": "無法確認選取的奇波蛋是否可以孵化。",
@@ -653,17 +809,41 @@
     "ja_JP": "一括回収してバッグを確認中…",
     "ko_KR": "일괄 수집 후 가방을 확인하는 중…"
   },
+  "正在重新启动游戏…": {
+    "zh_TW": "正在重新啟動遊戲…",
+    "en_US": "Relaunching game…",
+    "ja_JP": "ゲームを再起動中…",
+    "ko_KR": "게임을 다시 실행하는 중…"
+  },
   "此物品没有家园制作配方。": {
     "zh_TW": "此物品沒有家園製作配方。",
     "en_US": "This item has no home crafting recipe.",
     "ja_JP": "このアイテムには農園で使える製作レシピがありません。",
     "ko_KR": "홈에서 제작할 수 없는 아이템입니다."
   },
+  "每次开始先收菜，随后依次执行已启用的步骤。更改自动保存。": {
+    "zh_TW": "每次開始先收菜，隨後依序執行已啟用的步驟。變更會自動儲存。",
+    "en_US": "Collect first, then run enabled steps in order. Changes save automatically.",
+    "ja_JP": "最初に一括回収し、有効な手順を順番に実行します。変更は自動保存されます。",
+    "ko_KR": "먼저 수확한 뒤 켜진 단계를 순서대로 실행합니다. 변경 사항은 자동으로 저장됩니다."
+  },
+  "每次按当前看板重选能完成的中高级订单，替换账本中的旧订单。材料备齐后由终端交单。": {
+    "zh_TW": "每次依目前看板重新選擇能完成的中高級訂單，取代帳本中的舊訂單。材料備齊後由終端交單。",
+    "en_US": "Each run replaces previous board orders in the ledger with feasible intermediate and advanced orders from the current board. The terminal delivers them when materials are ready.",
+    "ja_JP": "毎回、現在の掲示板から達成可能な中級・上級注文を選び直し、台帳の古い注文を置き換えます。素材が揃うと端末が納品します。",
+    "ko_KR": "실행할 때마다 현재 게시판에서 완료 가능한 중급 및 고급 주문을 다시 골라 장부의 기존 주문을 교체합니다. 재료가 모이면 터미널이 납품합니다."
+  },
   "每轮按空位最多排 4 次，实际获得件数以入包为准。": {
     "zh_TW": "每輪按空位最多排 4 次，實際獲得件數以入包為準。",
     "en_US": "Each visit queues up to 4 slots as space permits; only items received in the backpack count toward the request.",
     "ja_JP": "1回の訪問で空き枠に応じて最大4回まで予約され、バッグに入った装備だけが依頼に反映されます。",
     "ko_KR": "방문마다 빈 슬롯에 맞춰 최대 4회까지 예약되며, 가방에 들어온 장비만 요청에 반영됩니다."
+  },
+  "汇总背包中各星级的产物，只种「库存 ÷ 比例」最小且有种子的作物。按各星级种子数量从多到少排列，其余格子留空。": {
+    "zh_TW": "加總背包中各星級的產物，只種「庫存 ÷ 比例」最小且有種子的作物。按各星級種子數量從多到少排列，其餘格子留空。",
+    "en_US": "Count all crop grades in the backpack. Among crops with seeds, plant only the one with the lowest stock ÷ ratio. Sort seed grades by quantity, largest first, and leave other slots empty.",
+    "ja_JP": "バッグ内の収穫物を全等級で合計し、種がある作物のうち「在庫 ÷ 比率」が最も小さいものだけを植えます。種は等級ごとに数の多い順に並べ、残りの枠は空けます。",
+    "ko_KR": "가방에 있는 모든 등급의 수확물을 합산해 씨앗이 있는 작물 중 ‘재고 ÷ 비율’이 가장 낮은 한 종류만 심습니다. 등급별 씨앗 수가 많은 순서로 배치하고 나머지 칸은 비워 둡니다."
   },
   "没有匹配的物品": {
     "zh_TW": "沒有匹配的物品",
@@ -676,6 +856,18 @@
     "en_US": "No equipment matches",
     "ja_JP": "該当する装備がありません",
     "ko_KR": "일치하는 장비가 없습니다"
+  },
+  "添加物品": {
+    "zh_TW": "新增物品",
+    "en_US": "Add item",
+    "ja_JP": "アイテム追加",
+    "ko_KR": "아이템 추가"
+  },
+  "游戏已重新启动并回到主界面，继续执行回访。": {
+    "zh_TW": "遊戲已重新啟動並回到主畫面，繼續執行回訪。",
+    "en_US": "Game relaunched and returned to the main screen. Resuming check.",
+    "ja_JP": "ゲームを再起動してメイン画面に戻りました。確認を続行します。",
+    "ko_KR": "게임을 다시 실행하고 메인 화면으로 돌아왔습니다. 확인을 계속합니다."
   },
   "游戏操作已生效，但账本已变更。请核对库存和制作请求后再继续。": {
     "zh_TW": "遊戲操作已生效，但帳本已變更。請核對庫存和製作請求後再繼續。",
@@ -753,6 +945,12 @@
     "ja_JP": "発注を確定",
     "ko_KR": "주문 확정"
   },
+  "等待回访时关闭游戏": {
+    "zh_TW": "等待回訪時關閉遊戲",
+    "en_US": "Close game while waiting for next check",
+    "ja_JP": "次回確認の待機中にゲームを終了",
+    "ko_KR": "다음 확인 대기 중 게임 종료"
+  },
   "等待材料": {
     "zh_TW": "等待材料",
     "en_US": "Waiting for materials",
@@ -782,12 +980,6 @@
     "en_US": "Terminal",
     "ja_JP": "端末",
     "ko_KR": "터미널"
-  },
-  "结算前商品或数量发生变化，已取消付款。": {
-    "zh_TW": "結帳前商品或數量發生變化，已取消付款。",
-    "en_US": "The items or quantities changed before checkout. Payment was cancelled.",
-    "ja_JP": "会計前に商品または数量が変わったため、支払いを中止しました。",
-    "ko_KR": "결제 전에 상품이나 수량이 변경되어 결제를 취소했습니다."
   },
   "继续生产": {
     "zh_TW": "繼續生產",
@@ -841,29 +1033,11 @@
     "ja_JP": "自動で製作を開始",
     "ko_KR": "자동으로 제작 시작"
   },
-  "自动开始制作并提交": {
-    "zh_TW": "自動開始製作並提交",
-    "en_US": "Automatically craft items and submit orders",
-    "ja_JP": "自動で製作して納品",
-    "ko_KR": "자동으로 제작 후 납품"
-  },
-  "自动添加种子": {
-    "zh_TW": "自動新增種子",
-    "en_US": "Automatically add seeds",
-    "ja_JP": "種を自動追加",
-    "ko_KR": "씨앗 자동 추가"
-  },
   "自动补货": {
     "zh_TW": "自動補貨",
     "en_US": "Auto-restock",
     "ja_JP": "自動補充",
     "ko_KR": "자동 보충"
-  },
-  "自动进家园，按每日剩余限额批量购买勾选的种子。已在家园时会先退出再进入。": {
-    "zh_TW": "自動進入家園，依每日剩餘限額批次購買勾選的種子。已在家園時會先離開再進入。",
-    "en_US": "Enter your home and buy the remaining daily stock of the selected seeds in one order. If already home, leave and re-enter first.",
-    "ja_JP": "農園に入り、選択した種を本日の残り購入上限までまとめて購入します。すでに農園にいる場合は一度出て入り直します。",
-    "ko_KR": "홈에 들어가 선택한 씨앗을 오늘 남은 한도까지 한꺼번에 구매합니다. 이미 홈에 있다면 나갔다가 다시 들어갑니다."
   },
   "药剂": {
     "zh_TW": "藥劑",
@@ -882,6 +1056,18 @@
     "en_US": "Blue Equipment",
     "ja_JP": "青装備",
     "ko_KR": "파란색 장비"
+  },
+  "行情刷新前，即使制作未完成，也会在运行中额外收菜并尝试出售一次。": {
+    "zh_TW": "行情更新前，即使製作尚未完成，執行時也會額外收菜並嘗試出售一次。",
+    "en_US": "While running, collect and try selling once more before prices reset, even if crafting is unfinished.",
+    "ja_JP": "実行中は相場更新前に、製作途中でも一度だけ追加回収して売却を試みます。",
+    "ko_KR": "실행 중에는 시세가 갱신되기 전에 제작이 끝나지 않아도 한 번 더 수확하고 판매를 시도합니다."
+  },
+  "行情按当地时间在国服 00:00、日服 01:00 刷新。": {
+    "zh_TW": "行情按當地時間在陸服 00:00、日服 01:00 更新。",
+    "en_US": "Prices reset at 00:00 in China and 01:00 in Japan, in local time.",
+    "ja_JP": "相場は現地時間で中国版は毎日0時、日本版は毎日1時に更新されます。",
+    "ko_KR": "시세는 현지 시각으로 중국 서버는 00:00, 일본 서버는 01:00에 갱신됩니다."
   },
   "装备制作": {
     "zh_TW": "裝備製作",
@@ -913,17 +1099,17 @@
     "ja_JP": "一部の納品を確認できませんでした。掲示板と端末の依頼を確認してください。",
     "ko_KR": "일부 납품이 확인되지 않았습니다. 게시판과 단말기 요청을 확인하세요."
   },
+  "设备管理器不可用，无法重新启动游戏。": {
+    "zh_TW": "裝置管理員不可用，無法重新啟動遊戲。",
+    "en_US": "Device manager is unavailable; cannot relaunch the game.",
+    "ja_JP": "デバイスマネージャーが利用できないため、ゲームを再起動できません。",
+    "ko_KR": "장치 관리자를 사용할 수 없어 게임을 다시 실행할 수 없습니다."
+  },
   "该套装或难度尚未解锁": {
     "zh_TW": "該套裝或難度尚未解鎖",
     "en_US": "Set or tier not unlocked",
     "ja_JP": "このセットまたは難易度は未解放です",
     "ko_KR": "해당 세트 또는 난이도가 아직 해금되지 않음"
-  },
-  "请先勾选要购买的种子。": {
-    "zh_TW": "請先勾選要購買的種子。",
-    "en_US": "Select the seeds to buy first.",
-    "ja_JP": "購入する種を選択してください。",
-    "ko_KR": "구매할 씨앗을 먼저 선택하세요."
   },
   "请先更新背包库存。": {
     "zh_TW": "請先更新揹包庫存。",
@@ -961,6 +1147,24 @@
     "ja_JP": "有効な対象装備を選択してください。",
     "ko_KR": "유효한 목표 장비를 선택해 주세요."
   },
+  "调整耕作小屋": {
+    "zh_TW": "調整耕作小屋",
+    "en_US": "Farm hut",
+    "ja_JP": "耕作小屋の調整",
+    "ko_KR": "경작 오두막 설정"
+  },
+  "距离下次回访超过设定时间时关闭游戏，到点后重新拉起游戏继续执行。": {
+    "zh_TW": "距離下次回訪超過設定時間時關閉遊戲，到點後重新啟動遊戲繼續執行。",
+    "en_US": "Close the game when the next check is further away than the threshold, then relaunch it when due.",
+    "ja_JP": "次回確認までの残り時間が設定時間を超える場合はゲームを終了し、時刻になったら再起動して続行します。",
+    "ko_KR": "다음 확인까지 남은 시간이 설정 시간을 초과하면 게임을 종료하고, 시간이 되면 다시 실행해 이어서 진행합니다."
+  },
+  "运行家园每日": {
+    "zh_TW": "執行家園每日",
+    "en_US": "Run home daily",
+    "ja_JP": "農園デイリーを実行",
+    "ko_KR": "홈 일일 작업 실행"
+  },
   "运行记录已变化，请重新核对。": {
     "zh_TW": "運行記錄已變化，請重新覈對。",
     "en_US": "Run history changed. Review it again.",
@@ -973,12 +1177,6 @@
     "ja_JP": "製作依頼がありません。アイテムまたは装備タブで対象を選択してください。",
     "ko_KR": "제작 요청이 없습니다. 아이템 또는 장비 탭에서 대상을 선택하세요."
   },
-  "进入耕作小屋，在种子仓库点击一键添加。": {
-    "zh_TW": "進入耕作小屋，在種子倉庫點擊一鍵新增。",
-    "en_US": "Open the farming hut and use Add All in seed storage.",
-    "ja_JP": "耕作小屋の種子倉庫で一括追加を押します。",
-    "ko_KR": "경작 오두막의 씨앗 창고에서 일괄 추가를 누릅니다."
-  },
   "进出家园后未检测到加载画面，已停止移动。": {
     "zh_TW": "進出家園後未偵測到載入畫面，已停止移動。",
     "en_US": "No loading screen appeared after confirming travel. Movement stopped.",
@@ -990,12 +1188,6 @@
     "en_US": "Choose quantity",
     "ja_JP": "数量を選択",
     "ko_KR": "수량 선택"
-  },
-  "逐桩领取已孵化的奇波，按列表顺序用星结卡孵蛋，跳过已在孵化或排队的蛋。": {
-    "zh_TW": "逐樁領取已孵化的奇波，依清單順序用星結卡孵蛋，跳過孵化中或排隊中的蛋。",
-    "en_US": "Collect hatched Kibo at each station, then use Starbond Cards to hatch eggs in list order. Skip eggs already incubating or queued.",
-    "ja_JP": "各孵化台で孵化したキボを受け取り、ステラカードを使って一覧の先頭から順に卵を孵化させます。孵化中や待機中の卵は飛ばします。",
-    "ko_KR": "각 부화대에서 부화한 키보를 받고 별인연 카드로 목록 순서대로 알을 부화시킵니다. 부화 중이거나 대기 중인 알은 건너뜁니다."
   },
   "道具制作": {
     "zh_TW": "道具製作",
@@ -1014,6 +1206,12 @@
     "en_US": "Consumption of some ingredients could not be confirmed.",
     "ja_JP": "一部の素材の消費を確認できませんでした。",
     "ko_KR": "일부 재료의 소비를 확인할 수 없습니다."
+  },
+  "重新启动游戏失败，请检查游戏窗口后重试。": {
+    "zh_TW": "重新啟動遊戲失敗，請檢查遊戲視窗後重試。",
+    "en_US": "Failed to relaunch the game. Check the game window and try again.",
+    "ja_JP": "ゲームの再起動に失敗しました。ゲームウィンドウを確認して再試行してください。",
+    "ko_KR": "게임을 다시 실행하지 못했습니다. 게임 창을 확인한 뒤 다시 시도하세요."
   },
   "金色": {
     "zh_TW": "金色",
@@ -1069,6 +1267,12 @@
     "ja_JP": "必要数",
     "ko_KR": "필요"
   },
+  "预留份数": {
+    "zh_TW": "預留份數",
+    "en_US": "Reserve",
+    "ja_JP": "確保する数量",
+    "ko_KR": "남길 수량"
+  },
   "预计回访": {
     "zh_TW": "預計回訪",
     "en_US": "Next check",
@@ -1087,11 +1291,11 @@
     "ja_JP": "バッグ確認予定 {time}",
     "ko_KR": "가방 확인 예정 시각 {time}"
   },
-  "领取奇波后消耗星结卡孵蛋。是否孵化带特殊标志的蛋可在「自动孵蛋」任务中设置。": {
-    "zh_TW": "領取奇波後消耗星結卡孵蛋。是否孵化帶特殊標誌的蛋可在「自動孵蛋」任務中設定。",
-    "en_US": "Use Starbond Cards to hatch eggs after collecting Kibo. Choose whether to include marked eggs in Auto Hatch Eggs.",
-    "ja_JP": "キボを受け取った後、ステラカードを消費して卵を孵化させます。特殊なマーク付きの卵を含めるかどうかは「卵の自動孵化」で設定できます。",
-    "ko_KR": "키보를 받은 뒤 별인연 카드를 소모해 알을 부화시킵니다. 특수 표식이 있는 알의 포함 여부는 ‘알 자동 부화’에서 설정하세요."
+  "领取已孵化的奇波。开启自动孵蛋后，按顺序用星结卡补满空位。": {
+    "zh_TW": "領取已孵化的奇波。開啟自動孵蛋後，按順序用星結卡補滿空位。",
+    "en_US": "Collect hatched Kibo. Enable auto incubation to fill free slots in order using Starbond Cards.",
+    "ja_JP": "孵化したキボを受け取ります。自動孵化を有効にすると、星結カードで空き枠を順に埋めます。",
+    "ko_KR": "부화한 키보를 받습니다. 자동 부화를 켜면 성결 카드를 사용해 빈칸을 순서대로 채웁니다."
   },
   "首选配方": {
     "zh_TW": "首選配方",

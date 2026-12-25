@@ -69,8 +69,10 @@ class State:
 
 
 class Scheduler:
-    def __init__(self, state: State):
+    def __init__(self, state: State, *, single_pass: bool = False):
         self.state = state
+        self.single_pass = single_pass
+        self._production_requested = False
         plan = state.plan
         members = (*plan.members, PRODUCTION) if plan.production else plan.members
         self.members = {m.id: m for m in members if m.enabled}
@@ -80,9 +82,28 @@ class Scheduler:
         self.dirty = False
         self.next_at: float | None = None
 
+    def wake_home(self, now: float):
+        """定时出售复用家园成员的排队、让位与失败处理，不改方案的制作开关。"""
+        if PRODUCTION.id not in self.members:
+            self.members[PRODUCTION.id] = PRODUCTION
+            self.loop.append(PRODUCTION)
+            self.state.history[PRODUCTION.id] = History()
+        run = self.state.runs.get(PRODUCTION.id)
+        if run and run.phase == "waiting":
+            run.due = min(run.due, now)
+
+    def request_production(self, now: float):
+        """新需求在下个安全边界先排产。同一份制作待办只唤醒一次，保留失败退避。"""
+        if not self.state.plan.production:
+            return
+        if PRODUCTION.id in self.state.runs:
+            self.wake_home(now)
+        else:
+            self._production_requested = True
+
     def priority(self, key):
         run = self.state.runs.get(key)
-        if run and run.entry == Entry.WAKE:
+        if (run and run.entry == Entry.WAKE) or (key == PRODUCTION.id and self._production_requested):
             return 2
         return 1 if self.members[key].schedule else 0
 
@@ -128,6 +149,12 @@ class Scheduler:
                         ready.append((-1, 1, slot, order, key))
             if key in blocked or h.isolated or self.priority(key) <= above:
                 continue
+            if member == PRODUCTION and self._production_requested and not run:
+                if (when := h.eligible_at(member)) <= now:
+                    ready.append((-2, 0, now, order, key))
+                else:
+                    self._later(when)
+                continue
             if run:
                 if run.phase == "running":
                     continue
@@ -144,6 +171,8 @@ class Scheduler:
             key = member.id
             h = state.history[key]
             if key in blocked or h.isolated or key in state.runs or (member == PRODUCTION and not production):
+                continue
+            if self.single_pass and h.end is not None:
                 continue
             if (when := h.eligible_at(member)) > now:
                 self._later(when)
@@ -170,6 +199,9 @@ class Scheduler:
                 if slot is None or slot <= h.last_slot:
                     raise RuntimeError("Occurrence already consumed")
                 h.last_slot = slot
+            elif member == PRODUCTION and self._production_requested:
+                # 临时开工不移动循环游标，后续任务仍按原顺序运行。
+                self._production_requested = False
             else:
                 index = self.loop.index(member)
                 if index < state.cursor:

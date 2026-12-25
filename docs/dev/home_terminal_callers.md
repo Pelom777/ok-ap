@@ -23,10 +23,10 @@
 | 在终端点“更新背包库存” | `HomeInventoryTask` 根据规则下单 | 该任务收取、扫包 | 本次常规扫描和规则检查完成。即使有请求也不自动制作 |
 | 独立运行“更新背包库存” | 同上 | 该任务按“自动开始制作”决定是否继续 | 开启自动制作时还要等制作完成，缺料则报告未完成 |
 | 在终端点“制作” | 无 | `HomeProductionTask` | 全部制作完成。材料齐备时调度器也会执行配方的消耗函数 |
-| 一键家园订单 | `HomeOrderTask` 将选中的卡片组成 `VirtualRecipe`，下单制作 1 件 | 该任务看板选单，独立运行时可自动制作并回访 | 只下单时看请求是否保存。执行时由消耗函数确认实际交单 |
+| 家园每日 | 看板卡片组成 `VirtualRecipe`，清单按 MAX 减预留份数下单 | 独立时统一执行，队列中交给随队制作 | 确认交付后扣料，确认完工后检查出售 |
 | 超级队列的“终端下单” | `SuperQueueTask._execute()` | 无 | 请求已登记。相同成员已有请求时跳过 |
 | 超级队列的“随队制作” | 无 | `SuperQueueTask._produce()` | 完成当前调度，或把回访时间交给队列。需要交付时由看板确认 |
-| 一键日常 | 复用订单和库存子任务 | 各子任务 | 采用子任务实际结果，不另起制作任务 |
+| 一键日常 | 家园每日和库存更新共用本轮补货记录 | 单轮队列交替执行日常和到期制作 | 全部勾选项与在办制作收尾后归档本账号，外层队列启动时由外层接管制作 |
 
 ## 旧方法对应的新调用
 
@@ -40,7 +40,7 @@
 | `set_rule()`、`delete_rule()` | 界面保存补货配置，库存任务读取规则并决定何时下单 |
 | `refresh()`、`mark_stale()` | `refresh_inventory(task, terminal)`，任务用 `scanned` 管理本轮可复用的读数 |
 | `run()`、`advance()` | 调用 `run_once(task, terminal, scanned=scanned)`，一次访问内排完所有当前可执行的制作与消耗 |
-| `fulfil_orders()` | 将卡片组成 [`VirtualRecipe`](#5-家园订单怎样提交虚拟配方和提供消耗函数)，调用 `terminal.add_request(recipe, 1, owner="home.orders", kiln=kiln)` |
+| `fulfil_orders()` | 根据当前看板构建 [`VirtualRecipe`](#5-家园订单怎样提交虚拟配方和提供消耗函数)，调用 `terminal.replace_virtual_request` 替换旧请求 |
 | `edit()` | 删除外部直接写入。[8 处修改清单](#9-迁移时逐项检查)列出各自的新位置 |
 
 ## 1. 下单与重复触发
@@ -197,7 +197,7 @@ Qt 线程不读游戏画面。任务在 `run()` 开头取走并清空一次性�
 
 ## 3. 更新背包和自动补货
 
-[HomeInventoryTask.run() 和 _update()](../../src/tasks/onetime/home_inventory_task.py#L35-L64)
+[HomeInventoryTask.run() 和 prepare()](../../src/tasks/onetime/home_inventory_task.py)
 按下面的顺序选终端。
 
 1. 由队列调度，包括队列里的日常子任务，使用 `ctx.host.home_terminal`。
@@ -237,7 +237,8 @@ def update_inventory(task, terminal, rules, issued, scanned):
 | 入口 | 完成规则检查之后 |
 |---|---|
 | 终端页面触发 | 使用本次临时配置关闭“自动开始制作”。刷新成功就返回页面 |
-| 独立运行或普通日常 | 按本次有效配置决定是否继续。开启时复用本次 `scanned` 执行下节循环 |
+| 独立运行 | 开启“自动开始制作”时复用本次 `scanned` 执行下节循环 |
+| 一键日常 | 开启时提交给本账号的单轮队列。已有制作等待回访时，用本次读数提前唤醒同一个制作成员 |
 | 超级队列直接调用或通过日常调用 | 临时关闭自动制作，返回队列，由 `PRODUCTION` 决定何时制作。未启用随队制作就保留请求 |
 
 ### 哪些扫描可以复用
@@ -259,44 +260,15 @@ def update_inventory(task, terminal, rules, issued, scanned):
 
 ## 4. 手动制作怎样持续执行
 
-[HomeProductionTask.run()](../../src/tasks/onetime/home_inventory_task.py#L67-L93)
-只接受终端页面显式传来的实例，保留 `owns_game` 和与超级队列互斥的约束。手动制
-作、库存任务和订单任务共用下列任务函数。它放在现有的 `home_inventory_task.py`
-中。独立任务可以只等自己的 `request_id`，这对任何物品都适用。
+[HomeProductionTask.run()](../../src/tasks/onetime/home_inventory_task.py)
+只接受终端页面显式传来的实例，保留 `owns_game` 和与超级队列互斥的约束。手动制作、
+独立的库存更新和家园每日共用 [run_production](../../src/tasks/home_production.py)。
+该函数调用 `ProductionJob.advance` 推进一次制作，等待时按秒检查停止、请求撤销、批次到期和定时出售。
+可以通过 `request_id` 指定只等某个请求。
 
-```python
-import time
-
-
-def run_production(task, terminal, scanned, *, request_id=None, include_equipment=True):
-    wake_at = 0
-    for _ in task.loop(time_out=float("inf"), yield_frame=False):
-        task.executor.check_enabled()
-        if request_id is not None and not any(r["id"] == request_id for r in terminal.read()["requests"]):
-            return False
-        delay = wake_at - time.time()
-        if delay > 0:
-            task.sleep(min(delay, 1.0))
-            continue
-        status, detail = run_once(
-            task,
-            terminal,
-            scanned=scanned,
-            include_equipment=include_equipment,
-        )
-        if request_id is not None and not any(r["id"] == request_id for r in terminal.read()["requests"]):
-            return True
-        if status == "waiting":
-            wake_at = detail
-            continue
-        if status == "blocked":
-            reason, message = detail
-            task.log_warning(message)
-            return False
-        if status == "done":
-            return True
-        raise ValueError(status)
-```
+[一键日常的单轮队列](super_queue.md#一键日常的单轮队列)和随队制作也调用 `advance`，
+由各自的调度器处理返回的等待时间。家园每日或更新背包库存的 `prepare` 只执行一次，
+回访直接复用终端，避免重复买种子、调整小屋或下单。
 
 用户点“制作”后，任务核实账号，再调用 `run_production(self, terminal, set())`。
 库存任务已做完整盘点时，把最后一个参数换成本轮的 `scanned`。单个请求示例沿用当
@@ -324,7 +296,7 @@ def run_production(task, terminal, scanned, *, request_id=None, include_equipmen
 
 ## 5. 家园订单怎样提交虚拟配方和提供消耗函数
 
-[HomeOrderTask](../../src/tasks/onetime/home_order_task.py#L35-L95) 负责读卡片
+[HomeDailyTask](../../src/tasks/onetime/home_daily_task.py) 负责读卡片
 和下单。[OrderBoard](../../src/home/orders/board.py#L166-L206) 负责在最终操作
 时核对并提交卡片。两个步骤可以由不同任务在不同时间执行。它们只通过普通制作请求
 和随请求保存的配方关联。
@@ -332,33 +304,32 @@ def run_production(task, terminal, scanned, *, request_id=None, include_equipmen
 ### 5.1 把选中的卡片组成 `VirtualRecipe` 直接下单
 
 ```python
-from src.home.terminal import VirtualRecipe
+from src.home.planner import select_orders
 
 
-def request_home_orders(terminal, cards, *, kiln=False):
-    if not cards:
-        return None
-    recipe = VirtualRecipe(
-        ingredients=tuple((card.item, card.quantity) for card in cards),
-        consumer="home.submit_orders",
+def request_home_orders(terminal, snapshot, cards, *, kiln=False):
+    owner = "home.orders"
+    other = [r for r in snapshot["requests"] if r.get("owner") != owner]
+    recipe = select_orders({**snapshot, "requests": other}, cards, kiln)
+    return terminal.replace_virtual_request(
+        snapshot["revision"],
+        owner,
+        recipe,
+        kiln=kiln,
     )
-    return terminal.add_request(recipe, 1, owner="home.orders", kiln=kiln)
 ```
 
 `cards` 是 [Order(item, quantity)](../../src/data/home_tabs.py#L37-L40) 的列
 表。例如 `[Order(350000, 4), Order(350000, 3), Order(1200001, 1)]`。`kiln` 沿
-用“使用元素石炉转换”。`add_request` 一次保存
+用“使用元素石炉转换”。`replace_virtual_request` 一次保存
 [配方和请求](home_terminal_rewrite.md#虚拟配方和普通配方用同一个下单接口)，返
 回请求 ID。新请求的 `quantity` 和 `remaining` 都从 1 开始。
 
-- 先按 `owner="home.orders"` 查找本账号的在办请求。已有请求就继续它，无需从剩
-  余卡片重建配方。需要换单时先取消原请求，再读看板。
-- 首次选单先收取并盘点需要检查的物品。当前
-  [`scan()`](../../src/home/orders/board.py#L166-L206) 遇到可提交卡片会点击。
-  改写时把选单所需的**只读识别**从里面提取出来，识别本批所有选中的卡片，包含已
-  经备齐的卡片，整个选单过程不替虚拟配方提前消费。
-- [当前 `_orders()`](../../src/home/orders/board.py#L151-L164) 只读取缺料的中
-  高级卡片。扩展只读识别时，已备齐卡片也要核对图标和数量。卡片显示 `2/7` 就传
+- 每次选单排除本账号的旧 `home.orders` 请求，保留其他请求和在制批次的用料与产量。
+  按盘点版本核对账本后，一次撤销旧单并登记新配方。没有可接订单时只撤销旧单。
+  看板识别失败、选单超时或账本版本变化时，保留原请求。
+- [`OrderBoard.scan()`](../../src/home/orders/board.py) 在选单时只读中高级卡片。
+  已备齐卡片也要核对图标和数量。卡片显示 `2/7` 就传
   入 7，显示 `7/7` 也传入 7。指定星级按实际背包 ID 区分。相同的卡片保留两行。
 - [部分普通卡片](../../src/data/home_orders.py#L24-L35)当前只识别能否点击，可
   能含多种材料。无法完整识别时保留原有独立的“提交普通订单”操作，不能凭按钮状态
@@ -418,9 +389,10 @@ CONSUMERS["home.submit_orders"] = consume_home_orders
 
 | 场景 | 处理 |
 |---|---|
-| 独立订单任务开启“自动开始制作并提交” | 下单后用共用制作循环，传 `include_equipment=False`。本次请求完成即可结束，其他任务遗留的无关缺料不影响交单结果 |
-| 超级队列开启随队制作 | 订单成员下单后返回。`_produce()` 照常调用 `run_once`。无需在调度前后查询能否交单 |
-| 关闭自动制作 | 只保存制作请求，当前任务不交付。以后显式开始制作时照常执行整个配方，包括最后的消耗 |
+| 独立运行家园每日 | 完成四步下单后统一执行终端待办，包括看板提交与完工出售 |
+| 一键日常 | 下单后立即排产，等待时做后续任务，在子任务边界回访 |
+| 超级队列开启随队制作 | 家园每日下单后返回，`_produce()` 调用 `run_once` 并在到点时唤醒收菜出售 |
+| 关闭随队制作 | 保留请求，等下一次制作时执行 |
 | 打开页面、预览、仅刷新库存 | 从不调用 `consume`。即使已全部备齐，也要等执行任务接手 |
 
 **“制作”会执行完整配方，包含实际交单。** 页面在确认下单和展示请求时标明将消耗
@@ -434,7 +406,7 @@ CONSUMERS["home.submit_orders"] = consume_home_orders
 认扣料会参与下次库存差值补偿。
 
 若交单时输入中断，沿用
-[交付操作的安全退出逻辑](../../src/tasks/onetime/home_order_task.py#L98-L143)。
+[交付操作的安全退出逻辑](../../src/home/orders/board.py)。
 只要可能已经提交，就停止重发并保留已确认行。先用新画面核对实际剩余卡片，避免按
 旧请求重复交付。游戏已生效但本地写入前崩溃仍存在漏记风险，单靠库存差值不能判断
 是哪一张卡。已经由新库存快照覆盖的消耗不能再次登记。
@@ -455,11 +427,11 @@ CONSUMERS["home.submit_orders"] = consume_home_orders
 次账本快照，给 [queue.select()](../../src/super_queue/scheduler.py#L100-L154)
 提供两个判断。
 
-- `production` 只需检查启用了随队制作并且
-  `bool(snapshot["requests"] or snapshot["batches"])`。备齐的虚拟物品请求仍需
+- `production` 在启用随队制作且有请求、批次或完工出售待办时为真。
+  定时出售到点也会唤醒家园，关闭随队制作时只收菜和尝试出售。备齐的虚拟物品请求仍需
   执行一次消耗函数。即使请求已取消，遗留批次仍需收取。关闭随队制作时，刷新库存
   的成员仍可结算普通批次。
-- `blocked` 包含已有相同来源请求的下单或选单成员，以及可能在错误账号或错误库存
+- `blocked` 包含已有相同来源请求的终端下单成员，以及可能在错误账号或错误库存
   上操作的成员。让位后可以运行不干扰本次产量统计的成员。切号和可能消耗正在统计
   的同一物品时需先处理冲突。
 
@@ -489,16 +461,15 @@ def enqueue_member(terminal, plan, member):
 
 ### 6.3 “随队制作”成员
 
-[_produce()](../../src/tasks/onetime/super_queue_task.py#L419-L466) 使用同一账
-号全部请求。先 `_prepare_member()` 并核对当前账号。然后只调用
-`run_once(self, self.home_terminal, scanned=scanned)`。用和手动制作相同的返回
-值处理进展、等待和失败。材料检查、调用消耗函数和确认产出均由调度器完成。
+[_produce()](../../src/tasks/onetime/super_queue_task.py) 核实账本账号后调用
+`_prepare_member()` 归位，通过 `ProductionJob.advance` 处理本账号全部待办。
+材料检查、调用消耗函数和确认产出均由调度器完成。
 
 | 发生了什么 | 队列如何处理 |
 |---|---|
 | 请求或批次有推进 | 对比本次 `run_once()` 前后的 `requests` 与 `batches`，有变化时调用 `ctx.progress()` 一次 |
-| `waiting` 且剩余时间大于 `plan.threshold` | 返回 `Defer(eta_at, {})`。队列可运行别的成员，回访时从账本重新读 |
-| `waiting` 且剩余时间不超过阈值 | 用 `self.loop(..., yield_frame=False)` 分段等待，期间检查取消和跳过（跳过时短暂 `Defer`）。到点再调度 |
+| `waiting` 且有让位中的日常或剩余时间大于 `plan.threshold` | 返回 `Defer(eta_at, {})`。队列可运行别的成员，回访时从账本重新读 |
+| 其他短等待 | 用 `self.loop(..., yield_frame=False)` 分段等待，期间检查取消和跳过（跳过时短暂 `Defer`）。到点再调度 |
 | `blocked` 且确实缺料 | 在队列历史里设置 `blocked_until = time.time() + 60`，返回 `Done("materials")`。下次重新查包，保留原请求 |
 | 其他阻塞或异常 | 将具体原因交给成员的失败处理。定向图谱被占用时停止锻造。禁止借队列重试重放上一次开工点击 |
 | `done` | 返回 `Done()`。队列无需再查卡片或执行交付 |
@@ -522,9 +493,9 @@ def enqueue_member(terminal, plan, member):
 | [account_session.py](../../src/tasks/account_session.py#L7-L31) | 用 [account_key()](../../src/account/store.py#L497-L506) 统一解析账号名和 ID。`check_terminal_account(task, terminal)` 校验任务本次账号和 `terminal.account`。删除对账本归属、旧规则表的修改 |
 | [SuperQueueTab._rebind()](../../src/gui/super_queue_tab.py#L639-L670) | 改成选择方案账号。保存方案不改终端文件，也不把 A 账号的未完成请求迁到 B |
 | [每日切号](../../src/tasks/daily/account_mixin.py#L90-L107) | 先结束当前页面操作，清空本次扫描范围。登录成功并进入 `use_account` 后才取对应终端。回到原账号时从原账本继续 |
-| [DailyTask](../../src/tasks/onetime/daily_task.py#L58-L65) | 保留[订单在前、背包在后](../../src/tasks/onetime/daily_task.py#L121-L129)的顺序，各自运行上面的任务代码。两个步骤在同一轮共用补货的 `issued`，坐标和读数按实际操作决定是否复用 |
-| [MemberSession.bind_task()](../../src/tasks/queue_members.py#L253-L265) | 继续注入 `queue_context`、`queue_production` 和本次配置。队列中的日常也关闭两个自动制作开关，不写回用户默认配置 |
-| [HomeDailyTask](../../src/tasks/onetime/home_daily_task.py#L94-L113) | `claim_home(task)` 只做收取。孵化、补蛋、买种子不操作终端。后续制作先扫包，已领取但未扫描的产物仍靠上次快照结算 |
+| [DailyTask](../../src/tasks/onetime/daily_task.py) | 家园每日在前，更新背包库存排在最后。两个步骤在同一轮共用补货的 `issued`，由 [DailyQueue](../../src/tasks/daily/daily_queue.py) 管理回访 |
+| [MemberSession.bind_task()](../../src/tasks/queue_members.py) | 外层队列启动时注入 `queue_context` 和本次配置。库存更新关闭自动制作，家园每日下单后直接交给外层队列，不写回用户默认配置 |
+| [HomeDailyTask](../../src/tasks/onetime/home_daily_task.py) | 先收菜，订单和清单共用盘点结果。按清单顺序逐次核对可用材料 |
 
 空账号键 `""` 只用于项目现有的“当前账号”模式。它不能代替任意已指定的账号。选择
 方案或在页面查看账号不会自动登录游戏。已指定账号而当前会话无法确认归属时，停止
@@ -541,7 +512,7 @@ def enqueue_member(terminal, plan, member):
 | 顺序 | 调用 | 可用库存 | 账本变化 |
 |---|---|---:|---|
 | 1 | 页面 `add_request(350000, 3)` | 2 | 手动请求欠 3。已有的 2 块不计入新产量 |
-| 2 | `add_request(recipe, 1, owner="home.orders")` | 2 | `VirtualRecipe` 的两行原料分别为 4 块和 3 块板。随请求保存配方，将 1 次虚拟制作纳入计划 |
+| 2 | `replace_virtual_request(1, "home.orders", recipe)` | 2 | `VirtualRecipe` 的两行原料分别为 4 块和 3 块板。随请求保存配方，将 1 次虚拟制作纳入计划 |
 | 3 | 随队制作 `run_once` | 2 | `max(0, 3, 7 − 2) = 5`。确认开工 5 块。两张卡的需求保持原样 |
 | 4 | 提前收取并扫描，实得 3 块 | 5 | 手动请求已完成。在制余 2 块，`7 − 5 − 2 = 0`，暂不加做，实际库存尚不足交付 |
 | 5 | 到期只再收到 1 块 | 6 | 移除到期批次。虚拟订单仍需要 7 块，`7 − 6 = 1`，调度器直接补做 1 块 |
@@ -562,8 +533,8 @@ def enqueue_member(terminal, plan, member):
 | 当前直接修改 | 次数 | 新位置 |
 |---|---:|---|
 | [超级队列页面重绑](../../src/gui/super_queue_tab.py#L661-L669) | 1 | 方案选账号 |
-| [订单任务清理旧预留](../../src/tasks/onetime/home_order_task.py#L78-L84) | 1 | 无新卡片就跳过下单，已有虚拟订单按原请求 ID 继续 |
-| [交单前关闭重发、逐卡确认、失败恢复](../../src/tasks/onetime/home_order_task.py#L98-L143) | 3 | 消耗函数按游戏结果调用 `confirm`，由调度器统一登记耗料并结清请求 |
+| [家园每日更新在办订单](../../src/tasks/onetime/home_daily_task.py) | 1 | 依据当前看板替换旧请求，没有可接订单时撤销旧请求 |
+| [交单前关闭重发、逐卡确认、失败恢复](../../src/home/orders/board.py) | 3 | 消耗函数按游戏结果调用 `confirm`，由调度器统一登记耗料并结清请求 |
 | [队列启动时标记库存过期](../../src/tasks/onetime/super_queue_task.py#L262-L273) | 2 | 新任务从空的 `scanned` 开始 |
 | [队列缺料后标记库存过期](../../src/tasks/onetime/super_queue_task.py#L435-L445) | 1 | 队列负责延后，恢复时重扫受影响物品 |
 

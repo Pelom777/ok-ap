@@ -1,7 +1,7 @@
 """Standalone integer optimization algorithms with no runtime dependencies."""
 
 from .balance import BalanceGroup, solve_balance
-from .knapsack import knapsack
+from .knapsack import knapsack, minimum_cover
 from .limits import TimeLimit
 from .model import Cumulative, Interval, Mode, Problem, Reservoir, Result, Solution, Task
 from .neighborhood import improve, reschedule
@@ -23,6 +23,7 @@ __all__ = [
     "delays",
     "improve",
     "knapsack",
+    "minimum_cover",
     "reschedule",
     "schedule",
     "solve",

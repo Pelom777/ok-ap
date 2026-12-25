@@ -1,16 +1,7 @@
-"""一键日常任务。
-
-使用迁移的 DailyTaskRunner、daily_summary 和 AccountMixin
-来构建一个支持多账户的日常任务。
-
-职责：
-1. 注册配置（包括多账户配置）
-2. 声明任务清单（build_task_plan）
-3. 驱动编排器（run）
-4. 生成执行汇总报告
-"""
+"""一键日常的任务清单、账号配置和汇总报告入口。"""
 
 from src.core.base_game_task import BaseGameTask
+from src.core.config_migration import migrate_home_daily
 from src.core.user_data import REPORTS_DIR
 from src.home.hatch import HatchClaimFailed
 from src.icons import Icons
@@ -21,8 +12,8 @@ from src.tasks.daily.daily_task_runner import DailyTaskRunner
 from src.tasks.onetime.claim_daily_task import ClaimDailyTask
 from src.tasks.onetime.commission_daily_task import CommissionDailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
+from src.tasks.onetime.home_incubate_task import HomeIncubateTask
 from src.tasks.onetime.home_inventory_task import HomeInventoryTask
-from src.tasks.onetime.home_order_task import HomeOrderTask
 
 
 class DailyTask(AccountMixin, BaseGameTask):
@@ -35,6 +26,8 @@ class DailyTask(AccountMixin, BaseGameTask):
     # 允许「多账户独立配置」按账号覆盖本任务的参数
     support_multi_account = True
     uses_home = True
+    scroll_cursor_delay = 0.06
+    once_sleep_time = 0.45
 
     # 这些是全账号共用的开关，按账号覆盖没有意义
     account_config_blacklist = {
@@ -47,7 +40,7 @@ class DailyTask(AccountMixin, BaseGameTask):
         super().__init__(*args, **kwargs)
         self.name = "一键日常"
         self.icon = Icons.Task
-        self.description = "日常任务编排：多账户 + 任务清单 + 汇总报告"
+        self.description = self.tr("每个账号执行一轮，等待家园制作时继续后续任务，收尾后自动结束。")
         self.support_schedule_task = True
         self.daily_runner = None  # DailyTaskRunner 实例
 
@@ -55,23 +48,25 @@ class DailyTask(AccountMixin, BaseGameTask):
         self._init_account_config()
         # 初始化本任务的默认配置
         self._init_default_config()
-        # 家园每日子任务：复用独立任务的执行逻辑，经包装器接入
-        self.home_daily = DailyFeature(self, HomeDailyTask, switch_key="家园每日")
-        # 每日收菜子任务：邮件、惊喜盒子、日常/周常活跃、大月卡
-        self.claim_daily = DailyFeature(self, ClaimDailyTask, switch_key="每日收菜")
-        # 委托每日子任务：消耗体力刷选定的每日委托
+        # 家园任务只执行准备阶段，制作交给当前队列。
+        self.home_daily = DailyFeature(self, HomeDailyTask, switch_key="家园每日", run_method="prepare")
+        self.incubate = DailyFeature(self, HomeIncubateTask, switch_key="孵化奇波")
         self.commission_daily = DailyFeature(self, CommissionDailyTask, switch_key="委托每日")
-        self.home_order = DailyFeature(self, HomeOrderTask, switch_key="一键家园订单")
-        self.home_inventory = DailyFeature(self, HomeInventoryTask, switch_key="更新背包库存")
+        self.claim_daily = DailyFeature(self, ClaimDailyTask, switch_key="每日收菜")
+        self.home_inventory = DailyFeature(self, HomeInventoryTask, switch_key="更新背包库存", run_method="prepare")
+
+    def load_config(self):
+        migrate_home_daily()
+        super().load_config()
 
     def _init_default_config(self):
         """注册日常任务的配置项。"""
         self.default_config.update(
             {
                 "家园每日": True,
+                "孵化奇波": True,
                 "委托每日": False,
                 "每日收菜": False,
-                "一键家园订单": False,
                 "更新背包库存": False,
                 "生成汇总文件": True,
                 "自动打开汇总文件": False,
@@ -79,12 +74,10 @@ class DailyTask(AccountMixin, BaseGameTask):
         )
         self.config_description.update(
             {
-                "家园每日": self.tr(
-                    "收菜并领取已孵化的奇波。可在「家园每日」中开启自动孵蛋、自动买种子、自动添加种子和闪亮奇珍。"
-                ),
+                "家园每日": self.tr("先收菜，再按「家园每日」页的设置执行。"),
+                "孵化奇波": self.tr("领取已孵化的奇波。开启自动孵蛋后，按顺序用星结卡补满空位。"),
                 "委托每日": "执行委托每日：消耗体力刷选定的每日委托（需先解锁自动战斗）",
                 "每日收菜": "执行每日收菜：邮件、惊喜盒子、日常/周常活跃、大月卡",
-                "一键家园订单": self.tr("提交可交付的家园订单，缺少的物品加入家园终端。"),
                 "更新背包库存": self.tr("一键收集家园并扫描背包，按补货规则下单。"),
                 "生成汇总文件": self.tr("任务结束后将执行情况写入 {folder}").format(
                     folder=REPORTS_DIR.as_posix() + "/"
@@ -101,11 +94,11 @@ class DailyTask(AccountMixin, BaseGameTask):
             return False
         return not any(self.config.get(key, False) for key, _ in self.build_task_plan())
 
-    def _run_home_daily(self):
+    def _run_incubation(self):
         try:
-            return self.home_daily.run()
+            return self.incubate.run()
         except HatchClaimFailed as exc:
-            # 保留失败现场。只有成功归位才允许后续任务继续，不重跑收菜或购买。
+            # 保留失败现场。只有成功归位才允许后续任务继续。
             self.screenshot("DailyTask_HatchClaimFailed")
             if self.daily_runner is not None:
                 self.daily_runner.set_task_failure(str(exc), screenshot_taken=True)
@@ -123,12 +116,12 @@ class DailyTask(AccountMixin, BaseGameTask):
         需要自定义开关判定时追加第三个元素「开关谓词」。
         """
         return [
-            (self.home_daily.switch_key, self._run_home_daily),
+            (self.home_daily.switch_key, lambda: self._run_home_step(self.home_daily)),
+            (self.incubate.switch_key, self._run_incubation),
             # 委托每日在前：战斗会推进日常/周常活跃与大月卡任务进度
             self.commission_daily.plan_item(),
             # 把委托战斗产生的活跃度、任务进度一并领走
             self.claim_daily.plan_item(),
-            (self.home_order.switch_key, lambda: self._run_home_step(self.home_order)),
             (self.home_inventory.switch_key, lambda: self._run_home_step(self.home_inventory)),
         ]
 

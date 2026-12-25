@@ -11,7 +11,7 @@
 | [home_item_grid.py](../../src/gui/home_item_grid.py) | 基于 `QListView` + `QAbstractListModel` 的虚拟化网格与可搜索长下拉控件，内置按文件路径去重的异步 HiDPI 图标缓存（`IconStore`）、主题/字体绘制缓存与单字级拼音检索。`ItemGrid` 按常规物品 ID 显示可用库存和可制作标记；`EquipmentGrid` 展示 132 件可锻造装备与上次盘点数；`SearchableChoiceBox` / `ChoiceListModel` 供规则弹窗和超级队列下单选择器复用 |
 | [home_terminal_tab.py](../../src/gui/home_terminal_tab.py) | 切换账号，读取和预览计划，按 ID 添加或取消请求，编辑补货规则，启动或停止任务 |
 | [home_inventory_task.py](../../src/tasks/onetime/home_inventory_task.py) | 管理补货配置，更新背包，驱动手动制作及单个任务的等待循环 |
-| [home_order_task.py](../../src/tasks/onetime/home_order_task.py) | 选择可完整交付的卡片，将全部原料行作为一个虚拟配方下单 |
+| [home_daily_task.py](../../src/tasks/onetime/home_daily_task.py) | 收菜、买种子、调整小屋、看板选单、制作与出售的顺序编排 |
 | [home_tabs.py](../../src/data/home_tabs.py) | 背包页签与实际物品 ID 的映射，看板的物品和数量 |
 | [terminal.py](../../src/home/terminal.py) | `HomeTerminal` 管理请求、库存和批次，按修订号提交实际开工、消耗和入包结果。`allocate_batches` 按创建顺序分配确定产量 |
 | [planner.py](../../src/home/planner.py) | 展开配方、选择订单、计算预览和可制作上限，向 [optimization/](../../src/home/optimization/) 提交库存和机器约束 |
@@ -24,9 +24,62 @@
 | [harvest.py](../../src/home/harvest.py) | `claim_home(task)` 退出建筑列表、关闭升级弹窗、收取建筑和牧场产物。终端、家园每日、订单和装备锻造共用 |
 | [hatch.py](../../src/home/hatch.py) | `HatchCollector` 遍历孵化柱、避开通知遮挡、处理误入讨伐后的恢复。领取结果无法核实时抛出 `HatchClaimFailed` |
 | [incubate.py](../../src/home/incubate.py) | `HatchIncubator` 复用领取流程，在离开每座桩之前按顺序补蛋，处理星结卡提示并核实入队 |
+| [farm_hut.py](../../src/home/farm_hut.py) | `FarmHut` 合并扫描种子和产物，进入耕作小屋读取十二格，按计划存取、补量并调整种植顺序 |
+| [seed_plan.py](../../src/home/seed_plan.py) | `SeedStock.plan` 按物品 ID、全部星级、种子数量或产物库存生成有序的十二格布局和存取列表 |
 | [reading.py](../../src/home/reading.py) | 批量 OCR、简繁与空白归一化、比例解析、画面读取异常 `HomeReadError` |
 | [inventory.py](../../src/home/inventory.py) | `HomeInventory.scan(items)` 扫描常规堆叠分类并按物品 ID 去重；`scan_tabs(tabs)` 在单次打开背包内按 `TabKey` 合并读取微粒弹窗、指定常规页签与指定装备部位子页签下的全部可锻造装备并返回统一计数 |
 | [orders/board.py](../../src/home/orders/board.py) | 读取订单、复核提交按钮，按看板剩余数量确认交单 |
+| [sales.py](../../src/home/sales.py)、[market.py](../../src/home/market.py) | 进入货品出售，读取和缓存行商手记，按背包物品 ID 定量或整堆出售并核对到账 |
+
+## 货品出售和今日行情
+
+在持有游戏操作权的任务中创建 `HomeSales(task)`。各品质使用独立的背包物品 ID。
+
+```python
+from src.home.sales import HomeSales
+
+sales = HomeSales(task)
+flags = sales.price_increases([9002901, 9000301])
+all_increased = sales.market().increased
+```
+
+`sales.is_price_increased(item_id)` 查询单件。当天没有缓存时，查询会进入货品出售并查找手记。
+单独调用 `sales.open()` 或出售时，遇到自动弹出的手记会先记录再关闭。没有自动弹窗时，
+只有查询行情才会主动打开手记。读取失败会抛出 `HomeReadError`，不会缓存空行情。
+
+识别只取手记上方今日行情的三枚原料图标。通过 `home_exchange_tag` 定位标签，
+与 `home_exchange_event` 的完整组合核对，再取 `home_exchange_item` 中命中任一标签的所有物品，
+包括不同品质和背包里没有的成品。标签 999 不参与涨价。
+`user_data/home/market.json` 按区服和账号保存当天的事件 ID。
+行情和定时出售记录按北京时间 00:00 切日。两服使用同一时刻，独立于日常重置。
+可对照[国服行情同步记录](https://promilia.wiki/)和[日服市场行情观测](https://azurpromilia.wikiru.jp/?農園/市場相場)。
+
+| 客户端 | 行情更新 | 默认开始尝试出售 | 日常重置 |
+| --- | --- | --- | --- |
+| 国服（北京时间） | 00:00 | 前一天 23:30 | 04:00 |
+| 日服（日本时间） | 01:00 | 当天 00:30 | 05:00 |
+
+以下两种调用每次最多提交一单，返回核实的周收入增量。
+`sales.last_sold` 只记录本单确认售出的物品 ID 和数量。
+
+- `sales.sell({9002901: 2})` 使用定量模式，最多出售指定数量。数量必须是正整数。
+- `sales.sell_max([9002901, 9000301])` 优先使用最大模式出售这两个 ID 的全部库存。
+  重复 ID 只处理一次。每次放入后重新定位剩余货品，按放入前的库存核对出售箱数量。
+
+一单最多接受 16 种可售物品。空集合、空字典或本周已卖满时返回 0。
+开始时出售箱须为空。按连续帧的周收入和本箱实际报价计算数量。超过剩余额度时，
+`minimum_cover` 在库存和指定数量以内选出达到额度的最小总价，需要拆堆时切到定量模式。
+提交前核对每格物品、品质、数量、总价和原周收入。提交后核对出售箱清空及周收入增量。
+最后一单允许周收入显示完整总额或封顶值。库存不足或无法核实整单时停止，已放入的物品可退出界面取消。
+
+连续确认空箱且已满，或核实最后一单到账后，
+在 `user_data/home/market.json` 的 `weekly_full` 中按区服和账号保存本周一的日期。
+这条记录跨行情日保留，北京时间周一 00:00 失效。
+命中时跳过出售相关的扫包、行情查询和提交，清理已检查的完工出售待办，定时收菜照常执行。
+
+提交前在 `user_data/home/sale_pending.json` 保存物品、数量、预期收入和提交前周收入。
+核实到账后自动移除该记录。若中断后记录仍在，后续出售会被阻止。
+先通过背包和周收入人工核对这笔交易，再清除文件中对应账号的记录。跨日不会自动清除。
 
 ## 库存与请求
 
@@ -75,21 +128,120 @@
 详情见[调度流程](home_terminal_rewrite.md#4-调度流程)。
 
 `BuildingNavigator` 进入列表并定位候选格。打开详情后在同一帧核对建筑与槽位。位置只在本轮访问中有效。满槽时优先换同类空闲建筑。
+同类建筑都满槽且现货够开工时，检查队列右侧是否有领取篮子。
+篮子可能在完成文字之后出现，满槽时最多再观察 1.2 秒。
+看到篮子就从家园统一收取，盘点后重新探测空槽。同一次回访最多因篮子触发一次收取，仍满槽则按原规则等待。
 
 普通制作按实际库存、计划次数和配方单批上限设定数量。游戏下调数量时，只有读数稳定且无法由漏输目标数字得到该值时，才采用实际预览。
 `ProductionPanel.start_batch` 在新帧复核配方、选料、数量、红字和空槽。只有原预览持续有效时才允许节流重试。
 连续两帧确认空槽恰好减少一格后，调度器一次登记实际耗料和产量。未确认开工时记录日志并结束本次操作。
 
-同一建筑按先后顺序估算结束时间，不同建筑可并行。回访时间 `wake_at` 取材料够开工一次或整单交付、
+同一建筑按先后顺序估算结束时间，不同建筑可并行。普通生产在开工预览中同时读取加速时间和基础时间。
+基础时间与配方及实际数量相符、加速时间更短时，本轮按加速后的时间提前收取一次。小时级显示省略秒，按该分钟的最后一秒回访。
+账本仍保留基础时间。提前收取只按背包实增结算，未收完的批次保留到原定时间。重启或无法核实预览时按账本调度。
+回访时间 `wake_at` 取提前收取、材料够开工一次或整单交付、
 满槽建筑释放自有槽位、外部占槽退避到期、锻造到期和普通批次全部到期中的最早时刻。
 手动制作等待期间可通过 `due_for_collection` 检查其他到期批次并提前收取。
 回访先统一收取和扫描，按实际新增数量结算，再安排缺口。等待由手动任务或[超级队列](super_queue.md)控制。
 
 ## 家园每日
 
-家园每日通过 `DailyFeature` 选择只领取或领取后补蛋，再按需买种子。孵化桩从当前屏向下按行列倒序检查，误退到外层时丢弃旧坐标，只重扫一次。买种子、地图传送和页面拓扑仍由原模块负责。
+[HomeDailyTab](../../src/gui/home_daily_tab.py) 和任务共用 [HomeSettings](../../src/tasks/daily/home_config.py)。
+启动先用 `claim_home` 收菜。`SeedShop` 先读取耕作小屋十二格，再按需扫描背包，
+合计基础档库存后只对低于上限的种子选 MAX，核对购物车再付款。
+切换商品时，等数量数字显白后再判断加号是否置灰，避免把淡入画面当成已选 MAX。
+余额显示为 `2m` 等缩写时只核对保守下界。由于小额扣款可能不改变这个读数，提交后只核验到账弹窗，不再补点。
+看板选单时排除旧的 `home.orders` 请求，读完看板后按本次盘点的版本一次替换。
+制作清单逐项读取最新账本，用 `max_craftable` 扣除预留份数，
+按 `home.daily/{item}` 去重。
+`HomeDailyTask.prepare` 完成下单，返回带终端、已扫描物品和本轮出售窗口的 [ProductionJob](../../src/tasks/home_production.py)。
+独立运行最后统一调用 `run_production`。一键日常使用[单轮队列](super_queue.md#一键日常的单轮队列)启动制作，
+收到等待时间便执行后续任务。已有超级队列调用时，直接把请求和出售窗口交给外层队列。
 
-### 自动孵蛋
+终端在实收结清请求时创建出售待办。若额外产出使请求提前达标，本轮仍按该请求最后一批已核实的预览时间回访。
+到期收取并盘点所有对应品质后再处理该待办，其他商品和定时出售照常执行。此回访时间只在本轮有效。
+普通完工检查先用当日行情缓存排除未涨价的浮动价物品，只为剩余候选补扫库存。
+`process_sales` 合并完工和到点的物品，过滤在办用料和空库存。缓存能排除全部候选时不打开出售页。
+筛选优先信任当期行情，未命中缓存才主动读手记。首次进入时若出现昨日出货结算，
+核对收入图例、按钮位置和文字后关闭，再识别手记或出售页。
+出售按出货箱上限分批调用 `sell_max`。
+仅涨价时出售的货品在装箱前还要确认实际单价高于基础价，确认到账才按实际售出的数量冲销库存。卖满后不再处理后续批次。
+`SaleWindow` 从下次行情更新倒推配置的分钟数，按行情日期和账号记录尝试，停机不补开任务。
+
+### 耕作小屋
+
+种子仓库每排六格，先上排后下排，每排从左到右。`SeedStock.plan(targets)` 和 `FarmHut.ensure(targets)`
+按传入顺序从第一格开始安排种子。`FarmHut.adjust_daily(ratios)` 一次扫描全部种子和比例大于零的作物的所有星级产物。
+`SeedStock.daily_targets` 在有种子的作物中，按产物总量与比例的商选最小的一种，同分按界面列表顺序。
+同一星级种子合计小屋和背包数量，从多到少排序，数量相同时优先已在仓的种子，再优先高星。
+复用盘点快照调用 `ensure(..., exact=True)`，其余格子留空。全零比例或没有可用种子时不改动仓库。
+
+需要控制种植顺序时，把本轮所有需求放进同一次 `ensure`。它将种子与候选产物合并到一次背包「素材」页扫描中，
+进入小屋后批量读取十二格，再规划和执行。返回时停留在种子仓库。
+
+```python
+from src.data.home_seeds import SeedKind
+from src.home.farm_hut import FarmHut
+from src.home.seed_plan import AllGrades, LeastProduct, MostAbundant
+
+hut = FarmHut(task)
+targets = [
+    AllGrades(SeedKind.WHEAT),
+    MostAbundant(SeedKind.CORN),
+    SeedKind.POTATO.at(3),
+    LeastProduct([SeedKind.PEPPER, SeedKind.TOMATO, SeedKind.PUMPKIN]),
+]
+result = hut.ensure(targets, exact=True)
+```
+
+- `SeedStack` 给出 `kind`、`grade`、`item_id` 和 `count`。
+  月麻、云棉用 0 星。指定星级可传 `SeedKind.WHEAT.at(3)` 或对应物品 ID。
+- `AllGrades(kind)` 在当前位置按星级从高到低展开。`ensure_all(kind)` 将这些种子排在最前，合并背包中的同星级余量。
+- `ensure_most(kind)` 按同种同星的仓库和背包数量之和选一档。并列时优先已入仓的，再优先高星。
+- `ensure_least_product(candidates)` 跳过没有种子的候选。传种类时按各星级常规产物合计数量从少到多选一种，
+  再取该种子数量最多的一档。传具体种子 ID 时只比较同星产物，
+  例如 `[SeedKind.CORN.at(2), SeedKind.WHEAT.at(3)]`。
+  产物库存相同按候选顺序选。比较范围包括十二种耕地作物，不计惊喜掉落。果树没有单一对应产物，传入会报错。
+- 同一种子 ID 多次出现时只保留第一次。`ensure(targets)` 默认把其余种子按原有相对顺序排在目标之后，
+  放不下时从末尾移出多余的非目标堆叠。空列表保持原样。`exact=True` 只保留指定目标，要求目标非空。
+  指定种子无货或目标超过 12 堆时，在存取前抛出 `ValueError`。
+
+只查看十二格可用 `hut.read_slots()`，按画面顺序返回，空格为 `None`。
+需要先预览再执行时，把上例最后一行换成下面这段，复用刚取得的库存快照。
+
+```python
+stock = hut.read()
+plan = stock.plan(targets, exact=True)
+result = hut.ensure(targets, exact=True, stock=stock)
+assert result.slot_ids == plan.slots
+```
+
+- `stock.slot_ids` 和 `plan.slots` 分别给出当前与目标的十二格 ID 元组，空位为 `None`。
+  `stock.stored` 按格子顺序列出非空 ID。`stock.slots` 还保留每堆数量。
+- `plan.required` 是展开、去重后的目标 ID 元组。`plan.withdraw` 列出要移出的种子。
+  `plan.deposit` 和 `plan.refill` 分别列出整堆拖入和一键添加的种子。
+  `plan.refill_first` 表示在下架前一键添加。
+- `hut.read()` 一次取得种子和所有常规产物。
+  可用 `stock.least_product(candidates)` 获取产物最少的可用种子 ID。
+
+仓库已达标时不发输入。仅顺序不同时直接互换，每个长度为 n 的置换环只需 n−1 次拖动。
+需要存取时，将一次点击或一次完整拖动各计作一次操作。
+
+1. 背包种子全部可存且空位足够时，一键添加后核对每堆的实际落位和数量。若下架会让无关种子回到横栏，
+   先添加再下架。背包混有无关种子时，只有满仓才能安全地一键合并在仓余量。
+2. 下架会使后面的种子前移。规划器枚举保留哪些位置，比较先交换再下架、直接下架和延后下架的交换次数。
+   例如仓库为 A、B、C，目标为 D、B、C，且有空位时，先拖入 D，
+   再互换 D 与 A，最后移出末尾的 A。B 和 C 都不用动。
+3. 从横栏长按拖入会合并整堆或填入首个空格。每次按本页可见种子沿错位链选择上架顺序，
+   让后续互换尽量少。横栏只向右滚动，上一堆消失且画面停稳后重新定位。跨页时优先避免折返。
+4. 每次拖入核对格子和总数，互换后按新画面核对十二格。吞输入时只在原操作条件仍成立时重试。
+
+打开仓库期间假定库存只受本轮操作影响。无法核实时抛出 `HomeReadError`，已完成的操作仍然生效，本轮不重扫背包或重排计划。
+
+### 孵化奇波
+
+「一键日常」单独调度 `HomeIncubateTask`，默认逐桩领取，
+开启「自动孵蛋」才补蛋。闪亮奇珍另由 `ShinyTreasureTask` 执行。
 
 孵化桩按五列展示奇波蛋。`src/image/home_hatch.py` 通过巢右下角的麦秆定位，滚动后只读完整格子。
 本桩的蛋会移到列表前部并出现状态条或完成标记。其他桩的蛋仍在原位置，列表上可能没有标记。
@@ -99,9 +251,12 @@
 点击开始后，只要看见弹窗就停止重试开始，即使首帧还读不清正文。
 任务核对孵化提示和单张星结卡用量，同时比较空框与已勾选模板。
 日文问句会换行，勾选框也随之下移。先勾选「本次登录不再提示」，在新帧看到已勾选才确认。
-确认后，只有同一消耗正文和勾选状态持续可见，才能间隔至少 1.5 秒补点一次。
+首次确认前，单帧空帧、弹窗漏检、正文暂时不可读、勾选状态不明或单帧正文不一致只跳过当前帧；
+后续新帧重新核实正文和勾选状态，条件成立即可补勾选或确认，不要求连续两帧。首次可读正文先记为核对基线。
+加载或通知帧、可读正文连续两帧改变或空位改变后仍停止输入。
+确认后，只有同一消耗正文和勾选状态持续可见，才能间隔至少 1.5 秒补点一次；弹窗消失或状态改变后只观察结果。
 输入设备拒绝的点击仍需等待重试间隔，不计入确认次数。
-弹窗和队列同时可见时，空位一旦改变就停止输入。正文改变或弹窗消失后也只观察结果。
+弹窗和队列同时可见时，空位一旦改变就停止输入。
 等弹窗消失，再连续两帧核实空位恰好减少一格，才处理下一颗。
 超时后保留待核对状态。
 

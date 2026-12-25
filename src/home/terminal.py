@@ -15,7 +15,7 @@ from PySide6.QtCore import QLockFile
 
 from src.core.user_data import HOME_TERMINAL_FILE
 from src.data.home_forging import EQUIPMENT_TARGETS_BY_ID
-from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, output_ids
+from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, SELLABLE_RECIPES, TERMINAL_RECIPES, output_ids
 from src.data.home_recipes import FORGING_RECIPES_BY_ID, ForgingRecipe, HomeRecipe
 from src.workshop.store import atomic_write
 
@@ -203,6 +203,10 @@ def _settle(snapshot, counts, collected_at):
             complete = not batch["remaining"]
         if complete or (batch["eta_at"] <= collected_at and relevant.issubset(counts)):
             finished.add(bid)
+    # 只有实际入包才产生出售待办。取消请求和批次预计到期都不能触发出售。
+    for row in requests.values():
+        if not row["remaining"] and "sale" in row:
+            snapshot.setdefault("sales", []).append({"id": row["id"], "item": row["item"], "sale": row["sale"]})
     snapshot["requests"] = [r for r in requests.values() if r["remaining"]]
     snapshot["batches"] = [b for b in batches if b["id"] not in finished]
 
@@ -243,6 +247,11 @@ def _snapshot(accounts, account) -> dict:
     return data
 
 
+def _validate_sale(item, policy):
+    if type(item) is not int or item not in SELLABLE_RECIPES or policy not in ("always", "increased"):
+        raise ValueError("Invalid home sale")
+
+
 def _validate(data):
     revision = data["revision"]
     if type(revision) is not int or revision < 0:
@@ -254,8 +263,14 @@ def _validate(data):
         previous = row["id"]
     owners = set()
     virtual_ids = set()
+    for sale in data.get("sales", ()):
+        if not _positive(sale["id"]) or sale["id"] > revision:
+            raise ValueError("Invalid completed request")
+        _validate_sale(sale["item"], sale["sale"])
     for row in data["requests"]:
         item = row["item"]
+        if "sale" in row:
+            _validate_sale(item, row["sale"])
         if "owner" in row:
             owner = row["owner"]
             if not isinstance(owner, str) or not owner.strip() or owner in owners:
@@ -348,21 +363,62 @@ class HomeTerminal:
             finally:
                 lock.unlock()
 
-    def add_request(self, item: int | VirtualRecipe, quantity: int, *, owner=None, kiln=False) -> int:
-        with self._save() as data:
+    def add_request(
+        self, item: int | VirtualRecipe, quantity: int, *, owner=None, kiln=False, sale=None, revision=_CURRENT
+    ) -> int:
+        with self._save(revision) as data:
             request = request_row(data["revision"] + 1, item, quantity, owner=owner, kiln=kiln)
+            if sale is not None:
+                _validate_sale(item, sale)
+                request["sale"] = sale
             if owner is not None:
                 for row in data["requests"]:
                     if row.get("owner") != owner:
                         continue
                     target = VirtualRecipe(**row["recipe"]) if "recipe" in row else row["item"]
-                    if (target, row["quantity"], row.get("kiln", False)) != (item, quantity, kiln):
+                    if (target, row["quantity"], row.get("kiln", False), row.get("sale")) != (
+                        item,
+                        quantity,
+                        kiln,
+                        sale,
+                    ):
                         raise ValueError("Conflicting home request owner")
                     return row["id"]
+            return self._append_request(data, request)
+
+    @staticmethod
+    def _append_request(data, request):
+        if "recipe" in request:
+            request["item"] = f"virtual:{uuid4().hex}"
+        data["requests"].append(request)
+        data["revision"] += 1
+        return data["revision"]
+
+    def replace_virtual_request(self, revision, owner: str, recipe: VirtualRecipe | None, *, kiln=False):
+        """在同一次写入中撤销原请求并登记新配方。已开工批次仍按实际收取量结算。"""
+        if not owner or (recipe is not None and not isinstance(recipe, VirtualRecipe)):
+            raise ValueError("Expected a named virtual request")
+        with self._save(revision) as data:
+            old = next((r for r in data["requests"] if r.get("owner") == owner), None)
+            if old is not None:
+                if "recipe" not in old:
+                    raise ValueError("Conflicting home request owner")
+                data["requests"].remove(old)
+            if recipe is not None:
+                request = request_row(revision + 1, recipe, 1, owner=owner, kiln=kiln)
+                return self._append_request(data, request)
+            if old is not None:
+                data["revision"] += 1
+            return None
+
+    def finish_sales(self, revision, *, sold: Mapping[int, int] | None = None, completed=()):
+        """只扣本单核实售出的数量。未涨价、空库存或周额度已满时也只检查一次。"""
+        with self._save(revision) as data:
+            if sold:
+                _consume(data["stock"], sold)
+            if completed:
+                data["sales"] = [s for s in data["sales"] if s["id"] not in completed]
             data["revision"] += 1
-            if "recipe" in request:
-                request["item"] = f"virtual:{uuid4().hex}"
-            data["requests"].append(request)
             return data["revision"]
 
     def cancel_request(self, request_id):

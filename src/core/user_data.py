@@ -19,6 +19,8 @@ SUBROUTE_SETTINGS_FILE = USER_DATA / "configs" / "subroute_settings.json"
 QUEUE_TIMING_FILE = USER_DATA / "super_queue" / "timing.json"
 HOME_RULES_FILE = USER_DATA / "home" / "rules.json"
 HOME_TERMINAL_FILE = USER_DATA / "home" / "terminal.json"
+HOME_MARKET_FILE = USER_DATA / "home" / "market.json"
+HOME_SALE_PENDING_FILE = USER_DATA / "home" / "sale_pending.json"
 REPORTS_DIR = USER_DATA / "reports"
 
 

@@ -44,10 +44,11 @@ SKIP_STORY_BUTTON = ButtonThresholds.for_button(
     min_backdrop_ratio=0.70,
 )
 
-type TaskConfigValue = bool | int | float | str | list[str] | None
+type TaskConfigValue = bool | int | float | str | list[str] | list[dict[str, int]] | None
 
 
 class ConfigTypeSpec(TypedDict, total=False):
+    hidden: bool
     type: str
     options: Sequence[str]
     sub_configs: Mapping[str | bool, list[str]]

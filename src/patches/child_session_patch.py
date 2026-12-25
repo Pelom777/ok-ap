@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Callable
+from contextlib import contextmanager
 from functools import wraps
 from threading import local
 from typing import Protocol, cast
@@ -34,6 +35,26 @@ from src.interaction.child_session import (
 logger = Logger.get_logger(__name__)
 
 _PATCH_INSTALLED = False
+_AUTO_LAUNCH_SUPPRESS_LOCK = threading.Lock()
+_AUTO_LAUNCH_SUPPRESS_COUNT = 0
+
+
+def is_child_session_auto_launch_suppressed() -> bool:
+    with _AUTO_LAUNCH_SUPPRESS_LOCK:
+        return _AUTO_LAUNCH_SUPPRESS_COUNT > 0
+
+
+@contextmanager
+def suppress_child_session_auto_launch():
+    """Prevent ChildSessionTab from auto-launching the game while lifecycle intentionally closes it."""
+    global _AUTO_LAUNCH_SUPPRESS_COUNT
+    with _AUTO_LAUNCH_SUPPRESS_LOCK:
+        _AUTO_LAUNCH_SUPPRESS_COUNT += 1
+    try:
+        yield
+    finally:
+        with _AUTO_LAUNCH_SUPPRESS_LOCK:
+            _AUTO_LAUNCH_SUPPRESS_COUNT = max(0, _AUTO_LAUNCH_SUPPRESS_COUNT - 1)
 
 
 def child_session_agent_script() -> str:
@@ -163,14 +184,17 @@ def install_child_session_patch() -> None:
                 and getattr(self, "_agent_ready", False)
                 and session is not None
                 and isinstance(info, dict)
-                and not info.get("exists")
-                and getattr(self, "_auto_launched_session", None) != session
             ):
-                self._auto_launched_session = session
-                if getattr(getattr(og, "start_controller", None), "starting", False):
-                    logger.info(f"child session {session} ready while StartController is starting; deferring launch")
-                else:
-                    _launch_game_in_child_session(self, session)
+                if info.get("exists") or is_child_session_auto_launch_suppressed():
+                    self._auto_launched_session = session
+                elif getattr(self, "_auto_launched_session", None) != session:
+                    self._auto_launched_session = session
+                    if getattr(getattr(og, "start_controller", None), "starting", False):
+                        logger.info(
+                            f"child session {session} ready while StartController is starting; deferring launch"
+                        )
+                    else:
+                        _launch_game_in_child_session(self, session)
             return result
 
         @wraps(original_on_disconnected)

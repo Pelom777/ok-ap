@@ -665,7 +665,9 @@ class HomeTerminalTab(CustomTab):
             self.continue_button.setEnabled(False)
             return
         owned = self._owned
-        self.continue_button.setEnabled(bool(state["requests"] or state["batches"]) and not active)
+        self.continue_button.setEnabled(
+            bool(state["requests"] or state["batches"] or state.get("sales")) and not active
+        )
         self.refresh.setEnabled(not owned)
         self.account.setEnabled(not self._busy)
         self.continue_button.setText(self.tr("队列运行中") if owned and not self._busy else self.tr("制作"))
@@ -832,6 +834,8 @@ class HomeTerminalTab(CustomTab):
                     source = self.tr("超级队列")
                 elif owner.startswith("rule/"):
                     source = self.tr("自动补货")
+                elif owner.startswith("home.daily/"):
+                    source = self.tr("家园每日")
                 elif owner:
                     source = self.tr("家园订单") if owner == "home.orders" else owner
                 _row(self.history, item, self._request_name(row), source, target, done, remaining, "")

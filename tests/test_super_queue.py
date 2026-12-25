@@ -38,6 +38,32 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(run.entry, entry)
         return run
 
+    def test_single_pass_keeps_cursor_and_wakes_only_pending_production(self):
+        second = replace(self.b, schedule=None)
+        q = Scheduler(State(Plan((self.a, second))), single_pass=True)
+        q.apply(q.acquire(self.a.id, self.now), Done("failed"), self.now)
+        q.request_production(self.now)
+        self.assertEqual(q.select(self.now), PRODUCTION.id)
+        run = q.acquire(PRODUCTION.id, self.now)
+        self.assertEqual(q.state.cursor, 1)
+        q.apply(run, Defer(self.now + 120, {}), self.now)
+        self.assertEqual(q.select(self.now), second.id)
+        q.apply(q.acquire(second.id, self.now), Done(), self.now)
+        self.assertIsNone(q.select(self.now + 60))
+        self.assertEqual(q.next_at, self.now + 120)
+        q.request_production(self.now + 61)
+        self.assertEqual(q.select(self.now + 61), PRODUCTION.id)
+        self.assertIs(q.acquire(PRODUCTION.id, self.now + 61), run)
+        q.apply(run, Done(), self.now + 61)
+        self.assertIsNone(q.select(self.now + 300, production=True))
+        self.assertIsNone(q.next_at)
+
+    def test_request_production_respects_disabled_production(self):
+        q = Scheduler(State(replace(self.plan, production=False)))
+        q.request_production(self.now)
+        self.assertEqual(q.select(self.now), self.a.id)
+        self.assertNotIn(PRODUCTION.id, q.members)
+
     def test_preemption_within_one_launch(self):
         self.queue.state.cursor = 1
         home = self.pick(0, PRODUCTION, production=True)

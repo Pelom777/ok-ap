@@ -168,6 +168,9 @@ class HomeOrderModule(_LangModuleBaseT):
 class HomeProductionModule(_LangModuleBaseT):
     """home_production — OCR 语言节点（值取自 zh_CN）"""
 
+    batch_duration: re.Pattern[str]
+    """(?=[0-9])(?:([0-9]+)小时)?(?:([0-9]{1,2})分钟)?(?:([0-9]{1,2})秒)?"""
+
     start_hatching: re.Pattern[str]
     """^开始孵化$"""
 
@@ -182,6 +185,22 @@ class HomeProductionModule(_LangModuleBaseT):
 
     prefer_high_quality: re.Pattern[str]
     """(?:优先高品质食材|优先高星(?:级)?食材)"""
+
+
+class HomeSalesModule(_LangModuleBaseT):
+    """home_sales — OCR 语言节点（值取自 zh_CN）"""
+
+    title: str
+    """货品出售"""
+
+    confirm_sale: re.Pattern[str]
+    """^是否确认出售选中的货品[？?]?$"""
+
+    confirm_materials: re.Pattern[str]
+    """^确定售卖基础素材么"""
+
+    confirm_button: re.Pattern[str]
+    """^确[认定]$"""
 
 
 class KiboHutModule(_LangModuleBaseT):
@@ -477,6 +496,7 @@ class _LangAccessorTyped:
     example: ExampleModule
     home_order: HomeOrderModule
     home_production: HomeProductionModule
+    home_sales: HomeSalesModule
     kibo_hut: KiboHutModule
     kibo_pair: KiboPairModule
     login: LoginModule

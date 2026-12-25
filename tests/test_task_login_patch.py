@@ -28,9 +28,9 @@ from src.tasks.onetime.claim_daily_task import ClaimDailyTask
 from src.tasks.onetime.commission_daily_task import CommissionDailyTask
 from src.tasks.onetime.daily_task import DailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
-from src.tasks.onetime.home_hatch_task import HomeHatchTask
+from src.tasks.onetime.home_incubate_task import HomeIncubateTask
 from src.tasks.onetime.home_inventory_task import HomeInventoryTask, HomeProductionTask
-from src.tasks.onetime.home_order_task import HomeOrderTask
+from src.tasks.onetime.shiny_treasure_task import ShinyTreasureTask
 from src.tasks.onetime.super_queue_task import SuperQueueTask
 from src.tasks.test.test_interaction_task import TestInteractionTask
 from src.tasks.test.test_screenshot_task import TestScreenshotTask
@@ -182,11 +182,11 @@ class TestTaskLoginPatch(unittest.TestCase):
     def test_business_onetime_tasks_opt_in_and_debug_or_trigger_tasks_opt_out(self):
         opt_in = (
             HomeDailyTask,
-            HomeHatchTask,
+            HomeIncubateTask,
             CommissionDailyTask,
             ClaimDailyTask,
             HomeInventoryTask,
-            HomeOrderTask,
+            ShinyTreasureTask,
             TestTeleportTask,
             _CustomOnetimeTask,
         )
@@ -244,7 +244,7 @@ class TestTaskLoginPatch(unittest.TestCase):
             ClaimDailyTask,
             CommissionDailyTask,
             HomeInventoryTask,
-            HomeOrderTask,
+            ShinyTreasureTask,
         ):
             with self.subTest(task=cls.__name__):
                 executor = _make_executor()
@@ -319,6 +319,7 @@ class TestTaskLoginPatch(unittest.TestCase):
                 "多账户模式": True,
                 "账号列表": "13800001111\n13800002222",
                 "家园每日": False,
+                "孵化奇波": False,
                 "委托每日": False,
                 "每日收菜": False,
                 "生成汇总文件": False,
@@ -382,12 +383,12 @@ class TestTaskLoginPatch(unittest.TestCase):
     def test_daily_feature_subtask_call_does_not_run_startup_ensure_main(self):
         executor = _make_executor()
         host = self._build_task(HomeDailyTask, executor)
-        hatch = self._build_task(HomeHatchTask, executor)
+        hatch = self._build_task(HomeIncubateTask, executor)
         hatch.ensure_main = Mock()
         hatch.run = Mock(return_value="hatched")
         executor.onetime_tasks = [host, hatch]
 
-        result = DailyFeature(host, HomeHatchTask, switch_key="自动孵化").run()
+        result = DailyFeature(host, HomeIncubateTask, switch_key="孵化奇波").run()
         self.assertEqual(result, "hatched")
         hatch.ensure_main.assert_not_called()
         hatch.run.assert_called_once_with()

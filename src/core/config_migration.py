@@ -19,6 +19,7 @@ class MyMixin:
     }
 """
 
+from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
@@ -27,6 +28,99 @@ from ok.util.file import get_relative_path, read_json_file, write_json_file
 
 # 哨兵：转换函数返回它表示「无需迁移 / 不生成新键」。
 _NO_MIGRATION = object()
+
+
+def legacy_sale_minutes(config, key):
+    """保留相对旧版北京时间 04:00 的提前量。旧版 04:00 表示全天可触发。"""
+    value = config.get(key)
+    if not isinstance(value, str):
+        return _NO_MIGRATION
+    try:
+        clock = datetime.strptime(value, "%H:%M")
+    except ValueError:
+        return _NO_MIGRATION
+    return ((4 - clock.hour) * 60 - clock.minute) % 1440 or 1440
+
+
+def migrate_home_options(options):
+    """账号和队列的部分覆盖按需转换，不用全局配置填充未覆盖字段。"""
+    if "出售时间" not in options:
+        return options
+    result = options.copy()
+    old = result.pop("出售时间")
+    result.setdefault("提前出售分钟数", old)
+    return apply_value_migrations(result, {"提前出售分钟数": legacy_sale_minutes})[0]
+
+
+def migrate_home_daily() -> None:
+    """在框架剔除旧字段前合并任务。只补缺失值，独立旧文件和超级队列方案保持原样。"""
+    from src.account.store import update_overrides
+    from src.data.home_seeds import SHOP_SEEDS
+
+    def merge(tasks, *, account=False):
+        daily = tasks.get("DailyTask", {})
+        home = tasks.get("HomeDailyTask", {})
+        incubation = tasks.get("HomeIncubateTask", {})
+        seeds = tasks.get("SeedShopTask", {})
+        orders = tasks.get("HomeOrderTask", {})
+        if "家园每日" in daily:
+            daily.setdefault("孵化奇波", daily["家园每日"])
+        if "一键家园订单" in daily:
+            enabled = daily.pop("一键家园订单")
+            home.setdefault("家园订单", enabled)
+            if enabled is True:
+                daily["家园每日"] = True
+        if "自动孵蛋" in home:
+            incubation.setdefault("自动孵蛋", home.pop("自动孵蛋"))
+        if "自动添加种子" in home:
+            home.setdefault("调整耕作小屋", home["自动添加种子"])
+        for key in ("提交普通订单", "使用元素石炉转换"):
+            if key in orders:
+                home.setdefault(key, orders[key])
+        # 旧全局清单没有保存的种子原本默认不买。账号只覆盖明确设置过的项。
+        if account or home.get("自动买种子") or any(seeds.get(name) is True for name in SHOP_SEEDS):
+            for name in SHOP_SEEDS:
+                if not account or name in seeds:
+                    home.setdefault(name, 1000 if seeds.get(name) is True else 0)
+        if home:
+            tasks["HomeDailyTask"] = home
+        if incubation:
+            tasks["HomeIncubateTask"] = incubation
+
+    def upgrade_accounts(data):
+        for tasks in data["accounts"].values():
+            if "HomeDailyTask" in tasks:
+                tasks["HomeDailyTask"] = migrate_home_options(tasks["HomeDailyTask"])
+            if (
+                any(name in tasks for name in ("SeedShopTask", "HomeOrderTask"))
+                or any(key in tasks.get("HomeDailyTask", {}) for key in ("自动孵蛋", "自动添加种子"))
+                or "一键家园订单" in tasks.get("DailyTask", {})
+            ):
+                merge(tasks, account=True)
+                tasks.get("HomeDailyTask", {}).pop("自动添加种子", None)
+                for old in ("SeedShopTask", "HomeOrderTask"):
+                    tasks.pop(old, None)
+        return data
+
+    root = Path(get_relative_path(Config.config_folder))
+    names = ("HomeIncubateTask", "HomeDailyTask", "DailyTask", "SeedShopTask", "HomeOrderTask")
+    original = {}
+    for name in names:
+        path = root / f"{name}.json"
+        if path.is_file():
+            values = read_json_file(path)
+            if not isinstance(values, dict):
+                return
+            original[name] = values
+    tasks = {name: values.copy() for name, values in original.items()}
+    merge(tasks)
+    for name in names[:3]:
+        if name in tasks and tasks[name] != original.get(name):
+            with TemporaryDirectory(dir=root) as folder:
+                staged = Path(folder, f"{name}.json")
+                write_json_file(staged, tasks[name])
+                staged.replace(root / staged.name)
+    update_overrides(upgrade_accounts)
 
 
 def migrate_trigger_task_config(task_name: str, previous_trigger_name: str) -> None:
